@@ -17,7 +17,7 @@
 - **Clash conversion**: the groups of a subscription become policy groups, its rules become rule sets (one per target), its DNS settings DNS overrides; you tick what to take the first time (rules are off by default), and it follows every update. *Clash subscription content* in the group menu chooses again
 - **Subscription DNS**: when a subscription names its provider's own DNS servers, the import offers them; they are used only for that subscription's nodes, without touching other subscriptions or the global DNS. Switch them per subscription in *Settings → DNS → Subscription DNS*
 - **Import**: Ctrl+V, the Import button or a file dropped on the window; NextBox tells subscription links, node links, Clash / sing-box configs and NextBox backups apart, and names a subscription from its link or server (it asks only when neither has a name)
-- **Nodes**: edit common fields in a form or the full sing-box outbound JSON; list or grid view, right-click a node for its actions; drag to reorder; search, delete in bulk; remove duplicates; export share links
+- **Nodes**: edit common fields in a form or the full sing-box outbound JSON; list or grid view, right-click a node for its actions; drag to reorder, or sort by name, protocol, server or latency from the column headers (the grid view: the toolbar); select several to test, copy share links or delete; search; remove duplicates; export share links
 - **Flags and search by country**: a flag in front of every node, from the exit IP by default or the server IP; searching "Hong Kong" finds HK, 🇭🇰 and 香港
 - **Chain proxies**: traffic through 2 to 8 nodes in turn, members from any group, the whole chain can be tested before saving
 - **Switching without dropping**: the nodes of a group are loaded at once, so switching does not restart the core or break open connections
@@ -35,7 +35,7 @@
 - **Rule sets**: domains, IPs, programs, site categories, IP regions and online sing-box rule-sets or Clash rule providers (YAML / text) in one named set with one target; bulk paste
 - **Right click on a connection**: add it to a rule set or make a new rule, by the site with its subdomains, the full name or the program; undo right away
 - **Bypass mainland China**: built-in Chinese domain and IP rules, no download. Known foreign sites and sites on the mainland China list are not resolved; the rest are resolved with the remote DNS through the proxy (default, never poisoned) or the direct DNS
-- **Policy groups**: group nodes by region, name keywords or by hand, use the fastest or a chosen one, and send different sites through different groups; you can also connect through a policy group (traffic is still counted per node), and an automatic group has its own test interval
+- **Policy groups**: group nodes by region, name keywords or by hand, use the fastest or a chosen one, and send different sites through different groups; you can also connect through a policy group (traffic is still counted per node), and an automatic group has its own test interval and is tested again right after a network change
 - **Ad blocking**: in every route mode
 
 ### Connection and system
@@ -63,7 +63,7 @@
 
 | | |
 |---|---|
-| Version | **sing-box 1.14.5**, `stable` branch (tag [`v1.14.5`](https://github.com/SagerNet/sing-box/tree/v1.14.5)) |
+| Version | **sing-box 1.14.6**, `stable` branch (tag [`v1.14.6`](https://github.com/SagerNet/sing-box/tree/v1.14.6)) |
 | Toolchain | Go 1.27.3, `windows/amd64`, CGO off |
 | Build tags | `with_gvisor, with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
 
@@ -117,7 +117,7 @@ Switching to another group, editing a node or changing settings such as the rout
 
 **How do I send different sites through different nodes?** Make a policy group in *Settings → Policy groups* (say "Japan", fastest), then a rule such as "site category YouTube → Japan".
 
-**How do I change the order of rules?** In the route path look, drag the handle left of each step. The first step (LAN) and the last (everything else) stay in place.
+**How do I change the order of rules?** In the route path look, drag the handle left of each step. The first step (LAN) and the last (everything else) stay in place; in rule mode the last one can go direct or to a policy group, for example to send only Google through a node and everything else direct.
 
 **Do backups work on the phone?** Yes, in both directions; from the other system only settings that mean the same are taken, ports and TUN stay as they are.
 

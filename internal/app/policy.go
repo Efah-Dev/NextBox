@@ -180,26 +180,14 @@ func (a *App) SavePolicy(p store.Policy) (store.Policy, error) {
 	return saved, nil
 }
 
-// DeletePolicy removes a policy group; rules and scenes that used it send
-// their traffic to the selected node instead.
+// DeletePolicy removes a policy group; rules, scenes and the last step that
+// used it send their traffic to the selected node instead.
 func (a *App) DeletePolicy(id int64) error {
 	if err := a.store.DeletePolicy(id); err != nil {
 		return err
 	}
 	s := a.store.Settings()
-	target := store.PolicyTarget(id)
-	changed := false
-	for i := range s.Rules {
-		if s.Rules[i].Target == target {
-			s.Rules[i].Target, changed = store.TargetProxy, true
-		}
-	}
-	for i := range s.Scenes {
-		if s.Scenes[i].Target == target {
-			s.Scenes[i].Target, changed = store.TargetProxy, true
-		}
-	}
-	if changed {
+	if s.DropPolicy(id) {
 		return a.SaveSettings(s)
 	}
 	return nil

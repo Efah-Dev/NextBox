@@ -8,6 +8,9 @@ import { state } from './state'
 import { refreshPolicies } from './policies'
 import { run, toast } from './util'
 
+/** The subscription being read for the dialog (the group menu), 0 when none: the nodes page shows a progress bar meanwhile. */
+export const clashReading = reactive({ groupId: 0 })
+
 export const clashDialog = reactive({
   open: false,
   groupId: 0,
@@ -23,11 +26,14 @@ export const clashDialog = reactive({
  */
 export async function askClash(groupId: number, fetch = false, onlyNew = false) {
   let info: ClashInfo | null = null
+  if (fetch) clashReading.groupId = groupId
   try {
     info = await api.clashPreview(groupId, fetch)
   } catch (e) {
     if (fetch) toast((e as Error).message, 'error')
     return
+  } finally {
+    if (fetch) clashReading.groupId = 0
   }
   if (!info) {
     if (fetch) toast(t('这个订阅不是 Clash 格式，没有分组和规则可以导入'))

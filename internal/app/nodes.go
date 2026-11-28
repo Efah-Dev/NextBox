@@ -49,13 +49,7 @@ func (a *App) AddSubscription(name, url string) (string, error) {
 		name = i18n.T("新订阅")
 	}
 	// downloaded a moment ago by AddSubscriptionAuto, which asked for the name
-	a.mu.Lock()
-	pending := a.pendingSub
-	a.pendingSub = nil
-	a.mu.Unlock()
-	if pending != nil && (pending.url != url || time.Since(pending.at) > 5*time.Minute) {
-		pending = nil
-	}
+	pending := a.pendingSub.Take(url)
 	g, err := a.store.AddGroup(store.Group{Name: strings.TrimSpace(name), URL: url})
 	if err != nil {
 		return "", err
@@ -63,7 +57,7 @@ func (a *App) AddSubscription(name, url string) (string, error) {
 	a.store.SetCurrentGroup(g.ID)
 	a.emitState()
 	if pending != nil {
-		return a.addedSubscription(g, pending.res)
+		return a.addedSubscription(g, pending)
 	}
 	return a.UpdateSubscription(g.ID)
 }
@@ -75,13 +69,6 @@ type SubscriptionAdd struct {
 	// AddSubscription(name, url) adds it without downloading it again.
 	NeedName bool   `json:"needName,omitempty"`
 	Suggest  string `json:"suggest,omitempty"` // the host, to start the name with
-}
-
-// pendingSubscription is a subscription downloaded while its name is asked.
-type pendingSubscription struct {
-	url string
-	res *sub.Result
-	at  time.Time
 }
 
 // AddSubscriptionAuto adds a subscription found in the clipboard, a dropped
@@ -102,13 +89,12 @@ func (a *App) AddSubscriptionAuto(url, name string) (SubscriptionAdd, error) {
 		a.log(err.Error())
 		return SubscriptionAdd{}, err
 	}
-	if res.Title == "" {
-		a.mu.Lock()
-		a.pendingSub = &pendingSubscription{url: url, res: res, at: time.Now()}
-		a.mu.Unlock()
+	name = sub.AutoName("", res)
+	if name == "" {
+		a.pendingSub.Keep(url, res)
 		return SubscriptionAdd{NeedName: true, Suggest: link.Classify(url).Name}, nil
 	}
-	g, err := a.store.AddGroup(store.Group{Name: res.Title, URL: url})
+	g, err := a.store.AddGroup(store.Group{Name: name, URL: url})
 	if err != nil {
 		return SubscriptionAdd{}, err
 	}
@@ -386,8 +372,10 @@ func (a *App) DeleteUnavailable(groupID int64) (int, error) {
 	return len(ids), a.DeleteProfiles(ids)
 }
 
-func (a *App) SortGroup(groupID int64, by string) error {
-	err := a.store.SortGroup(groupID, by)
+// SortGroup sorts a group's nodes and remembers it (store.SortGroup): by a
+// store.SortBy* key, dir "asc", "desc" or "" (the normal order).
+func (a *App) SortGroup(groupID int64, by, dir string) error {
+	err := a.store.SortGroup(groupID, by, dir)
 	a.emitState() // the group may now have a manual order
 	a.emitProfiles(groupID)
 	return err
@@ -481,7 +469,7 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 			a.mu.Unlock()
 			if sortBy != "" && finished {
 				for _, gid := range groups {
-					a.store.SortGroup(gid, sortBy)
+					a.store.SortAfterTest(gid, sortBy)
 					a.emitProfiles(gid)
 				}
 			}

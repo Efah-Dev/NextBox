@@ -210,6 +210,7 @@ func (a *App) startLocked() error {
 	a.routeRules = s.Rules
 	a.tunActive = s.TunEnabled
 	a.startedAt = time.Now()
+	a.autoTest = a.startAutoTest(proc, config.AutoTestGroups(in, cfg), s.TestTimeout)
 	trafficCtx, cancel := context.WithCancel(a.ctx)
 	a.stopTraffic = cancel
 	a.mu.Unlock()
@@ -224,6 +225,9 @@ func (a *App) startLocked() error {
 	go a.policyLoop(trafficCtx)
 	if a.runningPolicy != 0 {
 		go a.followPolicy()
+	}
+	if a.autoTest.Len() > 0 {
+		go a.networkLoop(trafficCtx)
 	}
 	go a.watch(proc)
 	a.log(i18n.T("内核已启动，混合代理端口 ") + strconv.Itoa(s.MixedPort))
@@ -241,6 +245,8 @@ func (a *App) stopLocked() {
 		a.stopTraffic()
 		a.stopTraffic = nil
 	}
+	a.autoTest.Stop()
+	a.autoTest = nil
 	a.mu.Unlock()
 	if proc == nil {
 		return
@@ -264,6 +270,8 @@ func (a *App) watch(proc *core.Process) {
 			a.stopTraffic()
 			a.stopTraffic = nil
 		}
+		a.autoTest.Stop()
+		a.autoTest = nil
 	}
 	a.mu.Unlock()
 	if !unexpected {

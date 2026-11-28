@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { t } from '../i18n'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import Menu from '../components/Menu.vue'
 import Flag from '../components/Flag.vue'
+import SortButton from '../components/SortButton.vue'
+import TaskBar from '../components/TaskBar.vue'
+import { cycleSort, dirOf, sortIcon, sortKeys } from '../sorting'
 import NodeEditor from './NodeEditor.vue'
 import ChainEditor from './ChainEditor.vue'
 import DupDialog from './DupDialog.vue'
 import { api, rt, type Profile, type TestMode } from '../api'
-import { askClash, askNewClash } from '../clashImport'
+import { askClash, askNewClash, clashReading } from '../clashImport'
 import { importText } from '../importer'
 import PolicyPanel from './PolicyPanel.vue'
 import ContextMenu, { type CtxItem } from '../components/ContextMenu.vue'
@@ -66,7 +69,7 @@ const sorter = useDragSort({
   container: listEl,
   item: '.node',
   count: () => state.profiles.length,
-  enabled: () => !query.value.trim() && view.value === 'list' && state.profiles.length > 1,
+  enabled: () => !query.value.trim() && view.value === 'list' && !picked.value && state.profiles.length > 1,
   ignore: '.node-actions, button',
   onDrop: (from, to) => {
     moveItem(state.profiles, from, to)
@@ -197,13 +200,73 @@ function usable(p: Profile) {
   return !gone.length
 }
 
+// ---- multi-select (多选节点): a click ticks a node, Shift+click the nodes
+// between it and the last one ticked, Ctrl+A all those listed; Esc leaves
+const picked = ref<Set<number> | null>(null)
+let anchor = -1
+const pickedIds = computed(() => filtered.value.filter((p) => picked.value?.has(p.id)).map((p) => p.id))
+const allPicked = computed(() => filtered.value.length > 0 && pickedIds.value.length === filtered.value.length)
+function startPicking() {
+  picked.value = new Set()
+  anchor = -1
+}
+function stopPicking() {
+  picked.value = null
+}
+function togglePick(p: Profile, i: number, e: MouseEvent) {
+  const next = new Set(picked.value)
+  if (e.shiftKey && anchor >= 0) {
+    for (const n of filtered.value.slice(Math.min(anchor, i), Math.max(anchor, i) + 1)) next.add(n.id)
+  } else {
+    if (next.has(p.id)) next.delete(p.id)
+    else next.add(p.id)
+    anchor = i
+  }
+  picked.value = next
+}
+function pickAll() {
+  picked.value = new Set(allPicked.value ? [] : filtered.value.map((p) => p.id))
+}
+function onKey(e: KeyboardEvent) {
+  if (!picked.value) return
+  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
+  if (e.key === 'Escape') stopPicking()
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !typing) {
+    e.preventDefault()
+    picked.value = new Set(filtered.value.map((p) => p.id))
+  }
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onUnmounted(() => window.removeEventListener('keydown', onKey))
+watch(groupId, stopPicking)
+
+/** Tests the ticked nodes (a part of the group: its order is left alone). */
+function testPicked(ids = pickedIds.value) {
+  if (ids.length) run(() => api.testLatency(ids, testMode(), ''))
+}
+async function deletePicked(ids = pickedIds.value) {
+  if (ids.length && (await confirmDialog(t('删除节点'), t('要删除选中的 {0} 个节点吗？', ids.length), true))) {
+    await run(() => api.deleteProfiles(ids))
+    picked.value = new Set()
+  }
+}
+
+// ---- sorting: the list's column headers, the grid's sort menu (sorting.ts)
+const sortItems = computed<MenuItem[]>(() =>
+  sortKeys.map((k) => ({ label: k.label(), icon: sortIcon(dirOf(currentGroup.value, k.key)), action: () => cycleSort(currentGroup.value, k.key) })),
+)
+const activeSort = computed(() => {
+  const g = currentGroup.value
+  return g?.sortDir ? sortKeys.find((k) => k.key === g.sortBy) : undefined
+})
+
 function select(p: Profile) {
   if (sorter.wasDragged() || !usable(p)) return
   if (p.id !== state.app?.selectedId) run(() => api.selectProfile(p.id))
 }
 
 async function selectAndConnect(p: Profile) {
-  if (sorter.wasDragged() || !usable(p)) return
+  if (picked.value || sorter.wasDragged() || !usable(p)) return
   await run(() => api.selectProfile(p.id))
   if (!state.app?.running) run(() => api.connect(), t('连接成功'))
 }
@@ -233,15 +296,27 @@ const speedText = (id: number) => {
   if (r.error) return t('失败')
   return '↓ ' + formatSpeed(r.speed)
 }
-const testItems = computed<MenuItem[]>(() => [
-  { label: t('测延迟'), hint: testMode() === 'tcp' ? t('TCP 握手，当前设置') : t('URL 请求，当前设置'), icon: 'zap', action: testAll },
-  { label: t('测下载速度'), hint: t('每个节点最多 {0} 秒 / {1} MB', speedLimits.value.secs, speedLimits.value.mb), icon: 'download', action: () => testSpeed(filtered.value.filter((p) => p.type !== 'chain' || !brokenHops(p).length).map((p) => p.id)) },
-  { label: t('测试设置…'), icon: 'settings', action: openTestSettings },
-])
+/** The nodes whose download speed can be tested (chain proxies need all their hops). */
+const speedTestable = (list: Profile[]) => list.filter((p) => p.type !== 'chain' || !brokenHops(p).length).map((p) => p.id)
+const testItems = computed<MenuItem[]>(() =>
+  picked.value
+    ? [
+        { label: t('测选中节点的延迟'), icon: 'zap', action: () => testPicked() },
+        { label: t('测选中节点的下载速度'), icon: 'download', action: () => testSpeed(speedTestable(filtered.value.filter((p) => picked.value?.has(p.id)))) },
+        { label: t('测试设置…'), icon: 'settings', action: openTestSettings },
+      ]
+    : [
+        { label: t('测延迟'), hint: testMode() === 'tcp' ? t('TCP 握手，当前设置') : t('URL 请求，当前设置'), icon: 'zap', action: testAll },
+        { label: t('测下载速度'), hint: t('每个节点最多 {0} 秒 / {1} MB', speedLimits.value.secs, speedLimits.value.mb), icon: 'download', action: () => testSpeed(speedTestable(filtered.value)) },
+        { label: t('测试设置…'), icon: 'settings', action: openTestSettings },
+      ],
+)
 
-async function copyAll() {
-  const nodes = filtered.value.filter((p) => p.type !== 'chain')
-  const chains = filtered.value.length - nodes.length
+/** Copies the share links of some nodes; those without one are left out. */
+async function copyLinks(ids: number[]) {
+  const list = filtered.value.filter((p) => ids.includes(p.id))
+  const nodes = list.filter((p) => p.type !== 'chain')
+  const chains = list.length - nodes.length
   if (!nodes.length) return toast(t('链式代理没有分享链接'), 'error')
   const text = await run(() => api.exportLinks(nodes.map((p) => p.id)))
   if (text) {
@@ -290,13 +365,10 @@ const testConfig = computed(() => {
 })
 
 const moreItems = computed<MenuItem[]>(() => [
-  { label: t('按延迟排序'), icon: 'sort', action: () => run(() => api.sortGroup(groupId.value, 'latency')) },
-  { label: t('按名称排序'), icon: 'sort', action: () => run(() => api.sortGroup(groupId.value, 'name')) },
-  { label: t('按协议排序'), icon: 'sort', action: () => run(() => api.sortGroup(groupId.value, 'type')) },
-  { label: t('复制全部分享链接'), icon: 'copy', action: copyAll },
+  { label: t('多选节点'), icon: 'check', disabled: !filtered.value.length, action: startPicking },
   { label: t('编辑分组'), icon: 'edit', action: editGroup },
-  ...(currentGroup.value?.url ? [{ label: t('Clash 订阅内容…'), hint: t('导入订阅里的分组、规则和 DNS 设置'), icon: 'layers', action: () => askClash(groupId.value, true) }] : []),
-  { label: t('删除重复节点'), hint: t('检查所有分组，连接参数相同的只留一个'), icon: 'trash', danger: true, action: () => (dupOpen.value = true) },
+  ...(currentGroup.value?.url ? [{ label: t('导入 Clash 设置'), icon: 'layers', action: () => askClash(groupId.value, true) }] : []),
+  { label: t('删除重复节点'), icon: 'trash', danger: true, action: () => (dupOpen.value = true) },
   { label: t('删除失效节点'), icon: 'trash', danger: true, action: deleteUnavailable },
   { label: t('删除分组'), icon: 'trash', danger: true, action: deleteGroup },
 ])
@@ -305,11 +377,25 @@ const moreItems = computed<MenuItem[]>(() => [
 // where buttons on the card would cover its name and latency)
 const nodeMenu = ref<{ x: number; y: number; p: Profile } | null>(null)
 function openNodeMenu(e: MouseEvent, p: Profile) {
+  if (picked.value && !picked.value.has(p.id)) picked.value = new Set([...picked.value, p.id])
   nodeMenu.value = { x: e.clientX, y: e.clientY, p }
 }
 const nodeMenuItems = computed<CtxItem[]>(() => {
   const m = nodeMenu.value
   if (!m) return []
+  if (picked.value) {
+    // a node not ticked yet is ticked first: the menu is about the ticked ones
+    const ids = picked.value.has(m.p.id) ? pickedIds.value : [...pickedIds.value, m.p.id]
+    const busy = !!latencyTest.mode || speedTest.running
+    return [
+      { title: true, label: t('选中的 {0} 个节点', ids.length) },
+      { label: t('测延迟'), icon: 'zap', disabled: busy, action: () => testPicked(ids) },
+      { label: t('测下载速度'), icon: 'download', disabled: busy, action: () => testSpeed(speedTestable(filtered.value.filter((p) => ids.includes(p.id)))) },
+      { label: t('复制分享链接'), icon: 'link', action: () => copyLinks(ids) },
+      { sep: true },
+      { label: t('删除'), icon: 'trash', danger: true, action: () => deletePicked(ids) },
+    ]
+  }
   const p = m.p
   const chain = p.type === 'chain'
   return [
@@ -416,8 +502,11 @@ function boltTitle(p: Profile) {
       <PolicyPanel @edit="policyEditorOpen = true" />
     </main>
     <main v-else class="content">
-      <div class="toolbar">
-        <div class="title">
+      <div class="toolbar" :class="{ picking: !!picked }">
+        <div v-if="picked" class="title">
+          <b class="pick-count">{{ t('已选 {0} 个', pickedIds.length) }}</b>
+        </div>
+        <div v-else class="title">
           <b>{{ groupName(currentGroup) }}</b>
           <span v-if="currentGroup?.updatedAt" class="faint" :title="new Date(currentGroup.updatedAt * 1000).toLocaleString()">
             {{ t('更新于 {0}', shortTime(currentGroup.updatedAt)) }}
@@ -427,64 +516,87 @@ function boltTitle(p: Profile) {
           <Icon name="search" :size="14" />
           <input v-model="query" class="input" :placeholder="t('搜索节点')" />
         </div>
-        <button v-if="currentGroup?.url" class="btn" :disabled="updating" :title="t('更新订阅')" @click="updateSubscription">
-          <Icon name="refresh" :class="{ spin: updating }" /><span class="lbl">{{ t('更新') }}</span>
-        </button>
-        <button class="btn" :title="t('从剪贴板导入（Ctrl+V）')" @click="importClipboard"><Icon name="clipboard" /><span class="lbl">{{ t('导入') }}</span></button>
-        <Menu :items="addItems" icon="plus" />
+        <template v-if="picked">
+          <button class="btn" :disabled="!pickedIds.length" @click="copyLinks(pickedIds)"><Icon name="link" /><span class="lbl">{{ t('复制分享链接') }}</span></button>
+          <button class="btn danger-text" :disabled="!pickedIds.length" @click="deletePicked()"><Icon name="trash" /><span class="lbl">{{ t('删除') }}</span></button>
+        </template>
+        <template v-else>
+          <button v-if="currentGroup?.url" class="btn" :disabled="updating" :title="t('更新订阅')" @click="updateSubscription">
+            <Icon name="refresh" :class="{ spin: updating }" /><span class="lbl">{{ t('更新') }}</span>
+          </button>
+          <button class="btn" :title="t('从剪贴板导入（Ctrl+V）')" @click="importClipboard"><Icon name="clipboard" /><span class="lbl">{{ t('导入') }}</span></button>
+          <Menu :items="addItems" icon="plus" />
+        </template>
         <button v-if="testing" class="btn danger" @click="run(() => api.stopTest())"><Icon name="close" /> {{ t('停止测试') }}</button>
         <div v-else class="split">
-          <button class="btn primary" :disabled="!filtered.length" :title="testMode() === 'tcp' ? t('TCP 测延迟 · 可在设置里改') : t('URL 测延迟 · 可在设置里改')" @click="testAll">
+          <button v-if="picked" class="btn primary" :disabled="!pickedIds.length" @click="testPicked()">
+            <Icon name="zap" /> {{ t('测选中的 {0} 个', pickedIds.length) }}
+          </button>
+          <button v-else class="btn primary" :disabled="!filtered.length" :title="testMode() === 'tcp' ? t('TCP 测延迟 · 可在设置里改') : t('URL 测延迟 · 可在设置里改')" @click="testAll">
             <Icon name="zap" /> {{ t('测延迟') }}
           </button>
           <Menu :items="testItems" icon="chevron" btn-class="primary chev-down" :title="t('更多测试')" />
         </div>
+        <Menu
+          v-if="view === 'grid'"
+          :items="sortItems"
+          :icon="sortIcon(activeSort ? (currentGroup?.sortDir ?? '') : '')"
+          :label="activeSort?.label()"
+          :btn-class="activeSort ? 'sort-on' : ''"
+          :title="t('排序')"
+        />
         <div class="view-switch" role="group" :aria-label="t('视图')">
           <button :class="{ on: view === 'list' }" :title="t('列表')" @click="view = 'list'"><Icon name="list" :size="15" /></button>
           <button :class="{ on: view === 'grid' }" :title="t('网格')" @click="view = 'grid'"><Icon name="grid" :size="15" /></button>
         </div>
-        <Menu :items="moreItems" />
+        <button v-if="picked" class="btn icon" :title="t('退出多选（Esc）')" @click="stopPicking"><Icon name="close" /></button>
+        <Menu v-else :items="moreItems" />
       </div>
 
-      <div v-if="latencyTest.mode" class="test-bar">
-        <span class="test-ping"><Icon :name="latencyTest.mode === 'tcp' ? 'gauge' : 'zap'" :size="14" /></span>
-        <div class="test-info">
-          <div class="test-line">
-            <b>{{ latencyTest.mode === 'tcp' ? t('TCP 测延迟') : t('URL 测延迟') }}</b>
-            <span class="mono test-count">{{ latencyTest.done }} / {{ latencyTest.total }}</span>
-            <span class="ellipsis test-now">{{ testNow }}</span>
-          </div>
-          <div class="faint ellipsis test-config">{{ testConfig }}</div>
-        </div>
+      <TaskBar
+        v-if="latencyTest.mode"
+        :icon="latencyTest.mode === 'tcp' ? 'gauge' : 'zap'"
+        :title="latencyTest.mode === 'tcp' ? t('TCP 测延迟') : t('URL 测延迟')"
+        :count="latencyTest.done + ' / ' + latencyTest.total"
+        :now="testNow"
+        :note="testConfig"
+        :percent="testPercent"
+      >
         <button class="btn ghost small icon" :title="t('测试设置…')" @click="openTestSettings"><Icon name="settings" :size="14" /></button>
-        <div class="test-progress"><span :style="{ width: testPercent + '%' }" /></div>
-      </div>
+      </TaskBar>
 
-      <div v-if="speedTest.running" class="test-bar">
-        <span class="test-ping"><Icon name="download" :size="14" /></span>
-        <div class="test-info">
-          <div class="test-line">
-            <b>{{ t('下载测速') }}</b>
-            <span class="mono test-count">{{ speedTest.done }} / {{ speedTest.total }}</span>
-            <span class="ellipsis test-now">{{ speedTest.current ? t('正在测试：{0}', state.profiles.find((p) => p.id === speedTest.current)?.name ?? '') : t('正在启动测试内核…') }}</span>
-          </div>
-          <div class="faint ellipsis test-config">{{ t('每个节点最多 {0} 秒 / {1} MB · 一次一个节点', speedLimits.secs, speedLimits.mb) }}</div>
-        </div>
+      <TaskBar
+        v-if="speedTest.running"
+        icon="download"
+        :title="t('下载测速')"
+        :count="speedTest.done + ' / ' + speedTest.total"
+        :now="speedTest.current ? t('正在测试：{0}', state.profiles.find((p) => p.id === speedTest.current)?.name ?? '') : t('正在启动测试内核…')"
+        :note="t('每个节点最多 {0} 秒 / {1} MB · 一次一个节点', speedLimits.secs, speedLimits.mb)"
+        :percent="speedTest.total ? (speedTest.done / speedTest.total) * 100 : 0"
+      >
         <button class="btn ghost small icon" :title="t('测试设置…')" @click="openTestSettings"><Icon name="settings" :size="14" /></button>
-        <div class="test-progress"><span :style="{ width: (speedTest.total ? (speedTest.done / speedTest.total) * 100 : 0) + '%' }" /></div>
-      </div>
+      </TaskBar>
+
+      <TaskBar
+        v-if="clashReading.groupId && clashReading.groupId === groupId"
+        icon="layers"
+        :title="t('导入 Clash 设置')"
+        :now="t('正在读取订阅：{0}', groupName(currentGroup))"
+        :note="t('读完后选择要导入的分组、规则和 DNS')"
+      />
 
       <div v-if="filtered.length && view === 'list'" class="list-head-wrap">
-        <div class="list-head">
-          <span />
-          <span>{{ t('名称') }}</span>
-          <span class="center">{{ t('协议') }}</span>
-          <span>{{ t('服务器') }}</span>
-          <span class="center">{{ t('延迟') }}</span>
+        <div class="list-head sort-reveal">
+          <button v-if="picked" class="radio pick" :class="{ on: allPicked, some: !allPicked && pickedIds.length > 0 }" :title="allPicked ? t('取消全选') : t('全选')" @click="pickAll" />
+          <span v-else />
+          <span v-for="(k, n) in sortKeys" :key="k.key" class="head-col" :class="{ center: n === 1 || n === 3 }">
+            <span class="head-label" @click="cycleSort(currentGroup, k.key)">{{ k.label() }}</span>
+            <SortButton :dir="dirOf(currentGroup, k.key)" :label="k.label()" @click="cycleSort(currentGroup, k.key)" />
+          </span>
           <span />
         </div>
       </div>
-      <div ref="listEl" class="list scroll" :class="{ 'sort-settling': sorter.drag.settling, sortable: !query.trim() && view === 'list', grid: view === 'grid' }">
+      <div ref="listEl" class="list scroll" :class="{ 'sort-settling': sorter.drag.settling, sortable: !query.trim() && view === 'list' && !picked, grid: view === 'grid', picking: !!picked }">
         <div
           v-for="(p, i) in filtered"
           :key="p.id"
@@ -495,14 +607,15 @@ function boltTitle(p: Profile) {
             probing: latencyTest.running.has(p.id),
             broken: brokenHops(p).length > 0,
             'has-speed': !!speedOf(p.id) || speedTest.waiting.has(p.id),
+            picked: picked?.has(p.id),
           }, sorter.classes(i)]"
           :style="[{ '--i': Math.min(i, 12) }, sorter.style(i)]"
           @pointerdown="sorter.start($event, i)"
-          @click="select(p)"
+          @click="picked ? togglePick(p, i, $event) : select(p)"
           @dblclick="selectAndConnect(p)"
           @contextmenu.prevent="openNodeMenu($event, p)"
         >
-          <span class="radio" />
+          <span class="radio" :class="{ pick: !!picked, on: picked?.has(p.id) }" />
           <div class="node-name">
             <Flag :code="nodeCountry(p, settings).code" :title="countryTitle(nodeCountry(p, settings), settings)" />
             <span class="ellipsis" :title="p.name">{{ bareName(p.name) }}</span>
@@ -752,6 +865,79 @@ function boltTitle(p: Profile) {
 .node.selected .radio {
   border: 5px solid var(--accent);
 }
+/* multi-select: the circle becomes a tick box (the header's ticks all) */
+.radio.pick {
+  border: 2px solid var(--input-border);
+  background: transparent;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+button.radio.pick {
+  cursor: pointer;
+}
+.radio.pick.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.radio.pick.on::after {
+  content: '';
+  width: 6px;
+  height: 3px;
+  border: 2px solid #fff;
+  border-top: 0;
+  border-right: 0;
+  transform: translate(0, -1px) rotate(-45deg);
+}
+.radio.pick.some {
+  border-color: var(--accent);
+}
+.radio.pick.some::after {
+  content: '';
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.node.picked {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+.list.picking .node.running .radio {
+  box-shadow: none;
+}
+.list.grid.picking .radio {
+  display: grid;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.pick-count {
+  color: var(--accent);
+}
+.btn.danger-text {
+  color: var(--bad);
+}
+.head-col {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.head-col.center {
+  justify-content: center;
+}
+.head-label {
+  cursor: pointer;
+  white-space: nowrap;
+}
+.head-label:hover {
+  color: var(--text-2);
+}
+:deep(.btn.sort-on) {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
 .node.running .radio {
   box-shadow: 0 0 0 4px var(--accent-soft-2);
 }
@@ -976,101 +1162,6 @@ function boltTitle(p: Profile) {
   opacity: 1;
 }
 /* ---- latency test progress ---- */
-.test-bar {
-  position: relative;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 10px 11px 14px;
-  border-radius: var(--radius);
-  background: var(--card);
-  border: 1px solid var(--accent-line);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-  animation: card-in 0.25s cubic-bezier(0.2, 0.8, 0.3, 1) both;
-}
-/* icon with a radar-like ring going out of it */
-.test-ping {
-  position: relative;
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--accent-soft-2);
-  color: var(--accent);
-}
-.test-ping::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  border: 2px solid var(--accent);
-  animation: ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
-}
-@keyframes ping {
-  from {
-    transform: scale(0.9);
-    opacity: 0.7;
-  }
-  to {
-    transform: scale(1.9);
-    opacity: 0;
-  }
-}
-.test-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.test-line {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-}
-.test-line b {
-  flex-shrink: 0;
-}
-.test-count {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: var(--accent);
-  font-weight: 600;
-}
-.test-now {
-  min-width: 0;
-  color: var(--text-2);
-}
-.test-config {
-  font-size: 11px;
-}
-.test-progress {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--accent-soft);
-}
-.test-progress span {
-  display: block;
-  height: 100%;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #ffffff), var(--accent));
-  background-size: 200% 100%;
-  animation: flow 1.2s linear infinite;
-  transition: width 0.3s ease;
-}
-@keyframes flow {
-  to {
-    background-position: -200% 0;
-  }
-}
-
 /* a light sweeping across the node being tested */
 .node.probing {
   overflow: hidden;

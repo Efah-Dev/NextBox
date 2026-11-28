@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.5-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.6-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -33,25 +33,26 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
-## What's new in 2.5.1
+## What's new in 2.5.2
 
 **New**
 
-- Clash.Meta's gost-plugin (Shadowsocks) nodes, also as share links
-- A Clash subscription's proxy-providers are downloaded when it updates
-- Hysteria nodes from Clash subscriptions
+- The last routing step, "Everything else", can go direct or to a policy group (route path view); going direct, names no rule matched are resolved by the direct DNS
+- Nodes sort by name, protocol, server or latency: a sort button shows when the pointer is over the column headers and switches between normal, low to high and high to low; the grid view sorts from the toolbar
+- Select several nodes to test their latency or download speed, copy their share links or delete them; Shift selects a range, Ctrl+A all
 
 **Improved**
 
-- The tray menu shows the app icon at the top left
-- Copying the share links of several nodes skips the ones that have none and copies the rest
+- Automatic policy groups test their nodes right after a network change, and their test interval starts again from then
+- sing-box 1.14.6
+- Names sort with numbers by value (Japan 2 before Japan 10); subscription updates keep the sort
+- A shorter menu on the nodes page; "Clash subscription content" is now "Import Clash settings"
 
 **Fixed**
 
-- When no nodes can be read from a Clash subscription, the error now says why
-- Clash configs with a repeated key could not be imported
+- After a backup was merged in, a subscription's normal order was wrong
 
-2.5.0 brought the redesigned tray menu, system-wide hotkeys, drag-and-drop import, the grid view, the download speed test and connecting through a policy group.
+2.5.1 brought gost-plugin nodes, the proxy-providers of Clash subscriptions and Hysteria nodes.
 
 Every release is on the [Releases](https://github.com/Efah-Dev/NextBox/releases) page.
 
@@ -109,7 +110,7 @@ You need 64-bit Windows 10 / 11 and the WebView2 runtime (built into Windows 11)
 
 ## sing-box core
 
-`core/sing-box.exe` in the release is built from the official sing-box 1.14.5 source without changes, with only the features NextBox uses,
+`core/sing-box.exe` in the release is built from the official sing-box 1.14.6 source without changes, with only the features NextBox uses,
 about half the size of the official build. `libcronet.dll` is the network library NaiveProxy needs. NextBox writes sing-box 1.12+ configs,
 so a newer official core works too; see [Features and FAQ](FEATURES_EN.md#sing-box-core).
 

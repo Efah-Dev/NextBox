@@ -27,6 +27,9 @@ const icons: Record<string, string> = {
   power: p('M12 3v8') + p('M7 6.3a7.5 7.5 0 1 0 10 0'),
   shield: p('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
   sort: p('M7 4v16') + p('M4 17l3 3 3-3') + p('M17 20V4') + p('M14 7l3-3 3 3'),
+  // sorted from low to high / high to low: an arrow and lines growing or shrinking
+  'sort-asc': p('M7 4v16') + p('M3.5 16.5 7 20l3.5-3.5') + p('M13 6h4') + p('M13 11h6') + p('M13 16h8'),
+  'sort-desc': p('M7 4v16') + p('M3.5 16.5 7 20l3.5-3.5') + p('M13 6h8') + p('M13 11h6') + p('M13 16h4'),
   folder: p('M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z'),
   download: p('M12 4v11') + p('M7 10l5 5 5-5') + p('M5 20h14'),
   check: p('M5 12.5l4.5 4.5L19 7'),

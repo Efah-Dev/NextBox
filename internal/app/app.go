@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"nextbox/internal/autotest"
 	"nextbox/internal/clash"
 	"nextbox/internal/i18n"
 	"os"
@@ -18,6 +19,7 @@ import (
 	"nextbox/internal/core"
 	"nextbox/internal/logfile"
 	"nextbox/internal/store"
+	"nextbox/internal/sub"
 	"nextbox/internal/sys"
 
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -45,6 +47,7 @@ type App struct {
 	startedAt     time.Time
 	sysProxyAddr  string
 	stopTraffic   context.CancelFunc
+	autoTest      *autotest.Clock // tests the automatic policy groups of the running core
 	testCancel    context.CancelFunc
 	tunActive     bool
 	exit          ExitInfo // see exit.go
@@ -57,7 +60,7 @@ type App struct {
 	fileLog       atomic.Pointer[logfile.Writer] // nil while file logging is off
 	quitting      bool                           // set by Quit so the close handler lets the window go
 	serviceOK     atomic.Bool                    // the service was usable when last asked (GetServiceInfo)
-	pendingSub    *pendingSubscription           // see AddSubscriptionAuto
+	pendingSub    sub.Pending                    // see AddSubscriptionAuto
 	hotkeys       *sys.Hotkeys                   // see hotkeys.go
 	runningPolicy int64                          // the policy group the connection uses (policyuse.go)
 	ui            fs.FS                          // the built UI (the tray menu takes its fonts)

@@ -38,6 +38,8 @@ export interface Settings {
   tunExclude: string
   routeMode: 'rule' | 'global' | 'direct'
   blockAds: boolean
+  /** Where the last step ("everything else") sends traffic in rule mode: "" = the selected node. */
+  finalTarget?: string
   rules: Rule[]
   scenes: Scene[]
   ruleSetMirror: string
@@ -237,6 +239,10 @@ export interface SubscriptionInfo {
   expire: number
 }
 
+/** What a group's nodes can be sorted by, and which way ("" = the normal order). */
+export type SortKey = 'name' | 'type' | 'server' | 'latency'
+export type SortDir = '' | 'asc' | 'desc'
+
 export interface Group {
   id: number
   name: string
@@ -247,6 +253,9 @@ export interface Group {
   default?: boolean
   /** the nodes of this subscription were reordered by hand */
   manualOrder?: boolean
+  /** how the nodes are sorted (store.SortGroup); sortDir "" is the normal order */
+  sortBy?: SortKey
+  sortDir?: SortDir
   /** the parts of a Clash subscription taken over on updates; unset until asked */
   clash?: ClashImport
   /** the subscription's own DNS (订阅专属 DNS) */
@@ -515,7 +524,7 @@ export const api = {
   deleteUnavailable: (groupId: number) => call<number>('DeleteUnavailable', groupId),
   findDuplicates: () => call<DupSet[] | null>('FindDuplicates'),
   deleteDuplicates: () => call<number>('DeleteDuplicates'),
-  sortGroup: (groupId: number, by: string) => call<void>('SortGroup', groupId, by),
+  sortGroup: (groupId: number, by: SortKey | '', dir: SortDir) => call<void>('SortGroup', groupId, by, dir),
   reorderProfiles: (groupId: number, ids: number[]) => call<void>('ReorderProfiles', groupId, ids),
   saveChain: (c: ChainInput) => call<Profile>('SaveChain', c),
   chainsUsing: (ids: number[]) => call<string[]>('ChainsUsing', ids),

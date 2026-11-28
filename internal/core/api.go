@@ -124,6 +124,17 @@ func (a *API) Delay(ctx context.Context, tag, testURL string, timeoutMs int) (in
 	return v.Delay, nil
 }
 
+// TestGroup has a policy group test its members now; an automatic
+// (urltest) group then switches to the fastest one.
+func (a *API) TestGroup(ctx context.Context, tag string, timeoutMs int) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutMs+2000)*time.Millisecond)
+	defer cancel()
+	q := url.Values{}
+	q.Set("timeout", strconv.Itoa(timeoutMs))
+	var v map[string]any
+	return a.getJSON(ctx, "/group/"+url.PathEscape(tag)+"/delay?"+q.Encode(), &v)
+}
+
 type ConnMetadata struct {
 	Network         string `json:"network"`
 	Type            string `json:"type"`

@@ -120,8 +120,17 @@ export const sceneCards = () => ['cn', 'ai', 'media', 'games'].map((id) => ({ id
 /** Ad blocking and the scenes: they have a place among the rules but are not rules of their own. */
 export const isStep = (r: { kind: string }) => r.kind === 'ads' || r.kind === 'scene'
 
-/** Where a connection that no rule matched goes. */
-export const finalLabel = (routeMode: string) => (routeMode === 'direct' ? t('直连') : t('当前节点'))
+/** Where a connection that no rule matched goes (store.Settings.Final): only rule mode has a choice. */
+export function finalTarget(s: { routeMode: string; finalTarget?: string }): Target {
+  if (s.routeMode === 'direct') return 'direct'
+  if (s.routeMode !== 'rule') return 'proxy'
+  const f = s.finalTarget ?? ''
+  if (f === 'direct') return 'direct'
+  // a group that is gone leaves the node (config.Build does the same)
+  if (f.startsWith('policy:') && policies.list.some((p) => p.id === policyId(f as Target))) return f as Target
+  return 'proxy'
+}
+export const finalLabel = (s: { routeMode: string; finalTarget?: string }) => targetLabel(finalTarget(s))
 
 /** The routing rules of a new installation (store.DefaultScenes and
  * store.placeSteps): no rules of your own, ad blocking first, the scenes

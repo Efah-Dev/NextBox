@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.5-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.6-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -33,25 +33,26 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 > NextBox 是独立项目，与 SagerNet / sing-box 以及 MatsuriDayo / nekoray 没有隶属或背书关系。
 
-## 2.5.1 更新
+## 2.5.2 更新
 
 **新增**
 
-- 支持 Clash.Meta 的 gost-plugin 节点（Shadowsocks），可以导出和导入分享链接
-- 更新 Clash 订阅时一起下载其中的 proxy-providers
-- 支持 Clash 订阅里的 Hysteria 节点
+- 分流规则的最后一步「其余流量」可以改成直连或分组代理（路由路径视图）；改成直连后，没命中规则的域名用直连 DNS 解析
+- 节点可以按名称、协议、服务器、延迟排序：鼠标移到列标题上出现排序按钮，在正常、从低到高、从高到低之间切换；网格视图在工具栏里排序
+- 多选节点：一次测延迟、测下载速度、复制分享链接或删除，支持 Shift 连选和 Ctrl+A 全选
 
 **改进**
 
-- 托盘菜单左上角改用应用图标
-- 批量复制分享链接时跳过没有分享链接的节点，其余照常复制
+- 分组代理「自动用最快的」在换网络后马上重新测速，并从那时重新开始计算测试间隔
+- 内核升级到 sing-box 1.14.6
+- 按名称排序时数字按大小排（日本2 在 日本10 前面）；订阅更新后保持当前的排序
+- 节点页右上角菜单精简，「Clash 订阅内容」改名为「导入 Clash 设置」
 
 **修复**
 
-- Clash 订阅读不出节点时，报错改为说明真正的原因
-- Clash 配置里有重复的键时整份无法导入
+- 合并导入备份后，订阅分组恢复默认顺序时顺序不对
 
-2.5.0 带来了重新设计的托盘菜单、全局快捷键、拖入导入、网格视图、下载测速和分组代理连接。完整记录见 [Releases](https://github.com/Efah-Dev/NextBox/releases)。
+2.5.1 支持了 gost-plugin 节点、Clash 订阅的 proxy-providers 和 Hysteria 节点。完整记录见 [Releases](https://github.com/Efah-Dev/NextBox/releases)。
 
 ## 功能
 
@@ -107,7 +108,7 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 ## sing-box 内核
 
-发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.5 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
+发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.6 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
 `libcronet.dll` 是 NaiveProxy 需要的网络库。NextBox 生成的是 sing-box 1.12 及以上的配置格式，也可以换成更新的官方内核，
 详见 [功能与常见问题](FEATURES.md#sing-box-内核)。
 

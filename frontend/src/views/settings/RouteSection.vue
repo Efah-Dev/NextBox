@@ -26,7 +26,7 @@ import { api, type Rule, type RouteMatch, type RouteView, type Settings } from '
 import { serviceOf } from '../../services'
 import { useDragSort } from '../../drag'
 import {
-  defaultRoute, finalLabel as finalOf, isStep, keepLabels, refreshPolicies, ruleFilled, rulesToText, ruleTitle,
+  defaultRoute, finalLabel as finalOf, finalTarget, isStep, keepLabels, refreshPolicies, ruleFilled, rulesToText, ruleTitle,
   sceneCards, sceneInfo, targetClass, targetLabel, targetOptions, textToRules,
 } from '../../policies'
 import { confirmDialog, run, toast } from '../../util'
@@ -97,7 +97,12 @@ function skipNote(r: Rule) {
   return ''
 }
 
-const finalLabel = computed(() => finalOf(form.routeMode))
+const finalLabel = computed(() => finalOf(form))
+// the last step's choice ("" is the selected node)
+const finalChoice = computed({
+  get: () => finalTarget(form),
+  set: (v: string) => (form.finalTarget = v === 'proxy' ? '' : v),
+})
 
 function stepTitle(pos: number) {
   if (pos === 0) return t('局域网和本机地址')
@@ -297,7 +302,7 @@ async function test() {
 }
 onUnmounted(() => clearInterval(timer))
 watch(
-  () => [form.rules, form.scenes, form.routeMode, form.blockAds, form.tunExclude],
+  () => [form.rules, form.scenes, form.routeMode, form.blockAds, form.tunExclude, form.finalTarget],
   () => {
     match.value = null
     hitPos.value = shown.value = -2
@@ -494,7 +499,10 @@ const verdict = computed(() => {
               <b>{{ t('其余流量') }}</b>
               <span class="sub">{{ t('上面都没有命中的') }}</span>
             </div>
-            <span class="to" :class="form.routeMode === 'direct' ? 'to-direct' : 'to-proxy'">{{ finalLabel }}</span>
+            <select v-if="ruleMode" v-model="finalChoice" class="select mini target" :class="targetClass(finalChoice)" :title="t('其余流量走哪里')">
+              <option v-for="o in targetOptions(false)" :key="o.value" :value="o.value">{{ o.label }}</option>
+            </select>
+            <span v-else class="to" :class="targetClass(finalChoice)">{{ finalLabel }}</span>
           </div>
         </div>
       </div>
