@@ -13,9 +13,12 @@ const props = defineProps<{ form: Settings }>()
 const parts = [
   { id: 'quick', label: t('系统代理与 TUN 开关') },
   { id: 'mode', label: t('路由模式') },
+  { id: 'speed', label: t('实时速度'), hint: t('连接时显示') },
+  { id: 'traffic', label: t('本次连接流量'), hint: t('连接时显示') },
   { id: 'nodes', label: t('订阅与节点'), hint: t('每个分组一行，点开后选择节点') },
   { id: 'policies', label: t('分组代理'), hint: t('选择用哪个分组代理连接') },
   { id: 'latency', label: t('显示延迟') },
+  { id: 'restart', label: t('重启 NextBox'), hint: t('原来连着的，重启后自动连回') },
 ]
 
 const shown = (id: string) => !props.form.trayItems || props.form.trayItems.includes(id)

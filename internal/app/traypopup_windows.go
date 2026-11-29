@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io/fs"
 	"mime"
 	"path"
@@ -210,7 +211,7 @@ func (p *trayPopup) loop(ready chan bool) {
 	p.web = web
 	web.WebResourceRequestedCallback = p.serve
 	web.AddWebResourceRequestedFilter(trayOrigin+"/*", edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)
-	web.Navigate(trayOrigin + "/menu")
+	web.Navigate(trayMenuURL)
 	ready <- true
 
 	var m winMsg
@@ -237,6 +238,11 @@ func (p *trayPopup) loop(ready chan bool) {
 // trayOrigin is the made-up address the menu page and its fonts come from.
 const trayOrigin = "http://nextbox.tray"
 
+// trayMenuURL names the page by its content: the WebView keeps pages it was
+// given in its cache (which outlives NextBox), and a new version of the menu
+// must never show the old page. The responses also say not to keep them.
+var trayMenuURL = fmt.Sprintf("%s/menu?v=%08x", trayOrigin, crc32.ChecksumIEEE([]byte(trayMenuHTML)))
+
 // serve answers the page's requests: the page itself, and files of the UI.
 func (p *trayPopup) serve(req *edge.ICoreWebView2WebResourceRequest, args *edge.ICoreWebView2WebResourceRequestedEventArgs) {
 	uri, err := req.GetUri()
@@ -257,7 +263,7 @@ func (p *trayPopup) serve(req *edge.ICoreWebView2WebResourceRequest, args *edge.
 	if typ == "" {
 		typ = "application/octet-stream"
 	}
-	resp, err := webResponse(p.web.Environment(), body, status, reason, "Content-Type: "+typ)
+	resp, err := webResponse(p.web.Environment(), body, status, reason, "Content-Type: "+typ+"\r\nCache-Control: no-store")
 	if err != nil {
 		p.logf(err.Error())
 		return
@@ -397,7 +403,7 @@ func (p *trayPopup) watchShow() {
 			p.pending = false
 			p.logf("the menu page did not answer; reloading it")
 			p.loaded = false
-			p.web.Navigate(trayOrigin + "/menu")
+			p.web.Navigate(trayMenuURL)
 		}
 	})
 }
@@ -410,6 +416,18 @@ func (p *trayPopup) Update(state string) {
 	p.do(func() {
 		if p.shown {
 			p.web.Eval("window.nb && nb.render(" + state + ", false)")
+		}
+	})
+}
+
+// Live shows new numbers (trayLiveView) in the open menu.
+func (p *trayPopup) Live(state string) {
+	if p.failed || p.web == nil {
+		return
+	}
+	p.do(func() {
+		if p.shown {
+			p.web.Eval("window.nb && nb.live(" + state + ")")
 		}
 	})
 }

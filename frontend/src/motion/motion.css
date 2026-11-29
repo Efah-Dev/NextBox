@@ -5,11 +5,41 @@
    turns all of it off. */
 
 :root {
-  --t-fast: 120ms;
+  --t-press: 80ms; /* a control pressed: it sinks in at once */
+  --t-fast: 120ms; /* colours, things leaving */
   --t-base: 200ms;
-  --t-slow: 300ms;
+  --t-slow: 300ms; /* pages and steps coming in */
+  --t-spring: 420ms; /* let go, sliders, the tab indicator: back with a little overshoot */
+  --t-morph: 380ms; /* layout changes: list ↔ grid, sorting */
   --ease-out: cubic-bezier(0.2, 0.8, 0.3, 1);
+  --ease-decel: cubic-bezier(0.2, 0, 0, 1);
+  --ease-accel: cubic-bezier(0.4, 0, 1, 1);
   --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-bounce: cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+/* spin: something is being fetched (a refresh icon); when it ends, the
+   icon finishes its turn rather than stopping halfway (see spinUntil) */
+.spin {
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* rowfade: rows that come and go in a live list (connections), without
+   moving the others */
+.nb-rowfade-enter-active {
+  transition: opacity var(--t-base) ease;
+}
+.nb-rowfade-leave-active {
+  transition: opacity var(--t-fast) ease;
+}
+.nb-rowfade-enter-from,
+.nb-rowfade-leave-to {
+  opacity: 0;
 }
 
 /* fade: overlays, hints, things that appear in place */

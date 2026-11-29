@@ -22,20 +22,49 @@
   --line: #e3e9f2;
   --input-bg: #ffffff;
   --input-border: #d5dfee;
-  --hover: color-mix(in srgb, var(--accent) 7%, transparent);
+  /* hovering only deepens a neutral: the accent is for what is chosen and
+     for the main action */
+  --hover: color-mix(in srgb, var(--text) 6%, transparent);
+
+  /* controls (buttons, fields, segmented controls): a neutral fill whose
+     darker bottom edge gives it some depth, as Windows' own controls */
+  --fill: color-mix(in srgb, var(--text) 3%, var(--card));
+  --fill-hover: color-mix(in srgb, var(--text) 6.5%, var(--card));
+  --fill-press: color-mix(in srgb, var(--text) 10%, var(--card));
+  --stroke: rgba(17, 40, 80, 0.1);
+  --stroke-bottom: rgba(17, 40, 80, 0.17);
+  --thumb: var(--card);
+  /* the main button: the accent a little deeper, so white text reads well */
+  --btn-accent: color-mix(in srgb, var(--accent) 86%, #000);
+  /* the second theme colour (html.duo, App.vue); with one colour, these are
+     the first one, lighter where a gradient needs a second stop */
+  --accent-2: color-mix(in srgb, var(--accent) 80%, #ffffff);
+  --btn-accent-2: var(--btn-accent);
+  --launch-2: color-mix(in srgb, var(--accent) 72%, #ffffff);
+  --chart-up: #22b07d;
 
   --good: #17a35a;
   --mid: #d99a06;
   --slow: #e46d16;
   --bad: #e5484d;
 
-  --radius: 8px;
-  --radius-sm: 6px;
+  /* three corner sizes: controls, cards and dialogs, pills (999px) */
+  --radius: 12px;
+  --radius-sm: 8px;
   --titlebar: 50px;
   --font: 'Twemoji Country Flags', 'Noto Sans SC Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
   --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', monospace;
 
   color-scheme: light;
+}
+
+/* two colours: the title bar, the main buttons, the connect button, the
+   background glow and the upload figures take the second one */
+:root.duo {
+  --btn-accent-2: color-mix(in srgb, var(--accent-2) 86%, #000);
+  --launch-2: var(--accent-2);
+  --chart-up: var(--accent-2);
+  --bg-deco-2: color-mix(in srgb, var(--accent-2) 14%, transparent);
 }
 
 :root.dark {
@@ -56,7 +85,13 @@
   --line: #2a3344;
   --input-bg: #151b27;
   --input-border: #313b4e;
-  --hover: rgba(255, 255, 255, 0.04);
+  --hover: rgba(255, 255, 255, 0.05);
+  --fill: rgba(255, 255, 255, 0.055);
+  --fill-hover: rgba(255, 255, 255, 0.085);
+  --fill-press: rgba(255, 255, 255, 0.035);
+  --stroke: rgba(255, 255, 255, 0.07);
+  --stroke-bottom: rgba(0, 0, 0, 0.35);
+  --thumb: color-mix(in srgb, #fff 9%, var(--card));
   color-scheme: dark;
 }
 
@@ -122,10 +157,30 @@ body {
     var(--bg);
 }
 
+/* min-width 0: a page in .pages (a row) is as wide as the window, never as
+   wide as its longest line (a long log line would push it past the window) */
 .page {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   display: flex;
+}
+
+/* Mica (Windows 11, Settings.mica): the window is see-through where the page
+   lets it be; the desktop's colour shows faintly behind the background and
+   the side panels, while cards stay solid */
+html.mica,
+html.mica body {
+  background: transparent;
+}
+html.mica .shell {
+  background:
+    radial-gradient(900px 500px at 105% -10%, var(--bg-deco-1), transparent 60%),
+    radial-gradient(700px 500px at -10% 110%, var(--bg-deco-2), transparent 60%),
+    color-mix(in srgb, var(--bg) 62%, transparent);
+}
+html.mica .side {
+  background: color-mix(in srgb, var(--panel) 58%, transparent);
 }
 
 .side {
@@ -243,70 +298,106 @@ body {
 
 /* ---------------------------------------------------------------- buttons */
 
+/* A neutral fill with a darker bottom edge; hovering deepens it a little;
+   pressed it sinks in at once and springs back when let go (motion.css). */
 .btn {
   height: 32px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--input-border);
-  background: var(--card);
+  border: 0;
+  background: var(--fill);
   color: var(--text);
   font: inherit;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.08s;
+  cursor: default;
+  box-shadow: inset 0 0 0 1px var(--stroke), inset 0 -1px 0 var(--stroke-bottom);
+  transition:
+    background var(--t-fast),
+    box-shadow var(--t-fast),
+    color var(--t-fast),
+    filter var(--t-fast),
+    transform var(--t-spring) var(--ease-bounce);
   white-space: nowrap;
 }
 .btn:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-  color: var(--accent);
+  background: var(--fill-hover);
 }
 .btn:active {
-  transform: scale(0.97);
+  background: var(--fill-press);
+  box-shadow: inset 0 0 0 1px var(--stroke);
+  transform: scale(0.955);
+  transition:
+    background var(--t-press),
+    filter var(--t-press),
+    transform var(--t-press) ease-out;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .btn:disabled {
   opacity: 0.5;
   pointer-events: none;
 }
 .btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: linear-gradient(135deg, var(--btn-accent), var(--btn-accent-2));
   color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 0 0 1px color-mix(in srgb, var(--btn-accent) 82%, #000),
+    0 1px 2px color-mix(in srgb, var(--btn-accent) 40%, transparent),
+    0 6px 14px -6px color-mix(in srgb, var(--btn-accent) 70%, transparent);
 }
 .btn.primary:hover {
-  background: var(--accent-hover);
+  filter: brightness(1.07);
+}
+.btn.primary:active {
+  filter: brightness(0.92);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.15),
+    inset 0 0 0 1px color-mix(in srgb, var(--btn-accent) 82%, #000);
 }
 .btn.danger:hover {
   background: color-mix(in srgb, var(--bad) 10%, var(--card));
-  border-color: color-mix(in srgb, var(--bad) 40%, var(--card));
   color: var(--bad);
 }
 .btn.danger.solid {
   background: var(--bad);
-  border-color: var(--bad);
   color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px color-mix(in srgb, var(--bad) 80%, #000);
+}
+.btn.danger.solid:hover {
+  background: color-mix(in srgb, var(--bad) 90%, #fff);
 }
 .btn.ghost {
-  border-color: transparent;
   background: transparent;
+  box-shadow: none;
 }
 .btn.ghost:hover {
   background: var(--hover);
+}
+.btn.ghost:active {
+  background: var(--fill-press);
 }
 .btn.icon {
   width: 32px;
   padding: 0;
 }
+/* the one height of small controls: .btn.small, .input.small/.mini, .select.small/.mini, MultiPick */
+:root {
+  --control-sm: 26px;
+}
 .btn.small {
-  height: 26px;
+  height: var(--control-sm);
   padding: 0 10px;
   font-size: 12px;
 }
 .btn.small.icon {
-  width: 26px;
+  width: var(--control-sm);
   padding: 0;
 }
 
@@ -316,10 +407,10 @@ body {
   height: 68px;
   border: none;
   border-radius: var(--radius);
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 72%, #ffffff));
+  background: linear-gradient(135deg, var(--accent), var(--launch-2));
   color: #fff;
   font: inherit;
-  cursor: pointer;
+  cursor: default;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -400,6 +491,35 @@ body {
   font-family: var(--mono);
   font-size: 12px;
   line-height: 1.6;
+}
+/* field widths by what they hold, the same everywhere */
+.input.w-port {
+  width: 96px;
+}
+.input.w-ip {
+  width: 150px;
+}
+.input.w-num {
+  width: 80px;
+}
+/* a field beside small buttons (.btn.small): the same height */
+.input.small,
+.input.mini {
+  height: var(--control-sm);
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 12px;
+}
+.input.small {
+  padding: 0 9px;
+}
+.select.small,
+.select.mini {
+  height: var(--control-sm);
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 12px;
+  background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
 }
 .input:focus,
 .select:focus,
@@ -518,7 +638,7 @@ body {
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  cursor: pointer;
+  cursor: default;
   color: var(--text-2);
   position: relative;
   transition: background 0.15s, color 0.15s;
@@ -550,16 +670,41 @@ body {
 
 /* ---------------------------------------------------------------- page transition */
 
-.page-enter-active,
+/* the pages sit side by side along the tab bar: the old one leaves quickly
+   towards the far side, the new one comes in from its tab's side (--dir set
+   in App.vue), both at once */
+.pages {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
 .page-leave-active {
-  transition: opacity 0.18s, transform 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--t-fast) var(--ease-accel),
+    transform var(--t-fast) var(--ease-accel);
+}
+.page-enter-active {
+  transition:
+    opacity var(--t-slow) var(--ease-decel) 40ms,
+    transform var(--t-slow) var(--ease-decel) 40ms;
 }
 .page-enter-from {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateX(calc(var(--dir, 1) * 36px));
 }
 .page-leave-to {
   opacity: 0;
+  transform: translateX(calc(var(--dir, 1) * -28px));
+}
+/* back on a page seen before: its cards are simply there */
+.pages.again .card,
+.pages.again .node {
+  animation: none;
 }
 
 /* ---------------------------------------------------------------- empty state */
@@ -620,4 +765,139 @@ body.sorting * {
 .search-flash {
   border-radius: var(--radius-sm);
   animation: search-flash 1.8s ease-out;
+}
+
+/* Check boxes and radio buttons everywhere (dialogs, pickers): drawn like
+   TickBox.vue, the tick box of multi-select, instead of the system look. */
+input[type='checkbox'],
+input[type='radio'] {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: -3px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 2px var(--input-border);
+  background: var(--card);
+  transition:
+    background var(--t-fast),
+    box-shadow var(--t-fast),
+    transform var(--t-spring) var(--ease-bounce);
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input[type='checkbox']:hover:not(:disabled),
+input[type='radio']:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--accent-line);
+}
+input[type='checkbox']:active:not(:disabled),
+input[type='radio']:active:not(:disabled) {
+  transform: scale(0.88);
+}
+input[type='checkbox']:checked {
+  background: var(--accent);
+  box-shadow: none;
+}
+input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 4px;
+  height: 8px;
+  border: 2px solid #fff;
+  border-top: 0;
+  border-left: 0;
+  transform: rotate(45deg);
+}
+input[type='radio']:checked {
+  box-shadow: inset 0 0 0 5px var(--accent);
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.5;
+}
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid var(--accent-line);
+  outline-offset: 2px;
+}
+
+/* Drop-down lists (.select): the list that opens is drawn like the app's
+   menus (Menu.vue) instead of the system one. Older WebView2 keeps the system list. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) {
+    appearance: base-select;
+  }
+  .select {
+    display: flex;
+    align-items: center;
+  }
+  .select::picker-icon {
+    display: none; /* the chevron is .select's background */
+  }
+  .select::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    min-width: anchor-size(width);
+    max-height: min(320px, 60vh);
+    border: 1px solid var(--stroke);
+    border-radius: var(--radius-sm);
+    background: var(--card);
+    color: var(--text);
+    box-shadow:
+      0 12px 32px rgba(10, 30, 70, 0.18),
+      0 2px 6px rgba(10, 30, 70, 0.08);
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--t-fast) var(--ease-decel),
+      transform var(--t-base) var(--ease-decel),
+      overlay var(--t-fast) allow-discrete,
+      display var(--t-fast) allow-discrete;
+  }
+  .select::picker(select):not(:popover-open) {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  @starting-style {
+    .select::picker(select):popover-open {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
+  .select option {
+    display: flex;
+    align-items: center;
+    min-height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .select option::checkmark {
+    display: none;
+  }
+  .select option:hover,
+  .select option:focus-visible {
+    background: var(--hover);
+    outline: none;
+  }
+  .select option:checked {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .select option:disabled {
+    opacity: 0.45;
+  }
+  .select optgroup {
+    padding: 4px 0;
+    font-size: 11.5px;
+    color: var(--text-3);
+  }
 }

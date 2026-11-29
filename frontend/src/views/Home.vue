@@ -348,7 +348,7 @@ onUnmounted(() => {
   background: var(--card);
   border: 1px solid var(--card-border);
   box-shadow: var(--shadow);
-  cursor: pointer;
+  cursor: default;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -398,7 +398,7 @@ onUnmounted(() => {
   padding: 0 6px 0 10px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  cursor: pointer;
+  cursor: default;
 }
 .toggle:hover {
   background: var(--hover);
@@ -425,7 +425,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 3px;
-  cursor: pointer;
+  cursor: default;
 }
 .admin-link:hover {
   text-decoration: underline;
@@ -449,7 +449,7 @@ onUnmounted(() => {
   color: var(--accent);
 }
 .speed.up .speed-label {
-  color: #22b07d;
+  color: var(--chart-up);
 }
 .speed-value {
   font-size: 22px;
@@ -483,25 +483,35 @@ onUnmounted(() => {
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
 }
+/* the same control look as .btn (style.css), larger */
 .action {
   height: 46px;
   border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: transparent;
+  border: 0;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--stroke), inset 0 -1px 0 var(--stroke-bottom);
   color: var(--text-2);
   font: inherit;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  cursor: pointer;
-  transition: all 0.18s;
+  cursor: default;
+  transition:
+    background var(--t-fast),
+    color var(--t-fast),
+    transform var(--t-spring) var(--ease-bounce);
 }
 .action:hover {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-  color: var(--accent);
-  transform: translateY(-2px);
+  background: var(--fill-hover);
+  color: var(--text);
+}
+.action:active {
+  background: var(--fill-press);
+  transform: scale(0.96);
+  transition:
+    background var(--t-press),
+    transform var(--t-press) ease-out;
 }
 .action:disabled {
   opacity: 0.5;
@@ -584,7 +594,7 @@ onUnmounted(() => {
   color: inherit;
   font: inherit;
   font-weight: 600;
-  cursor: pointer;
+  cursor: default;
   padding: 2px 4px;
   border-radius: 5px;
   white-space: nowrap;
@@ -635,7 +645,7 @@ onUnmounted(() => {
   color: var(--text-3);
   font: inherit;
   font-size: 11.5px;
-  cursor: pointer;
+  cursor: default;
 }
 .mode-hint.link:hover {
   color: var(--accent);

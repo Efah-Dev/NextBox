@@ -25,28 +25,34 @@ function mask(ip: string) {
   return `${p[0]}:${p[1]}:•••`
 }
 
+// green: works; yellow: works, but slow, or the test URL or the location
+// could not be reached through it; red: the node does not answer
 const light = computed(() => {
   const e = exit.value
   if (!e || e.checking) return 'wait'
-  if (e.error || e.latency < 0) return 'bad'
+  if (e.failed === 'test' || e.latency < 0) return 'bad'
+  if (e.error || e.testError) return 'mid'
   return e.latency < 300 ? 'ok' : 'mid'
 })
 
 const ipText = computed(() => {
   const e = exit.value
   if (!e || e.checking) return t('检测中…')
-  if (e.error) return t('检测失败')
+  if (e.failed === 'test') return t('节点连不上')
+  if (e.error) return t('落地未知')
   return reveal.value ? e.ip : mask(e.ip)
 })
 
 const title = computed(() => {
   const e = exit.value
-  if (!e || e.checking) return t('正在通过节点访问 Cloudflare，检测落地 IP…')
-  if (e.error && e.failed === 'test') return t('无法通过节点访问测试地址：{0}。点击重新检测', e.error)
-  if (e.error) return t('无法通过节点访问 Cloudflare：{0}。点击重新检测', e.error)
+  if (!e || e.checking) return t('正在通过节点检测延迟和落地 IP…')
+  if (e.failed === 'test') return t('测试地址和备用地址都无法通过节点访问：{0}。点击重新检测', e.error ?? '')
+  if (e.error) return t('节点可用，延迟 {0} ms，但查不到落地 IP：{1}。点击重新检测', e.latency, e.error)
   const where = e.country ? countryName(e.country) : t('未知地区')
   const slow = e.latency >= 300 ? t('，延迟较高') : ''
-  return t('落地 IP {0}（{1}），延迟 {2} ms{3}。点击重新检测', e.ip, where, e.latency, slow)
+  const base = t('落地 IP {0}（{1}），延迟 {2} ms{3}。点击重新检测', e.ip, where, e.latency, slow)
+  if (e.testError) return t('节点可用，但通过节点打不开测试地址（{0}），延迟按备用地址计算。可以在「设置 → 测速」换一个测试地址。', e.testError) + '\n' + base
+  return base
 })
 
 /** "Cloudflare, Inc." → "Cloudflare": the company forms are left out. */
@@ -118,7 +124,7 @@ function refresh() {
   color: var(--text);
   font: inherit;
   font-size: 12px;
-  cursor: pointer;
+  cursor: default;
   box-shadow: var(--shadow);
   transition: border-color 0.15s;
 }

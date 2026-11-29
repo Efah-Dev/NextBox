@@ -4,6 +4,7 @@
 // a member edited later is used as it is then.
 import { t } from '../i18n'
 import { computed, ref, watch } from 'vue'
+import TickBox from '../components/TickBox.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import Flag from '../components/Flag.vue'
@@ -321,7 +322,7 @@ const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id 
           :class="{ on: picked.includes(p.id), off: inChain(p.id) }"
           @click="togglePick(p)"
         >
-          <span class="check"><Icon v-if="picked.includes(p.id)" name="check" :size="12" :stroke="3" /></span>
+          <TickBox :on="picked.includes(p.id)" />
           <Flag :code="nodeCountry(p, settings).code" :title="countryTitle(nodeCountry(p, settings), settings)" />
           <span class="pick-name ellipsis">
             {{ bareName(p.name) }}
@@ -539,7 +540,7 @@ const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id 
   align-items: center;
   justify-content: center;
   gap: 6px;
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 .add:hover:not(:disabled) {
@@ -635,7 +636,7 @@ const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id 
   padding: 0 10px;
   border-radius: var(--radius);
   border: 1px solid var(--card-border);
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.15s, background 0.15s;
 }
 .pick:hover {
@@ -648,20 +649,6 @@ const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id 
 .pick.off {
   opacity: 0.5;
   cursor: default;
-}
-.check {
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  border: 2px solid var(--input-border);
-  display: grid;
-  place-items: center;
-  color: #fff;
-  transition: background 0.15s, border-color 0.15s;
-}
-.pick.on .check {
-  background: var(--accent);
-  border-color: var(--accent);
 }
 .pick-name {
   font-weight: 600;

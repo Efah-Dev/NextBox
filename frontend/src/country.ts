@@ -50,6 +50,8 @@ function guess(name: string): string {
   for (const [code, re] of latin) if (re.test(lower)) return code
   for (const m of name.matchAll(/(?:^|[^A-Za-z])([A-Z]{2})(?=$|[^A-Za-z])/g)) {
     const code = codeAliases[m[1]] ?? m[1]
+    // "GB" right after a number ("123.45 GB", "500GB") is a size, not Great Britain
+    if (code === 'GB' && /\d\s*$/.test(name.slice(0, m.index + m[0].length - 2))) continue
     if (codes.has(code)) return code
   }
   return ''

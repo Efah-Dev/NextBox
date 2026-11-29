@@ -14,7 +14,7 @@ $Android = (Resolve-Path $Android).Path
 # whole packages, and single files of packages that also have app-specific files
 $dirs = @('autotest', 'clash', 'config', 'gost', 'link', 'ruleset', 'store', 'sub', 'vault')
 $files = @(
-    'geo\trace.go', 'geo\trace_test.go', 'geo\asn.go', 'geo\asn_test.go', 'geo\probe.go',
+    'geo\trace.go', 'geo\trace_test.go', 'geo\asn.go', 'geo\asn_test.go', 'geo\probe.go', 'geo\probe_test.go', 'geo\guess.go',
     'i18n\i18n.go'
 )
 

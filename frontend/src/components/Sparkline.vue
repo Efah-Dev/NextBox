@@ -63,7 +63,7 @@ function path(values: number[], close: boolean) {
   stroke: var(--accent);
 }
 .line.up {
-  stroke: #22b07d;
+  stroke: var(--chart-up);
   stroke-dasharray: 5 3;
 }
 </style>

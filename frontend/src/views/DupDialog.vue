@@ -123,7 +123,8 @@ async function remove() {
   color: var(--bad);
   background: color-mix(in srgb, var(--bad) 12%, var(--card));
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11.5px;
   margin: 10px 0 0;
   line-height: 1.6;

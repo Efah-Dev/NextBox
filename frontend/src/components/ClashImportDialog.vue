@@ -108,7 +108,7 @@ const groupNames = computed(() => {
   gap: 12px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
-  cursor: pointer;
+  cursor: default;
 }
 .row:last-child {
   border-bottom: 0;
@@ -148,7 +148,7 @@ const groupNames = computed(() => {
   padding: 0;
   color: var(--text-2);
   font: inherit;
-  cursor: pointer;
+  cursor: default;
 }
 .link .open {
   transform: rotate(90deg);

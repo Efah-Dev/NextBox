@@ -46,8 +46,8 @@ func (a *App) androidPrefsPath() string { return filepath.Join(a.dataDir(), "and
 // The look of the app (外观), a part of its own: a backup takes it along by
 // default, also to and from the other system.
 var appearanceSettings = []string{
-	"theme", "accentColor", "language", "lightLevel", "darkLevel", "themeScale", "recentColors",
-	"nodeView", "trayItems", // Windows only
+	"theme", "accentColor", "themeStyle", "accentColor2", "language", "lightLevel", "darkLevel", "themeScale", "recentColors",
+	"nodeView", "trayItems", "trayScheme", "mica", // Windows only
 }
 
 // Other settings that mean the same on every platform: everything else

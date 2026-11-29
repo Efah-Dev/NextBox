@@ -7,12 +7,36 @@ import { pinyinInitials } from './pinyin'
 import type { PickOption } from './components/MultiPick.vue'
 import { api, type ItemKind, type PolicyView, type RuleItem, type RuleKind, type StepKind, type Target } from './api'
 import { services } from './services'
+import { confirmDialog, run } from './util'
+import { testMode } from './state'
 
 export const policies = reactive({ list: [] as PolicyView[], loaded: false })
 
 export async function refreshPolicies() {
   policies.list = await api.getPolicies().catch(() => [])
   policies.loaded = true
+}
+
+// ---- several policy groups at once (多选: the settings list and the nodes page)
+
+/** Deletes the groups after asking; true when they were deleted. */
+export async function deletePolicies(ids: number[]): Promise<boolean> {
+  const chosen = policies.list.filter((p) => ids.includes(p.id))
+  if (!chosen.length) return false
+  const rules = chosen.reduce((n, p) => n + (p.rules ?? 0), 0)
+  const msg = rules
+    ? t('有 {0} 条规则在使用选中的 {1} 个分组代理，删除后它们会改走当前节点。确定删除吗？', rules, chosen.length)
+    : t('确定删除选中的 {0} 个分组代理吗？', chosen.length)
+  if (!(await confirmDialog(t('删除分组代理'), msg, true))) return false
+  for (const p of chosen) await run(() => api.deletePolicy(p.id))
+  await refreshPolicies()
+  return true
+}
+
+/** Tests the nodes of the groups (each node once). */
+export function testPolicies(ids: number[]) {
+  const nodes = [...new Set(policies.list.filter((p) => ids.includes(p.id)).flatMap((p) => p.nodes.map((n) => n.id)))]
+  if (nodes.length) run(() => api.testLatency(nodes, testMode(), ''))
 }
 
 export const policyId = (target: Target) => (target.startsWith('policy:') ? Number(target.slice(7)) : 0)

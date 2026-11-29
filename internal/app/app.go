@@ -37,34 +37,40 @@ type App struct {
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory
 	geoMu     sync.Mutex // one server-country lookup at a time
 
-	mu            sync.Mutex // guards the fields below
-	proc          *core.Process
-	runningID     int64
-	loaded        map[int64]loadedNode // nodes in the running core, by profile id
-	nodeTags      map[int64]string     // outbound tags of every node in the running core
-	policyTags    map[int64]string     // outbound tags of the policy groups in the running core
-	routeRules    []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
-	startedAt     time.Time
-	sysProxyAddr  string
-	stopTraffic   context.CancelFunc
-	autoTest      *autotest.Clock // tests the automatic policy groups of the running core
-	testCancel    context.CancelFunc
-	tunActive     bool
-	exit          ExitInfo // see exit.go
-	exitMu        sync.Mutex
-	asnCache      map[string]cachedASN    // see exit.go
-	clashExtras   map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
-	autoStarted   bool                    // started by Windows (--minimized)
-	autoStartAt   int64                   // when, as recorded in autostart.json
-	autoLogMu     sync.Mutex
-	fileLog       atomic.Pointer[logfile.Writer] // nil while file logging is off
-	quitting      bool                           // set by Quit so the close handler lets the window go
-	serviceOK     atomic.Bool                    // the service was usable when last asked (GetServiceInfo)
-	pendingSub    sub.Pending                    // see AddSubscriptionAuto
-	hotkeys       *sys.Hotkeys                   // see hotkeys.go
-	runningPolicy int64                          // the policy group the connection uses (policyuse.go)
-	ui            fs.FS                          // the built UI (the tray menu takes its fonts)
-	speeds        map[int64]core.SpeedResult     // download speed results (nodes.go TestSpeed)
+	mu           sync.Mutex // guards the fields below
+	proc         *core.Process
+	runningID    int64
+	loaded       map[int64]loadedNode // nodes in the running core, by profile id
+	nodeTags     map[int64]string     // outbound tags of every node in the running core
+	policyTags   map[int64]string     // outbound tags of the policy groups in the running core
+	routeRules   []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
+	startedAt    time.Time
+	sysProxyAddr string
+	stopTraffic  context.CancelFunc
+	autoTest     *autotest.Clock // tests the automatic policy groups of the running core
+	testCancel   context.CancelFunc
+	tunActive    bool
+	exit         ExitInfo // see exit.go
+	exitMu       sync.Mutex
+	probe        *config.Probe           // the exit check's way into the running core
+	asnCache     map[string]cachedASN    // see exit.go
+	clashExtras  map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
+	autoStarted  bool                    // started by Windows (--minimized)
+	reconnect    bool                    // restarted while connected: connect again (Restart)
+	firstShow    sync.Once               // the window shows once its page is drawn (window.go)
+	// the speed of the last second and the traffic of this connection, for
+	// the tray menu (bytes; under mu)
+	liveUp, liveDown, sessionUp, sessionDown int64
+	autoStartAt                              int64 // when, as recorded in autostart.json
+	autoLogMu                                sync.Mutex
+	fileLog                                  atomic.Pointer[logfile.Writer] // nil while file logging is off
+	quitting                                 bool                           // set by Quit so the close handler lets the window go
+	serviceOK                                atomic.Bool                    // the service was usable when last asked (GetServiceInfo)
+	pendingSub                               sub.Pending                    // see AddSubscriptionAuto
+	hotkeys                                  *sys.Hotkeys                   // see hotkeys.go
+	runningPolicy                            int64                          // the policy group the connection uses (policyuse.go)
+	ui                                       fs.FS                          // the built UI (the tray menu takes its fonts)
+	speeds                                   map[int64]core.SpeedResult     // download speed results (nodes.go TestSpeed)
 
 	tray trayState
 }
@@ -136,11 +142,12 @@ func (a *App) startup(ctx context.Context) {
 		go a.autoConnect()
 	case a.autoStarted:
 		a.recordAutoStart("started", "")
-	case s.ConnectOnStart && st.SelectedID() != 0:
+	case a.reconnect, s.ConnectOnStart && st.SelectedID() != 0:
 		go a.autoConnect()
 	}
 	if !a.autoStarted {
 		go a.checkMissedAutoStart()
+		go a.showAnyway()
 	}
 }
 
@@ -263,6 +270,8 @@ type StateInfo struct {
 	Groups       []store.Group  `json:"groups"`
 	Locked       bool           `json:"locked"`     // the node list waits for its password
 	Encryption   string         `json:"encryption"` // store.Encrypt*
+	// MicaSupported: Windows draws Mica behind the window (Settings.Mica)
+	MicaSupported bool `json:"micaSupported"`
 }
 
 func (a *App) GetState() StateInfo {
@@ -292,6 +301,7 @@ func (a *App) GetState() StateInfo {
 	info.Groups = a.store.Groups()
 	info.Locked = a.store.Locked()
 	info.Encryption = a.store.Encryption()
+	info.MicaSupported = micaSupported()
 	return info
 }
 
@@ -354,7 +364,7 @@ func coreSettings(s store.Settings) store.Settings {
 	s.ConnectOnStart, s.AutoStart, s.CloseToTray, s.SystemProxy = false, false, false, false
 	s.LogToFile, s.LogFileMaxMB, s.LogKeepDays, s.LogViewLimit = false, 0, 0, 0
 	s.SpeedTestURL, s.SpeedTestSeconds, s.SpeedTestMB = "", 0, 0
-	s.Hotkeys, s.TrayItems, s.NodeView = nil, nil, ""
+	s.Hotkeys, s.TrayItems, s.NodeView, s.Mica = nil, nil, "", false
 	return s
 }
 

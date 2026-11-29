@@ -27,7 +27,7 @@ defineProps<{ disabled?: boolean }>()
   padding: 0;
   background: var(--input-border);
   position: relative;
-  cursor: pointer;
+  cursor: default;
   transition: background 0.2s;
 }
 .switch.on {

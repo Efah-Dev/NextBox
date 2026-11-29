@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { t } from '../i18n'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import Menu from '../components/Menu.vue'
 import Flag from '../components/Flag.vue'
 import SortButton from '../components/SortButton.vue'
 import TaskBar from '../components/TaskBar.vue'
+import Segmented from '../components/Segmented.vue'
+import { flip } from '../motion/flip'
+import { useSelection } from '../selection'
+import NavIndicator from '../components/NavIndicator.vue'
+import { direction, swapIn } from '../motion/swap'
 import { cycleSort, dirOf, sortIcon, sortKeys } from '../sorting'
 import NodeEditor from './NodeEditor.vue'
 import ChainEditor from './ChainEditor.vue'
@@ -34,11 +39,22 @@ const editingChain = ref<Profile | null>(null)
 
 const groupId = computed(() => state.app?.currentGroupId ?? 0)
 
-// list or grid (Settings.nodeView, kept on this computer)
+// list or grid (Settings.nodeView, kept on this computer): the nodes move
+// and reshape into the other layout (motion/flip.ts), they do not jump
 const view = computed<'list' | 'grid'>({
   get: () => (settings.value?.nodeView === 'grid' ? 'grid' : 'list'),
-  set: (v) => run(() => patchSettings({ nodeView: v })),
+  set: (v) => {
+    if (v === view.value) return
+    flip(listEl.value, '.node', async () => {
+      run(() => patchSettings({ nodeView: v }))
+      await nextTick()
+    })
+  },
 })
+const viewOptions = [
+  { value: 'list', icon: 'list', title: t('列表') },
+  { value: 'grid', icon: 'grid', title: t('网格') },
+]
 
 // 分组代理 in the side bar: the policy groups, to connect through one
 const showPolicies = ref(false)
@@ -200,44 +216,42 @@ function usable(p: Profile) {
   return !gone.length
 }
 
-// ---- multi-select (多选节点): a click ticks a node, Shift+click the nodes
-// between it and the last one ticked, Ctrl+A all those listed; Esc leaves
-const picked = ref<Set<number> | null>(null)
-let anchor = -1
-const pickedIds = computed(() => filtered.value.filter((p) => picked.value?.has(p.id)).map((p) => p.id))
-const allPicked = computed(() => filtered.value.length > 0 && pickedIds.value.length === filtered.value.length)
-function startPicking() {
-  picked.value = new Set()
-  anchor = -1
-}
-function stopPicking() {
-  picked.value = null
-}
-function togglePick(p: Profile, i: number, e: MouseEvent) {
-  const next = new Set(picked.value)
-  if (e.shiftKey && anchor >= 0) {
-    for (const n of filtered.value.slice(Math.min(anchor, i), Math.max(anchor, i) + 1)) next.add(n.id)
-  } else {
-    if (next.has(p.id)) next.delete(p.id)
-    else next.add(p.id)
-    anchor = i
+// ---- another group, or 分组代理: the new list comes in from the side of
+// its place in the side list (motion/swap.ts); the nodes' own entrance is
+// skipped then, the list moves as one
+const mainEl = ref<HTMLElement>()
+const sideKey = computed(() => (showPolicies.value ? 'policies' : groupId.value))
+watch(sideKey, (to, from) => {
+  const keys = [...(state.app?.groups ?? []).map((g) => g.id as number | string), 'policies']
+  const dir = direction(keys, from, to)
+  // the nodes come a moment later than the group (state.profiles)
+  const settle = () =>
+    nextTick(() => {
+      mainEl.value?.querySelectorAll('.node').forEach((n) => n.getAnimations().forEach((a) => a.finish()))
+      swapIn(to === 'policies' ? mainEl.value : listEl.value, dir)
+    })
+  if (to === 'policies' || from === 'policies') settle()
+  else {
+    const stop = watch(
+      () => state.profiles,
+      () => {
+        stop()
+        settle()
+      },
+    )
+    setTimeout(stop, 1500)
   }
-  picked.value = next
-}
-function pickAll() {
-  picked.value = new Set(allPicked.value ? [] : filtered.value.map((p) => p.id))
-}
-function onKey(e: KeyboardEvent) {
-  if (!picked.value) return
-  const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
-  if (e.key === 'Escape') stopPicking()
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !typing) {
-    e.preventDefault()
-    picked.value = new Set(filtered.value.map((p) => p.id))
-  }
-}
-onMounted(() => window.addEventListener('keydown', onKey))
-onUnmounted(() => window.removeEventListener('keydown', onKey))
+})
+
+// ---- multi-select (多选节点, selection.ts): click, Shift+click, Ctrl+A, Esc
+const sel = useSelection(() => filtered.value, () => state.profiles)
+const picked = sel.picked
+const pickedIds = sel.ids
+const allPicked = sel.all
+const startPicking = sel.start
+const stopPicking = sel.stop
+const togglePick = (p: Profile, i: number, e: MouseEvent) => sel.toggle(p, i, e)
+const pickAll = sel.toggleAll
 watch(groupId, stopPicking)
 
 /** Tests the ticked nodes (a part of the group: its order is left alone). */
@@ -364,7 +378,47 @@ const testConfig = computed(() => {
   return t('测试地址 {0} · 超时 {1} 秒 · 并发 {2}', host, sec, s.testConcurrency)
 })
 
+// ---- a narrow window: the toolbar gives up parts in this order, so that
+// its last buttons (⋯, stop selecting) never leave the window:
+// 1 the search box becomes a button, 2 update and import move into ⋯
+const toolbarEl = ref<HTMLElement>()
+const searchEl = ref<HTMLInputElement>()
+const squeeze = ref(0)
+const searchOpen = ref(false)
+let fitting = false
+async function fitToolbar() {
+  const el = toolbarEl.value
+  if (!el || fitting) return
+  fitting = true
+  squeeze.value = 0
+  await nextTick()
+  while (squeeze.value < 2 && el.scrollWidth > el.clientWidth + 1) {
+    squeeze.value++
+    await nextTick()
+  }
+  fitting = false
+}
+const toolbarObserver = new ResizeObserver(() => fitToolbar())
+watch(toolbarEl, (el, old) => {
+  if (old) toolbarObserver.unobserve(old)
+  if (el) toolbarObserver.observe(el)
+})
+onUnmounted(() => toolbarObserver.disconnect())
+// what the toolbar holds changes with these
+watch([() => !!picked.value, view, testing, () => currentGroup.value?.url, () => currentGroup.value?.sortBy], () => fitToolbar())
+async function openSearch() {
+  searchOpen.value = true
+  await nextTick()
+  searchEl.value?.focus()
+}
+
 const moreItems = computed<MenuItem[]>(() => [
+  ...(squeeze.value >= 2
+    ? [
+        ...(currentGroup.value?.url ? [{ label: t('更新订阅'), icon: 'refresh', disabled: updating.value, action: updateSubscription }] : []),
+        { label: t('从剪贴板导入'), icon: 'clipboard', action: importClipboard },
+      ]
+    : []),
   { label: t('多选节点'), icon: 'check', disabled: !filtered.value.length, action: startPicking },
   { label: t('编辑分组'), icon: 'edit', action: editGroup },
   ...(currentGroup.value?.url ? [{ label: t('导入 Clash 设置'), icon: 'layers', action: () => askClash(groupId.value, true) }] : []),
@@ -469,6 +523,7 @@ function boltTitle(p: Profile) {
             <span class="ellipsis">{{ groupName(g) }}</span>
             <span v-if="g.id === groupId" class="count">{{ state.profiles.length }}</span>
           </div>
+          <NavIndicator :at="showPolicies ? 'policies' : groupId" />
           <template v-if="policies.list.length">
             <div class="side-title policy-title">{{ t('分组代理') }}</div>
             <div class="nav-item" :class="{ active: showPolicies }" @click="showPolicies = true">
@@ -498,11 +553,11 @@ function boltTitle(p: Profile) {
       </div>
     </aside>
 
-    <main v-if="showPolicies" class="content">
+    <main v-if="showPolicies" ref="mainEl" class="content">
       <PolicyPanel @edit="policyEditorOpen = true" />
     </main>
-    <main v-else class="content">
-      <div class="toolbar" :class="{ picking: !!picked }">
+    <main v-else ref="mainEl" class="content">
+      <div ref="toolbarEl" class="toolbar" :class="{ picking: !!picked, searching: squeeze > 0 && (searchOpen || !!query) }">
         <div v-if="picked" class="title">
           <b class="pick-count">{{ t('已选 {0} 个', pickedIds.length) }}</b>
         </div>
@@ -512,25 +567,26 @@ function boltTitle(p: Profile) {
             {{ t('更新于 {0}', shortTime(currentGroup.updatedAt)) }}
           </span>
         </div>
-        <div class="search">
+        <div v-if="squeeze === 0 || searchOpen || query" class="search">
           <Icon name="search" :size="14" />
-          <input v-model="query" class="input" :placeholder="t('搜索节点')" />
+          <input ref="searchEl" v-model="query" class="input" :placeholder="t('搜索节点')" @blur="searchOpen = false" @keydown.esc="query = ''" />
         </div>
+        <button v-else class="btn icon" :title="t('搜索节点')" @click="openSearch"><Icon name="search" /></button>
         <template v-if="picked">
           <button class="btn" :disabled="!pickedIds.length" @click="copyLinks(pickedIds)"><Icon name="link" /><span class="lbl">{{ t('复制分享链接') }}</span></button>
           <button class="btn danger-text" :disabled="!pickedIds.length" @click="deletePicked()"><Icon name="trash" /><span class="lbl">{{ t('删除') }}</span></button>
         </template>
         <template v-else>
-          <button v-if="currentGroup?.url" class="btn" :disabled="updating" :title="t('更新订阅')" @click="updateSubscription">
+          <button v-if="currentGroup?.url && squeeze < 2" class="btn" :disabled="updating" :title="t('更新订阅')" @click="updateSubscription">
             <Icon name="refresh" :class="{ spin: updating }" /><span class="lbl">{{ t('更新') }}</span>
           </button>
-          <button class="btn" :title="t('从剪贴板导入（Ctrl+V）')" @click="importClipboard"><Icon name="clipboard" /><span class="lbl">{{ t('导入') }}</span></button>
+          <button v-if="squeeze < 2" class="btn" :title="t('从剪贴板导入（Ctrl+V）')" @click="importClipboard"><Icon name="clipboard" /><span class="lbl">{{ t('导入') }}</span></button>
           <Menu :items="addItems" icon="plus" />
         </template>
         <button v-if="testing" class="btn danger" @click="run(() => api.stopTest())"><Icon name="close" /> {{ t('停止测试') }}</button>
         <div v-else class="split">
           <button v-if="picked" class="btn primary" :disabled="!pickedIds.length" @click="testPicked()">
-            <Icon name="zap" /> {{ t('测选中的 {0} 个', pickedIds.length) }}
+            <Icon name="zap" /> {{ squeeze >= 2 ? t('测延迟') : t('测选中的 {0} 个', pickedIds.length) }}
           </button>
           <button v-else class="btn primary" :disabled="!filtered.length" :title="testMode() === 'tcp' ? t('TCP 测延迟 · 可在设置里改') : t('URL 测延迟 · 可在设置里改')" @click="testAll">
             <Icon name="zap" /> {{ t('测延迟') }}
@@ -541,14 +597,11 @@ function boltTitle(p: Profile) {
           v-if="view === 'grid'"
           :items="sortItems"
           :icon="sortIcon(activeSort ? (currentGroup?.sortDir ?? '') : '')"
-          :label="activeSort?.label()"
+          :label="squeeze ? undefined : activeSort?.label()"
           :btn-class="activeSort ? 'sort-on' : ''"
           :title="t('排序')"
         />
-        <div class="view-switch" role="group" :aria-label="t('视图')">
-          <button :class="{ on: view === 'list' }" :title="t('列表')" @click="view = 'list'"><Icon name="list" :size="15" /></button>
-          <button :class="{ on: view === 'grid' }" :title="t('网格')" @click="view = 'grid'"><Icon name="grid" :size="15" /></button>
-        </div>
+        <Segmented v-model="view" :options="viewOptions" :aria-label="t('视图')" />
         <button v-if="picked" class="btn icon" :title="t('退出多选（Esc）')" @click="stopPicking"><Icon name="close" /></button>
         <Menu v-else :items="moreItems" />
       </div>
@@ -617,7 +670,8 @@ function boltTitle(p: Profile) {
         >
           <span class="radio" :class="{ pick: !!picked, on: picked?.has(p.id) }" />
           <div class="node-name">
-            <Flag :code="nodeCountry(p, settings).code" :title="countryTitle(nodeCountry(p, settings), settings)" />
+            <span v-if="picked && view === 'grid'" class="radio pick" :class="{ on: picked.has(p.id) }" />
+            <Flag v-else :code="nodeCountry(p, settings).code" :title="countryTitle(nodeCountry(p, settings), settings)" />
             <span class="ellipsis" :title="p.name">{{ bareName(p.name) }}</span>
             <span v-if="p.upload + p.download > 0" class="faint traffic">{{ formatBytes(p.upload + p.download) }}</span>
           </div>
@@ -764,6 +818,10 @@ function boltTitle(p: Profile) {
 .title span {
   font-size: 11px;
 }
+/* a narrow window: the open search box takes the title's place */
+.toolbar.searching .title {
+  display: none;
+}
 /* the search box gives way first when the window is narrow */
 .toolbar .search {
   flex: 0 1 200px;
@@ -840,7 +898,7 @@ function boltTitle(p: Profile) {
   border: 1px solid var(--card-border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  cursor: pointer;
+  cursor: default;
   position: relative;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
   animation: card-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
@@ -862,7 +920,8 @@ function boltTitle(p: Profile) {
   border: 2px solid var(--input-border);
   transition: border 0.15s;
 }
-.node.selected .radio {
+/* the node in use; while picking every row has a plain tick box */
+.node.selected .radio:not(.pick) {
   border: 5px solid var(--accent);
 }
 /* multi-select: the circle becomes a tick box (the header's ticks all) */
@@ -874,7 +933,7 @@ function boltTitle(p: Profile) {
   place-items: center;
 }
 button.radio.pick {
-  cursor: pointer;
+  cursor: default;
 }
 .radio.pick.on {
   border-color: var(--accent);
@@ -906,12 +965,6 @@ button.radio.pick {
 .list.picking .node.running .radio {
   box-shadow: none;
 }
-.list.grid.picking .radio {
-  display: grid;
-  position: absolute;
-  top: 8px;
-  right: 8px;
-}
 .pick-count {
   color: var(--accent);
 }
@@ -927,7 +980,7 @@ button.radio.pick {
   justify-content: center;
 }
 .head-label {
-  cursor: pointer;
+  cursor: default;
   white-space: nowrap;
 }
 .head-label:hover {
@@ -1069,7 +1122,7 @@ button.radio.pick {
   padding: 10px 12px;
   align-content: center;
 }
-.list.grid .radio,
+.list.grid .node > .radio,
 .list.grid .traffic,
 .list.grid .copy-ip,
 .list.grid .node-actions {
@@ -1124,33 +1177,6 @@ button.radio.pick {
 .split :deep(.chev-down svg) {
   transform: rotate(90deg);
 }
-.view-switch {
-  display: flex;
-  border: 1px solid var(--input-border);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: var(--card);
-  flex-shrink: 0;
-}
-.view-switch button {
-  width: 30px;
-  height: 30px;
-  border: 0;
-  background: transparent;
-  color: var(--text-3);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition: background var(--t-fast), color var(--t-fast);
-}
-.view-switch button:hover {
-  color: var(--text);
-}
-.view-switch button.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
 .node-actions {
   display: flex;
   justify-content: flex-end;
@@ -1230,14 +1256,6 @@ button.radio.pick {
   }
 }
 
-.spin {
-  animation: spin 0.9s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 .lat {
   display: inline-flex;
   align-items: center;

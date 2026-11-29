@@ -199,6 +199,8 @@ onUnmounted(() => clearInterval(timer))
           <span />
         </div>
         <div class="tbody scroll">
+          <!-- new connections fade in, closed ones fade out; the rest stay put -->
+          <TransitionGroup name="nb-rowfade">
           <div v-for="c in filtered" :key="c.id" class="tr" :class="{ picked: menu?.c.id === c.id }" @contextmenu.prevent="openMenu($event, c)">
             <span class="cell-target">
               <span class="net" :class="c.metadata.network">{{ c.metadata.network.toUpperCase() }}</span>
@@ -225,6 +227,7 @@ onUnmounted(() => clearInterval(timer))
               <Icon name="close" :size="13" />
             </button>
           </div>
+          </TransitionGroup>
           <div v-if="!filtered.length" class="empty">
             <Icon name="connections" :size="40" :stroke="1.5" />
             <div>{{ state.app?.running ? t('暂无连接') : t('连接后这里会显示实时连接') }}</div>
@@ -313,7 +316,8 @@ onUnmounted(() => clearInterval(timer))
 .num {
   text-align: center;
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11.5px;
   line-height: 1.5;
 }

@@ -83,7 +83,7 @@ const icon = { info: 'info', success: 'check', error: 'warn' } as const
   color: var(--accent);
   font: inherit;
   font-weight: 700;
-  cursor: pointer;
+  cursor: default;
 }
 .act:hover {
   background: var(--accent-soft-2);
@@ -98,7 +98,7 @@ const icon = { info: 'info', success: 'check', error: 'warn' } as const
   color: var(--text-3);
   display: grid;
   place-items: center;
-  cursor: pointer;
+  cursor: default;
 }
 .x:hover {
   background: var(--hover);

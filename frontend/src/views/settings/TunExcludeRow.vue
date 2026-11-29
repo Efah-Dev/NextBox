@@ -90,7 +90,8 @@ function add(net: string) {
   gap: 8px;
   flex-wrap: wrap;
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11.5px;
 }
 .bad {

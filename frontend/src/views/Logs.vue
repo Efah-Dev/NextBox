@@ -110,7 +110,7 @@ async function clear() {
   width: 240px;
 }
 .follow {
-  cursor: pointer;
+  cursor: default;
   margin-right: 6px;
 }
 .log {

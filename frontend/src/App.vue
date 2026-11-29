@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watchEffect } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import TitleBar from './components/TitleBar.vue'
 import Notices from './components/Notices.vue'
 import DropZone from './components/DropZone.vue'
@@ -15,12 +15,29 @@ import Logs from './views/Logs.vue'
 import Settings from './views/Settings.vue'
 import { init, settings, state } from './state'
 import { setLang } from './i18n'
-import { rt } from './api'
+import { api, rt } from './api'
 import { toast } from './util'
 import { applyLevel } from './theme'
 
 const pages = { home: Home, nodes: Nodes, connections: Connections, logs: Logs, settings: Settings }
 const ready = ref(false)
+
+// Switching pages: both pages move at once along the tab bar, the new one in
+// from the side of its tab (--dir), with no gap between them. A page's cards
+// come in with their entrance animation only the first time it is opened.
+const order = Object.keys(pages)
+const dir = ref(1)
+const again = ref(false)
+const seen = new Set<string>()
+watch(
+  () => state.page,
+  (to, from) => {
+    dir.value = order.indexOf(to) >= order.indexOf(from) ? 1 : -1
+    again.value = seen.has(to)
+    seen.add(to)
+  },
+)
+watch(ready, (r) => r && seen.add(state.page))
 const fatal = ref('')
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -43,7 +60,16 @@ watchEffect(() => {
   const root = document.documentElement
   const dark = s?.theme === 'dark' || (s?.theme !== 'light' && systemDark.value)
   root.classList.toggle('dark', dark)
+  // Mica: the page lets the desktop show through; its tint follows the theme
+  root.classList.toggle('mica', !!(s?.mica && state.app?.micaSupported))
+  rt.windowTheme(dark)
   if (s?.accentColor) root.style.setProperty('--accent', s.accentColor)
+  // a two-colour theme: --accent-2 is the second colour; with one colour it
+  // falls back to a lighter version of the first (style.css)
+  const duo = s?.themeStyle === 'duo' && !!s.accentColor2
+  root.classList.toggle('duo', duo)
+  if (duo) root.style.setProperty('--accent-2', s!.accentColor2!)
+  else root.style.removeProperty('--accent-2')
   applyLevel(root, dark, dark ? s?.darkLevel ?? 60 : s?.lightLevel ?? 20)
 })
 
@@ -56,6 +82,9 @@ onMounted(async () => {
   } catch (e) {
     fatal.value = (e as Error).message
   }
+  // the window shows once this first screen is drawn (it starts hidden)
+  await nextTick()
+  requestAnimationFrame(() => requestAnimationFrame(() => api.uiReady().catch(() => {})))
 })
 
 // Ctrl+V on the home and node pages imports what the clipboard holds; in a
@@ -70,21 +99,21 @@ async function onKey(e: KeyboardEvent) {
   importText(await rt.clipboardGet())
 }
 onMounted(() => window.addEventListener('keydown', onKey))
+
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
   <div :key="lang" class="shell">
     <TitleBar />
-    <Transition name="page" mode="out-in">
-      <component :is="pages[state.page]" v-if="ready" :key="state.page" />
-      <div v-else class="page boot">
-        <div class="empty">
-          <div v-if="fatal" class="muted">{{ fatal }}</div>
-          <div v-else class="loader" />
+    <div class="pages" :class="{ again }" :style="{ '--dir': dir }">
+      <Transition name="page">
+        <component :is="pages[state.page]" v-if="ready" :key="state.page" />
+        <div v-else-if="fatal" class="page boot">
+          <div class="empty"><div class="muted">{{ fatal }}</div></div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </div>
     <Notices />
     <DropZone v-if="ready" />
     <DialogHost />
@@ -98,18 +127,5 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .boot {
   align-items: center;
   justify-content: center;
-}
-.loader {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 3px solid var(--accent-soft-2);
-  border-top-color: var(--accent);
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

@@ -98,7 +98,7 @@ async function rename() {
   min-width: 0;
 }
 .what.set {
-  cursor: pointer;
+  cursor: default;
 }
 .set-tag {
   display: inline-flex;
@@ -120,7 +120,8 @@ async function rename() {
   flex: 1;
   min-width: 0;
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11.5px;
 }
 .name-chip {
@@ -135,14 +136,7 @@ async function rename() {
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
-  cursor: pointer;
-}
-.select.mini,
-.input.mini {
-  height: 28px;
-  font-size: 12px;
-  padding-top: 0;
-  padding-bottom: 0;
+  cursor: default;
 }
 .kind {
   width: 108px;

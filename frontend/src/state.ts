@@ -24,7 +24,7 @@ export const state = reactive({
   /** where the connected node's traffic leaves (home page) */
   exit: null as ExitInfo | null,
   /** appearance being edited on the settings page, shown before it is saved */
-  look: null as Pick<Settings, 'theme' | 'accentColor' | 'lightLevel' | 'darkLevel'> | null,
+  look: null as Pick<Settings, 'theme' | 'accentColor' | 'themeStyle' | 'accentColor2' | 'lightLevel' | 'darkLevel' | 'mica'> | null,
 })
 
 /** Called after nodes were added: the first time, explains where the flags

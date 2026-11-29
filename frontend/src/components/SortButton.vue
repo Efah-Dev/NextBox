@@ -30,7 +30,7 @@ const title = computed(() => props.label + ' · ' + dirLabel(props.dir))
   border-radius: 6px;
   background: transparent;
   color: var(--text-3);
-  cursor: pointer;
+  cursor: default;
   opacity: 0;
   transition:
     opacity var(--dur, 0.18s) ease,
@@ -42,8 +42,8 @@ const title = computed(() => props.label + ' · ' + dirLabel(props.dir))
   opacity: 1;
 }
 .sort-btn:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--hover);
+  color: var(--text);
 }
 .sort-btn.on {
   opacity: 1;

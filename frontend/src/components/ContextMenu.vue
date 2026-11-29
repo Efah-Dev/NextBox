@@ -91,7 +91,7 @@ function pick(item: CtxItem) {
 <template>
   <Teleport to="body">
     <Transition name="nb-pop" appear>
-    <div ref="root" class="ctx" :style="{ left: pos.left + 'px', top: pos.top + 'px' }" role="menu" @contextmenu.prevent>
+    <div ref="root" class="ctx" data-esc :style="{ left: pos.left + 'px', top: pos.top + 'px' }" role="menu" @contextmenu.prevent>
       <template v-for="(it, i) in items" :key="i">
         <div v-if="it.sep" class="sep" />
         <div v-else-if="it.title" class="title">{{ it.label }}</div>
@@ -179,7 +179,7 @@ function pick(item: CtxItem) {
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   color: var(--text);
-  cursor: pointer;
+  cursor: default;
 }
 .item:hover,
 .item.on {

@@ -33,26 +33,48 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
-## What's new in 2.5.2
+## What's new in 2.5.3
 
 **New**
 
-- The last routing step, "Everything else", can go direct or to a policy group (route path view); going direct, names no rule matched are resolved by the direct DNS
-- Nodes sort by name, protocol, server or latency: a sort button shows when the pointer is over the column headers and switches between normal, low to high and high to low; the grid view sorts from the toolbar
-- Select several nodes to test their latency or download speed, copy their share links or delete them; Shift selects a range, Ctrl+A all
+- The tray menu shows the live speed, the traffic of this connection and "Restart NextBox" (connects again if it was connected); each can be hidden in Settings → Tray menu
+- Two-colour themes: Settings → Appearance → Colours, one colour or two; six preset pairs or two colours of your own, used by the title bar, main buttons, the connect button and the background
+- Select several policy groups (nodes page and settings) to test or delete them, and several DNS overrides to turn them on or off or delete them
+- The node list of a policy group being created or edited can be tested and sorted by latency, low to high or high to low
+- Settings → Appearance → Mica background (Windows 11 22H2 and later): the window lets a little of the desktop's colour through; the switch applies at once
 
 **Improved**
 
-- Automatic policy groups test their nodes right after a network change, and their test interval starts again from then
-- sing-box 1.14.6
-- Names sort with numbers by value (Japan 2 before Japan 10); subscription updates keep the sort
-- A shorter menu on the nodes page; "Clash subscription content" is now "Import Clash settings"
+- Switching settings sections, node groups and policy groups, the highlight slides to the new item and the content moves in from its side
+- New connections fade in and closed ones fade out
+- Every confirmation takes Enter to confirm and Esc to cancel; Esc in a list opened in a dialog closes only the list
+- Every dialog (new policy group, node, chain, rule-set, select programs, backup and so on) looks like the cards of the pages; check boxes, radio buttons and drop-down lists are drawn in the app's own style
+- Small fields, drop-downs and buttons have one height
+- The accent swatches sit on the right; fields such as ports and IP addresses have widths that fit what they hold
+- New buttons: a neutral fill with a little depth that sinks in when pressed and springs back; hovering no longer turns everything pink, and the pointer over buttons is the arrow
+- Switching pages, the white tab background slides to the new tab and the pages move sideways in the tab's direction with no blank moment; a page seen before does not play its entrance again
+- Switching the nodes between list and grid, each node moves and reshapes from where it was; the switch's thumb slides along
+- At start the window appears once its page is drawn, without a blank page and a spinner first
+- Corners come in three sizes: controls, cards and dialogs, pills
+- The default test URL is now gstatic (`www.gstatic.com/generate_204`). Settings still on the old default (Google) move to it; a URL you picked stays. Choosing Cloudflare shows that nodes relayed by Cloudflare fail with it
+- The home page's exit check goes straight through the node in use, whatever the routing rules say (also when the last step goes direct)
+- When the test URL does not open, a fallback URL is tried: if the node works the light turns yellow and says the test URL is the problem; only when both fail is it red, "Node unreachable"
+- A failed exit check is retried once after 3 seconds before it shows; when Cloudflare cannot tell the exit IP, ipinfo.io is asked
+- URL test: a node counts as working once the first request is answered; a failed second request no longer counts as a timeout
+- In a narrow window the nodes toolbar turns the search box into a button, then moves Update and Import into the ⋯ menu, so the buttons on the right stay in the window
 
 **Fixed**
 
-- After a backup was merged in, a subscription's normal order was wrong
+- In Settings → Tray menu, turning the last hidden part back on was not saved, and the switch turned itself off again
+- With many groups, the items at the bottom of the tray menu were pushed out of it; the group list now scrolls
+- In the backup export dialog, the name "Other settings" wrapped onto two lines
+- Switching from the grid back to the list, the buttons on the right of the nodes flashed
+- Flags and node names were not aligned
+- In "Select programs", the refresh and browse buttons were lower than the search box, and refreshing showed nothing (the icon now turns and the new list fades in)
+- In the grid view, the tick boxes of multi-select covered node names, and the node in use showed a ring instead of a tick box
+- Nodes with a usage note such as "123.45 GB" in their name were taken for British nodes (a British flag, and a place in a "United Kingdom" policy group)
 
-2.5.1 brought gost-plugin nodes, the proxy-providers of Clash subscriptions and Hysteria nodes.
+2.5.2 brought a last routing step that can go direct or to a policy group, node sorting and multi-select, and sing-box 1.14.6. See [Releases](https://github.com/Efah-Dev/NextBox/releases) for the full history.
 
 Every release is on the [Releases](https://github.com/Efah-Dev/NextBox/releases) page.
 

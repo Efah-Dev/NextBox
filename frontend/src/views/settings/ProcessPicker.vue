@@ -19,18 +19,28 @@ const loading = ref(false)
 const query = ref('')
 const picked = ref<string[]>([])
 
+// a refresh keeps the old list (dimmed) until the new one is there, and the
+// icon turns at least once, so a quick refresh is still seen to happen
 async function load() {
   loading.value = true
-  list.value = await api.runningPrograms().catch((e) => {
-    toast((e as Error).message, 'error')
-    return []
-  })
+  const [programs] = await Promise.all([
+    api.runningPrograms().catch((e) => {
+      toast((e as Error).message, 'error')
+      return [] as RunningProgram[]
+    }),
+    new Promise((r) => setTimeout(r, 600)),
+  ])
+  list.value = programs ?? [] // Go sends null for an empty list
+  loaded.value++
   loading.value = false
 }
+const loaded = ref(0)
 watch(open, (v) => {
   if (!v) return
   query.value = ''
   picked.value = []
+  list.value = []
+  loaded.value = 0
   load()
 })
 
@@ -67,12 +77,12 @@ function done() {
         <Icon name="search" :size="14" />
         <input v-model="query" class="input" :placeholder="t('搜索程序名或路径')" spellcheck="false" />
       </div>
-      <button class="btn small" :disabled="loading" :title="t('重新读取正在运行的程序')" @click="load"><Icon name="refresh" :size="13" /></button>
-      <button class="btn small" @click="browse"><Icon name="folder" :size="13" /> {{ t('浏览…') }}</button>
+      <button class="btn icon" :title="t('重新读取正在运行的程序')" @click="!loading && load()"><Icon name="refresh" :size="15" :class="{ spin: loading }" /></button>
+      <button class="btn" @click="browse"><Icon name="folder" :size="15" /> {{ t('浏览…') }}</button>
     </div>
-    <div class="list scroll">
-      <div v-if="loading" class="faint none">{{ t('正在读取…') }}</div>
-      <template v-else>
+    <div class="list scroll" :class="{ refreshing: loading && loaded }">
+      <div v-if="loading && !loaded" class="faint none">{{ t('正在读取…') }}</div>
+      <div v-else :key="loaded" class="rows">
         <label
           v-for="p in shown"
           :key="p.name"
@@ -85,7 +95,7 @@ function done() {
           <span class="faint ellipsis path">{{ haveSet.has(p.name.toLowerCase()) ? t('已在规则里') : p.path }}</span>
         </label>
         <div v-if="!shown.length" class="faint none">{{ t('没有找到程序') }}</div>
-      </template>
+      </div>
     </div>
     <div v-if="picked.length" class="picked faint">{{ t('已选择：') }}<span class="mono">{{ picked.join('、') }}</span></div>
 
@@ -127,6 +137,20 @@ function done() {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 4px;
+  transition: opacity var(--t-base);
+}
+.list.refreshing {
+  opacity: 0.45;
+}
+/* a new reading of the programs comes in */
+.rows {
+  animation: rows-in var(--t-slow) var(--ease-decel) both;
+}
+@keyframes rows-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 .row {
   display: grid;
@@ -135,7 +159,7 @@ function done() {
   gap: 8px;
   padding: 5px 8px;
   border-radius: var(--radius-sm);
-  cursor: pointer;
+  cursor: default;
   font-size: 12.5px;
 }
 .row:hover {

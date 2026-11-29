@@ -12,6 +12,8 @@ import Segmented from '../components/Segmented.vue'
 import HelpTip from '../components/HelpTip.vue'
 import Reveal from '../motion/Reveal.vue'
 import AccentPicker from './settings/AccentPicker.vue'
+import NavIndicator from '../components/NavIndicator.vue'
+import { direction, swapIn } from '../motion/swap'
 import DisplayLevels from './settings/DisplayLevels.vue'
 import AutoStartRow from './settings/AutoStartRow.vue'
 import RouteSection from './settings/RouteSection.vue'
@@ -66,20 +68,26 @@ const sections = groups.flatMap((g) => g.items)
 // One section is shown at a time; the page remembers the last one while
 // NextBox runs.
 const active = ref(lastSection)
+// the new section comes in from the side of its place in the list
+watch(active, (to, from) => nextTick(() => swapIn(document.getElementById('sec-' + to), direction(sections.map((x) => x.id), from, to))))
 watch(active, (id) => {
   lastSection = id
   scroller.value?.scrollTo({ top: 0 })
 })
 const scroller = ref<HTMLElement>()
 
+const cloudflareTestUrl = 'https://cp.cloudflare.com/generate_204'
 const testUrls = [
-  { label: t('Google（推荐）'), value: 'https://www.google.com/generate_204' },
-  { label: 'Cloudflare', value: 'https://cp.cloudflare.com/generate_204' },
+  { label: t('gstatic（推荐）'), value: 'https://www.gstatic.com/generate_204' },
+  { label: 'Google', value: 'https://www.google.com/generate_204' },
+  { label: 'Cloudflare', value: cloudflareTestUrl },
 ]
 
 // rules and scenes are arrays: the form must never share them with the
 // saved settings, or a change would look saved before it is
-const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v))
+// undefined stays undefined (JSON.parse would throw on it): a setting set back
+// to its default, such as trayItems with every tray part shown
+const clone = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
 type Key = keyof Settings
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
@@ -121,7 +129,7 @@ async function save() {
   if (!keys.length || !state.app) return
   const next = clone(state.app.settings) as Record<string, unknown>
   for (const k of keys) {
-    if (!(k in form)) {
+    if (!(k in form) || form[k] === undefined) {
       delete next[k]
       continue
     }
@@ -156,10 +164,37 @@ const updateHours = [
 
 // the theme, colour and levels apply while dragging, not only once saved
 watch(
-  () => [form.theme, form.accentColor, form.lightLevel, form.darkLevel],
-  () => (state.look = { theme: form.theme, accentColor: form.accentColor, lightLevel: form.lightLevel, darkLevel: form.darkLevel }),
+  () => [form.theme, form.accentColor, form.themeStyle, form.accentColor2, form.lightLevel, form.darkLevel, form.mica],
+  () =>
+    (state.look = {
+      theme: form.theme,
+      accentColor: form.accentColor,
+      themeStyle: form.themeStyle,
+      accentColor2: form.accentColor2,
+      lightLevel: form.lightLevel,
+      darkLevel: form.darkLevel,
+      mica: form.mica,
+    }),
 )
 onUnmounted(() => (state.look = null))
+
+// 单色 / 双色 (Settings.themeStyle): one of the two, each with its own colours
+const styleOptions = [
+  { value: 'mono', label: t('单色') },
+  { value: 'duo', label: t('双色') },
+]
+const styleChoice = computed({
+  get: () => (form.themeStyle === 'duo' ? 'duo' : 'mono'),
+  set: (v: string) => (form.themeStyle = v === 'duo' ? 'duo' : ''),
+})
+const duo = computed({
+  get: () => form.themeStyle === 'duo',
+  set: (v: boolean) => (form.themeStyle = v ? 'duo' : ''),
+})
+const secondColor = computed({
+  get: () => form.accentColor2 || '#60A5FA',
+  set: (v: string) => (form.accentColor2 = v),
+})
 
 const recentColors = computed({
   get: () => form.recentColors ?? [],
@@ -281,6 +316,7 @@ onMounted(() => {
             </div>
           </div>
         </template>
+        <NavIndicator v-if="!query.trim()" :at="active" />
       </div>
       <div class="faint saved"><Icon name="check" :size="13" /> {{ t('修改会自动保存并生效') }}</div>
     </aside>
@@ -324,9 +360,16 @@ onMounted(() => {
           </div>
         </div>
         <div class="form-row">
-          <div class="label">{{ t('主题色') }}</div>
+          <div class="label">{{ t('配色') }}<span class="hint">{{ t('双色：标题栏、主按钮和背景用两种颜色') }}</span></div>
           <div class="control">
-            <AccentPicker v-model="form.accentColor" v-model:recent="recentColors" />
+            <span class="spacer" />
+            <Segmented v-model="styleChoice" style="width: 160px" :options="styleOptions" />
+          </div>
+        </div>
+        <div class="form-row top">
+          <div class="label">{{ form.themeStyle === 'duo' ? t('主题双色') : t('主题色') }}</div>
+          <div class="control">
+            <AccentPicker v-model="form.accentColor" v-model:second="secondColor" v-model:duo="duo" v-model:recent="recentColors" />
           </div>
         </div>
         <div class="form-row">
@@ -338,6 +381,10 @@ onMounted(() => {
         <Reveal :open="levelsOpen">
           <DisplayLevels v-model:light="form.lightLevel" v-model:dark="form.darkLevel" />
         </Reveal>
+        <div v-if="state.app?.micaSupported" class="form-row">
+          <div class="label">{{ t('Mica 背景') }}<span class="hint">{{ t('窗口背景透出一点桌面的颜色（Windows 11）') }}</span></div>
+          <div class="control"><span class="spacer" /><Switch v-model="form.mica" /></div>
+        </div>
       </Card>
 
       <HotkeySection v-show="active === 'hotkeys'" :form="form" />
@@ -350,11 +397,11 @@ onMounted(() => {
         </div>
         <div class="form-row">
           <div class="label">{{ t('监听地址') }}</div>
-          <div class="control"><input v-model.lazy="form.listenAddress" class="input mono" style="width: 200px" /></div>
+          <div class="control"><input v-model.lazy="form.listenAddress" class="input mono w-ip" /></div>
         </div>
         <div class="form-row">
           <div class="label">{{ t('混合代理端口') }}<span class="hint">{{ t('HTTP 与 SOCKS5 共用') }}</span></div>
-          <div class="control"><input v-model.lazy.number="form.mixedPort" type="number" class="input mono" style="width: 120px" /></div>
+          <div class="control"><input v-model.lazy.number="form.mixedPort" type="number" class="input mono w-port" /></div>
         </div>
         <div class="form-row">
           <div class="label"><span>{{ t('允许局域网连接') }}<HelpTip :text="t('监听地址改为 0.0.0.0，同一局域网的设备可以把本机作为代理服务器。代理端口没有密码保护，在公共网络中请关闭。')" /></span><span class="hint">{{ t('局域网设备可连接代理端口') }}</span></div>
@@ -397,7 +444,7 @@ onMounted(() => {
         </div>
         <div class="form-row">
           <div class="label">MTU</div>
-          <div class="control"><input v-model.lazy.number="form.tunMtu" type="number" class="input mono" style="width: 120px" /></div>
+          <div class="control"><input v-model.lazy.number="form.tunMtu" type="number" class="input mono w-port" /></div>
         </div>
         <TunExcludeRow :form="form" />
         <div class="form-row">
@@ -504,7 +551,10 @@ onMounted(() => {
           </div>
         </div>
         <div class="form-row">
-          <div class="label">{{ t('测试地址') }}</div>
+          <div class="label">
+            {{ t('测试地址') }}
+            <span v-if="form.testUrl === cloudflareTestUrl" class="hint">{{ t('经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会测不通') }}</span>
+          </div>
           <div class="control">
             <select v-model="form.testUrl" class="select" style="width: 260px">
               <option v-for="u in testUrls" :key="u.value" :value="u.value">{{ u.label }}</option>
@@ -515,11 +565,11 @@ onMounted(() => {
         </div>
         <div class="form-row">
           <div class="label">{{ t('超时（毫秒）') }}</div>
-          <div class="control"><input v-model.lazy.number="form.testTimeout" type="number" class="input mono" style="width: 120px" /></div>
+          <div class="control"><input v-model.lazy.number="form.testTimeout" type="number" class="input mono w-port" /></div>
         </div>
         <div class="form-row">
           <div class="label">{{ t('并发数') }}</div>
-          <div class="control"><input v-model.lazy.number="form.testConcurrency" type="number" class="input mono" style="width: 120px" /></div>
+          <div class="control"><input v-model.lazy.number="form.testConcurrency" type="number" class="input mono w-port" /></div>
         </div>
         <div class="sub-title">{{ t('下载测速') }}</div>
         <div class="form-row">
@@ -527,14 +577,14 @@ onMounted(() => {
             <span>{{ t('单个节点时长') }}<HelpTip :text="t('每个节点下载到这个时间就停止，按下载期间的平均速度计。时间越长结果越稳定，也越费流量。')" /></span>
             <span class="hint">{{ t('1–60 秒，默认 10 秒') }}</span>
           </div>
-          <div class="control"><input v-model.lazy.number="form.speedTestSeconds" type="number" min="1" max="60" class="input mono" style="width: 120px" placeholder="10" /></div>
+          <div class="control"><input v-model.lazy.number="form.speedTestSeconds" type="number" min="1" max="60" class="input mono w-num" placeholder="10" /></div>
         </div>
         <div class="form-row">
           <div class="label">
             <span>{{ t('单个节点流量上限') }}<HelpTip :text="t('每个节点下载到这个数量就停止，先到时长或流量上限的一方为准。流量少的套餐可以调低。')" /></span>
             <span class="hint">{{ t('MB，默认 50') }}</span>
           </div>
-          <div class="control"><input v-model.lazy.number="form.speedTestMb" type="number" min="1" max="1024" class="input mono" style="width: 120px" placeholder="50" /></div>
+          <div class="control"><input v-model.lazy.number="form.speedTestMb" type="number" min="1" max="1024" class="input mono w-num" placeholder="50" /></div>
         </div>
         <div class="form-row">
           <div class="label">
@@ -658,7 +708,7 @@ onMounted(() => {
   border-radius: 50%;
   background: var(--hover);
   color: var(--text-2);
-  cursor: pointer;
+  cursor: default;
 }
 .results {
   display: flex;
@@ -670,7 +720,7 @@ onMounted(() => {
   flex-direction: column;
   padding: 6px 8px;
   border-radius: var(--radius-sm);
-  cursor: pointer;
+  cursor: default;
   min-width: 0;
 }
 .result:hover {

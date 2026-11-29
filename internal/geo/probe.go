@@ -6,9 +6,11 @@ package geo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,11 +19,46 @@ import (
 	"nextbox/internal/i18n"
 )
 
+const (
+	// DefaultTestURL is the test URL of new installs (the one FlClash uses).
+	DefaultTestURL = "https://www.gstatic.com/generate_204"
+	// GoogleTestURL was the default until Windows 2.5.3 / Android 2.3.3.
+	GoogleTestURL = "https://www.google.com/generate_204"
+)
+
+// FallbackTestURL is asked when testURL does not answer through a node,
+// before the node counts as down: a test URL can fail where the node works
+// (a node relayed by Cloudflare cannot reach Cloudflare's own sites, such as
+// cp.cloudflare.com). Neither of the two is on Cloudflare.
+func FallbackTestURL(testURL string) string {
+	if testURL == DefaultTestURL {
+		return GoogleTestURL
+	}
+	return DefaultTestURL
+}
+
+// RTT is a measured test URL: MS is the round trip on an open connection
+// (the second request), First how long the first one took, connecting to
+// the node and its handshakes included.
+type RTT struct {
+	MS    int
+	First time.Duration
+}
+
 // MeasureRTT sends two requests over one kept-alive connection through the
 // proxy and times the second one. The first request pays for the TCP and
 // TLS / Reality handshakes; the second shows the real round trip a user feels
 // on an open connection (the same method NekoBox uses for "URL test").
+//
+// The node works when the first request is answered within timeout. Should
+// only the second one fail, the first one's time stands in for it.
 func MeasureRTT(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration) (int, error) {
+	r, err := Measure(ctx, proxy, testURL, timeout)
+	return r.MS, err
+}
+
+// Measure is MeasureRTT with the time of the first request.
+func Measure(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration) (RTT, error) {
 	tr := &http.Transport{
 		Proxy:               http.ProxyURL(proxy),
 		MaxIdleConnsPerHost: 1,
@@ -47,52 +84,150 @@ func MeasureRTT(ctx context.Context, proxy *url.URL, testURL string, timeout tim
 		}
 		return nil
 	}
-	if err := get(); err != nil {
-		return -1, SimplifyErr(err)
-	}
 	start := time.Now()
 	if err := get(); err != nil {
-		return -1, SimplifyErr(err)
+		return RTT{MS: -1}, SimplifyErr(err)
 	}
-	return max(1, int(time.Since(start).Milliseconds())), nil
+	first := time.Since(start)
+	start = time.Now()
+	if err := get(); err != nil {
+		return RTT{MS: millis(first), First: first}, nil
+	}
+	return RTT{MS: millis(time.Since(start)), First: first}, nil
 }
 
-// ProbeExit measures a request through proxy (see MeasureRTT) and asks where
-// it leaves from. ms is -1 when the request failed.
-func ProbeExit(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration) (int, Location, error) {
-	ms, err := MeasureRTT(ctx, proxy, testURL, timeout)
-	if err != nil {
-		return -1, Location{}, &ProbeError{ProbeStepTest, err}
+func millis(d time.Duration) int { return max(1, int(d.Milliseconds())) }
+
+// Exit is what ProbeExit learned about the node in use.
+type Exit struct {
+	MS int // the latency; -1 when neither test URL answered
+	Location
+	// TestErr is set when the test URL did not answer but its fallback did:
+	// the node works, only the test URL cannot be reached through it.
+	TestErr error
+	// Log tells what was asked and how it went, for the debug log.
+	Log string
+}
+
+// ProbeExit measures the test URL through proxy (see Measure), falls back to
+// FallbackTestURL when it does not answer, and asks where requests leave.
+// The error is a *ProbeError: ProbeStepTest when no test URL answered (the
+// node is down), ProbeStepTrace when only the location is unknown.
+func ProbeExit(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration) (Exit, error) {
+	var e Exit
+	var log []string
+	r, err := Measure(ctx, proxy, testURL, timeout)
+	log = append(log, rttLog(testURL, r, err))
+	if err != nil && ctx.Err() == nil {
+		alt := FallbackTestURL(testURL)
+		r2, err2 := Measure(ctx, proxy, alt, timeout)
+		log = append(log, rttLog(alt, r2, err2))
+		if err2 == nil {
+			e.TestErr, r, err = err, r2, nil
+		}
 	}
-	loc, err := Locate(ctx, proxy, timeout)
+	e.MS = r.MS
 	if err != nil {
-		return ms, Location{}, &ProbeError{ProbeStepTrace, SimplifyErr(err)}
+		e.MS = -1
+		e.Log = strings.Join(log, "; ")
+		return e, &ProbeError{ProbeStepTest, err}
 	}
-	return ms, loc, nil
+	loc, src, err := locate(ctx, proxy, timeout)
+	if err != nil {
+		log = append(log, "location: "+SimplifyErr(err).Error())
+	} else {
+		log = append(log, "location: "+src)
+	}
+	e.Location = loc
+	e.Log = strings.Join(log, "; ")
+	if err != nil {
+		return e, &ProbeError{ProbeStepTrace, SimplifyErr(err)}
+	}
+	return e, nil
+}
+
+func rttLog(u string, r RTT, err error) string {
+	host := u
+	if p, e := url.Parse(u); e == nil && p.Host != "" {
+		host = p.Host
+	}
+	if err != nil {
+		return host + ": " + err.Error()
+	}
+	return fmt.Sprintf("%s: first %d ms, then %d ms", host, r.First.Milliseconds(), r.MS)
 }
 
 // Locate asks where requests sent through the proxy come from. Each try is
-// a new connection through the node; when the first does not answer (a slow
-// handshake, a lost packet) the trace is asked once more at Cloudflare's DNS
-// address, and the first error is reported if that fails too.
+// a new connection through the node: the Cloudflare trace, then ipinfo.io
+// (a node relayed by Cloudflare cannot reach Cloudflare's own sites), then
+// the trace at Cloudflare's DNS address (no name lookup on the node). The
+// first error is reported when none answers.
 func Locate(ctx context.Context, proxy *url.URL, timeout time.Duration) (Location, error) {
+	loc, _, err := locate(ctx, proxy, timeout)
+	return loc, err
+}
+
+func locate(ctx context.Context, proxy *url.URL, timeout time.Duration) (Location, string, error) {
 	tr := &http.Transport{Proxy: http.ProxyURL(proxy), ForceAttemptHTTP2: true, TLSHandshakeTimeout: timeout}
 	defer tr.CloseIdleConnections()
 	client := &http.Client{Transport: tr, Timeout: timeout}
 	loc, err := Trace(ctx, client)
-	if err == nil || TraceFallbackURL == "" || ctx.Err() != nil {
-		return loc, err
+	if err == nil || ctx.Err() != nil {
+		return loc, "cloudflare", err
 	}
-	if l, err2 := TraceAt(ctx, client, TraceFallbackURL); err2 == nil {
-		return l, nil
+	if IPInfoURL != "" {
+		if l, err2 := IPInfoAt(ctx, client, IPInfoURL); err2 == nil {
+			return l, "ipinfo.io", nil
+		}
 	}
-	return loc, err
+	if TraceFallbackURL != "" && ctx.Err() == nil {
+		if l, err2 := TraceAt(ctx, client, TraceFallbackURL); err2 == nil {
+			return l, "1.1.1.1", nil
+		}
+	}
+	return loc, "", err
+}
+
+// IPInfoURL answers with the IP and country a request comes from, outside
+// Cloudflare; tests point it at a local server.
+var IPInfoURL = "https://ipinfo.io/json"
+
+// IPInfoAt asks an ipinfo.io style service ({"ip": ..., "country": "US"}).
+func IPInfoAt(ctx context.Context, client *http.Client, rawURL string) (Location, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return Location{}, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return Location{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return Location{}, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var v struct {
+		IP      string `json:"ip"`
+		Country string `json:"country"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 16<<10)).Decode(&v); err != nil {
+		return Location{}, err
+	}
+	loc := Location{Country: Code(v.Country)}
+	if net.ParseIP(v.IP) != nil {
+		loc.IP = v.IP
+	}
+	if loc.IP == "" || loc.Country == "" {
+		return loc, errors.New("no country in the answer")
+	}
+	return loc, nil
 }
 
 // Which request of ProbeExit failed.
 const (
-	ProbeStepTest  = "test"  // the test URL (Settings.TestURL)
-	ProbeStepTrace = "trace" // the Cloudflare trace
+	ProbeStepTest  = "test"  // no test URL answered: the node is down
+	ProbeStepTrace = "trace" // where requests leave is unknown
 )
 
 // ProbeError is a failed ProbeExit: Step says which request it was.

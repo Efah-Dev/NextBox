@@ -132,10 +132,17 @@ body {
 .search { margin: 0 2px 6px; height: 28px; width: calc(100% - 4px); border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; padding: 0 9px; outline: none; }
 .search:focus { border-color: var(--accent); }
 .list { max-height: 360px; overflow-y: auto; margin: 0 -2px; padding: 0 2px; }
+/* the groups on the first page: room for about seven, then they scroll */
+.list.groups { max-height: 214px; }
 .list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-3) 45%, transparent); border-radius: 3px; }
 .empty { padding: 14px 9px; color: var(--text-3); text-align: center; }
 .flag { margin-right: 6px; }
+.meters { display: grid; gap: 2px; margin: 0 2px 8px; padding: 6px 8px; border-radius: 9px; background: var(--off); }
+.meter { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+.meter .k { flex: 1; color: var(--text-3); font-size: 11px; }
+.meter .ms { min-width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.ms.dn { color: var(--accent); } .ms.up { color: var(--up, var(--good)); }
 .sub { display: block; font-size: 10.5px; color: var(--text-3); font-weight: 500; }
 </style>
 </head>
@@ -153,6 +160,7 @@ body {
     bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg>',
     spin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>',
     power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M7 6.3a7.5 7.5 0 1 0 10 0"/></svg>',
+    restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>',
   }
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
   const send = (m) => window.chrome.webview.postMessage(JSON.stringify(m))
@@ -182,6 +190,21 @@ body {
     const h = Math.floor(s / 3600)
     return (h ? h + ':' : '') + pad(Math.floor((s % 3600) / 60)) + ':' + pad(s % 60)
   }
+  // 1536 → "1.5 KB"; per second with "/s"
+  const bytes = (n) => {
+    const u = ['B', 'KB', 'MB', 'GB', 'TB']
+    let i = 0
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
+    return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i]
+  }
+  // the speed and the traffic of this connection (shown while connected)
+  function live() {
+    const v = S.live || {}
+    let h = ''
+    if (S.parts.speed) h += `<div class="meter"><span class="k">${L('实时速度')}</span><span class="ms dn">↓ ${bytes(v.down || 0)}/s</span><span class="ms up">↑ ${bytes(v.up || 0)}/s</span></div>`
+    if (S.parts.traffic) h += `<div class="meter"><span class="k">${L('本次流量')}</span><span class="ms dn">↓ ${bytes(v.sessionDown || 0)}</span><span class="ms up">↑ ${bytes(v.sessionUp || 0)}</span></div>`
+    return h
+  }
   const modeName = (m) => ({ rule: L('规则'), global: L('全局'), direct: L('直连') })[m] || ''
 
   function main() {
@@ -190,6 +213,7 @@ body {
       <div class="st"><b id="status">${S.running ? L('已连接') + ' · ' + uptime() : L('未连接')}</b>
       <small>${[modeName(S.mode), cur, S.parts.latency && !S.policyId && S.latency > 0 ? S.latency + ' ms' : ''].filter(Boolean).join(' · ')}</small></div>
       <button class="sw ${S.running ? 'on' : ''}" data-a="toggle" aria-label="power"></button></div>`
+    if (S.running && (S.parts.speed || S.parts.traffic)) h += `<div class="meters" id="live">${live()}</div>`
     if (S.parts.quick) {
       h += `<div class="pills"><div class="pill ${S.sysProxy ? 'on' : ''}" data-a="sysProxy" title="${L('连接后让浏览器等遵循 Windows 代理设置的程序经过 NextBox')}">${L('设为系统代理')}<span class="sw small ${S.sysProxy ? 'on' : ''}"></span></div>
         <div class="pill ${S.tun ? 'on' : ''}" data-a="tun" title="${L('接管所有程序的流量')}">${L('TUN 模式')}<span class="sw small ${S.tun ? 'on' : ''}"></span></div></div>`
@@ -200,7 +224,8 @@ body {
     const groups = S.parts.nodes ? S.groups || [] : []
     const policies = S.parts.policies ? S.policies || [] : []
     if (groups.length || policies.length) {
-      h += `<div class="hr"></div><div class="title">${L('节点')}</div>`
+      // the groups scroll, so restart and quit below always fit in the window
+      h += `<div class="hr"></div><div class="title">${L('节点')}</div><div class="list groups">`
       for (const g of groups) {
         const here = !S.policyId && g.id === S.groupId
         h += `<div class="item ${here ? 'sel' : ''}" data-go="group:${g.id}"><span class="ic">${icons.folder}</span><span class="name">${esc(g.name)}</span>
@@ -211,9 +236,11 @@ body {
         h += `<div class="item ${used ? 'sel' : ''}" data-go="policies"><span class="ic">${icons.layers}</span><span class="name">${L('分组代理')}</span>
           <span class="r">${used ? `<span class="tag">${L('当前')}</span>` : ''}${policies.length}${icons.chev}</span></div>`
       }
+      h += '</div>'
     }
-    h += `<div class="hr"></div>
-      <div class="item" data-a="quit"><span class="ic">${icons.power}</span><span class="name">${L('退出')}</span><span class="r">v${esc(S.version)}</span></div>`
+    h += '<div class="hr"></div>'
+    if (S.parts.restart) h += `<div class="item" data-a="restart"><span class="ic">${icons.restart}</span><span class="name">${L('重启 NextBox')}</span></div>`
+    h += `<div class="item" data-a="quit"><span class="ic">${icons.power}</span><span class="name">${L('退出')}</span><span class="r">v${esc(S.version)}</span></div>`
     return h
   }
 
@@ -279,6 +306,8 @@ body {
     if (!S) return
     document.documentElement.classList.toggle('dark', dark())
     if (S.accent) document.documentElement.style.setProperty('--accent', S.accent)
+    // a two-colour theme: the upload figures take the second colour
+    document.documentElement.style.setProperty('--up', S.accent2 || 'var(--good)')
     const next = page(view === 'main' ? main() : view === 'policies' ? policies() : group(Number(view.slice(6))))
     const cur = stage.querySelector('.view:not(.leaving)')
     const how = slide
@@ -371,6 +400,13 @@ body {
   })
 
   window.nb = {
+    // new numbers once a second: only the meters are drawn again
+    live(v) {
+      if (!S) return
+      S.live = v
+      const el = document.getElementById('live')
+      if (el) el.innerHTML = live()
+    },
     render(state, first, edge) {
       const js = JSON.stringify(state)
       if (!first && js === last) return // nothing changed: no redraw, no flicker

@@ -90,12 +90,22 @@ func Guess(name string) string {
 		if a, ok := codeAliases[code]; ok {
 			code = a
 		}
-		if codes[code] {
+		if codes[code] && !afterNumber(name[:i+m[2]], code) {
 			return code
 		}
 		i += m[3]
 	}
 	return ""
+}
+
+// afterNumber tells a size from a country: "GB" right after a number
+// ("剩余流量：123.45 GB", "500GB") is gigabytes, not Great Britain.
+func afterNumber(before, code string) bool {
+	if code != "GB" {
+		return false
+	}
+	before = strings.TrimRight(before, " ")
+	return before != "" && before[len(before)-1] >= '0' && before[len(before)-1] <= '9'
 }
 
 // flagCode decodes the first flag emoji (a pair of regional indicators).

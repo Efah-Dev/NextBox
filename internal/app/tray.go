@@ -209,6 +209,14 @@ func (a *App) rebuildTray() {
 		}})
 	}
 	sep()
+	if a.trayShows("restart", st.Settings) {
+		add(trayItem{label: i18n.T("重启 NextBox"), fn: func() {
+			if err := a.Restart(); err != nil {
+				a.ShowWindow()
+				a.emitError(err.Error())
+			}
+		}})
+	}
 	add(trayItem{label: i18n.T("退出"), fn: a.Quit})
 
 	// nothing that is shown changed (most state updates are about something
@@ -300,7 +308,7 @@ func (a *App) trayReady() bool {
 // ---------------------------------------------------------------- NextBox's own menu
 
 // Tray menu parts the user can hide (Settings.TrayItems; nil = all).
-var trayParts = []string{"quick", "mode", "nodes", "policies", "latency"}
+var trayParts = []string{"quick", "mode", "speed", "traffic", "nodes", "policies", "latency", "restart"}
 
 func (a *App) trayShows(part string, s store.Settings) bool {
 	return s.TrayItems == nil || slices.Contains(s.TrayItems, part)
@@ -311,6 +319,7 @@ type trayView struct {
 	Theme      string            `json:"theme"` // auto, light, dark
 	Dark       bool              `json:"dark"`  // the theme in effect (auto follows Windows)
 	Accent     string            `json:"accent"`
+	Accent2    string            `json:"accent2,omitempty"` // the second colour of a two-colour theme
 	Parts      map[string]bool   `json:"parts"`
 	Running    bool              `json:"running"`
 	Testing    bool              `json:"testing"` // a latency test runs
@@ -328,6 +337,33 @@ type trayView struct {
 	GroupID    int64             `json:"groupId"`    // the group the node in use is in
 	PolicyID   int64             `json:"policyId"`   // the policy group in use
 	SelectedID int64             `json:"selectedId"` // the node in use
+	Live       trayLiveView      `json:"live"`
+}
+
+// trayLiveView is the speed of the last second and the traffic of this
+// connection (bytes), updated in the open menu every second (trayTraffic).
+type trayLiveView struct {
+	Up          int64 `json:"up"`
+	Down        int64 `json:"down"`
+	SessionUp   int64 `json:"sessionUp"`
+	SessionDown int64 `json:"sessionDown"`
+}
+
+func (a *App) trayLiveState() trayLiveView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return trayLiveView{a.liveUp, a.liveDown, a.sessionUp, a.sessionDown}
+}
+
+// trayTraffic shows the new speed and traffic in the open menu (once a
+// second, from trafficLoop), without drawing the whole menu again.
+func (a *App) trayTraffic() {
+	p := a.tray.popup
+	if p == nil || !p.open.Load() {
+		return
+	}
+	b, _ := json.Marshal(a.trayLiveState())
+	p.Live(string(b))
 }
 
 type trayGroup struct {
@@ -353,19 +389,20 @@ type trayPolicy struct {
 
 var trayLabels = []string{
 	"未连接", "已连接", "系统代理", "设为系统代理", "连接后让浏览器等遵循 Windows 代理设置的程序经过 NextBox", "接管所有程序的流量", "TUN 模式", "全局", "规则", "直连", "节点", "分组代理", "退出",
-	"返回", "搜索节点", "没有节点", "自动选最快", "手动选择", "当前", "没有找到", "经", "测延迟", "停止",
+	"实时速度", "本次流量", "重启 NextBox", "返回", "搜索节点", "没有节点", "自动选最快", "手动选择", "当前", "没有找到", "经", "测延迟", "停止",
 }
 
 func (a *App) trayState() trayView {
 	st := a.GetState()
 	s := st.Settings
 	v := trayView{
-		Theme: s.Theme, Dark: s.Theme == "dark" || (s.Theme != "light" && sys.SystemDark()), Accent: s.AccentColor, Running: st.Running, Testing: st.Testing, Mode: s.RouteMode,
+		Theme: s.Theme, Dark: s.Theme == "dark" || (s.Theme != "light" && sys.SystemDark()), Accent: s.AccentColor, Accent2: accent2(s), Running: st.Running, Testing: st.Testing, Mode: s.RouteMode,
 		SysProxy: s.SystemProxy, Tun: s.TunEnabled, Version: Version, Parts: map[string]bool{},
 		Labels: map[string]string{}, SelectedID: st.SelectedID, PolicyID: a.store.SelectedPolicy(),
 	}
 	if st.Running {
 		v.Since = st.StartedAt
+		v.Live = a.trayLiveState()
 	}
 	for _, p := range trayParts {
 		v.Parts[p] = a.trayShows(p, s)
@@ -397,6 +434,14 @@ func (a *App) trayState() trayView {
 		v.Policies = append(v.Policies, trayPolicy{ID: p.ID, Name: p.Name, Auto: p.Mode == store.PolicyAuto, Now: a.policyNowName(p.ID)})
 	}
 	return v
+}
+
+// accent2 is the second theme colour, "" with one colour.
+func accent2(s store.Settings) string {
+	if s.ThemeStyle == "duo" {
+		return s.AccentColor2
+	}
+	return ""
 }
 
 // openTrayMenu is the right click on the icon: NextBox's menu, or the plain
@@ -495,6 +540,12 @@ func (a *App) trayAction(msg string) {
 	case "quit":
 		a.tray.popup.Hide()
 		a.Quit()
+	case "restart":
+		a.tray.popup.Hide()
+		if err := a.Restart(); err != nil {
+			a.ShowWindow()
+			a.emitError(err.Error())
+		}
 	}
 	a.updateTrayMenu()
 }

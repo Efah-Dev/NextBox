@@ -614,7 +614,8 @@ const verdict = computed(() => {
 </template>
 
 <style scoped>
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11.5px;
 }
 .mode-note {
@@ -829,12 +830,6 @@ select.to-block,
 select.to-proxy {
   font-weight: 700;
 }
-.select.mini {
-  height: 28px;
-  font-size: 12px;
-  padding-top: 0;
-  padding-bottom: 0;
-}
 .select.mini.target {
   width: 100%;
   min-width: 0;
@@ -1013,7 +1008,7 @@ select.to-proxy {
   gap: 8px;
   font-size: 12.5px;
   color: var(--text-2);
-  cursor: pointer;
+  cursor: default;
 }
 .foot-left {
   flex: 1;

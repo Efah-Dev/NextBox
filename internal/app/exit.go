@@ -7,9 +7,11 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strconv"
 	"time"
 
 	"nextbox/internal/geo"
+	"nextbox/internal/i18n"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -24,11 +26,19 @@ type ExitInfo struct {
 	Org      string `json:"org,omitempty"`
 	Latency  int    `json:"latency"` // ms; -1 failed
 	Error    string `json:"error,omitempty"`
-	// Failed is the request that failed: geo.ProbeStepTest (the test URL)
-	// or geo.ProbeStepTrace (Cloudflare).
+	// Failed is the request that failed: geo.ProbeStepTest (no test URL
+	// answered: the node is down) or geo.ProbeStepTrace (where it leaves).
 	Failed string `json:"failed,omitempty"`
-	At     int64  `json:"at"` // unix ms
+	// TestError is set when the test URL did not answer through the node but
+	// the fallback test URL did: the node works, the test URL does not.
+	TestError string `json:"testError,omitempty"`
+	At        int64  `json:"at"` // unix ms
 }
+
+// After a failed check the next one comes this soon, before the failure is
+// shown: right after connecting or switching, the first request (no DNS
+// cache, new handshakes) is the slowest.
+const exitRetry = 3 * time.Second
 
 // A check is repeated every few minutes, and sooner after a failed one
 // (a single slow connection should not show a failure for minutes).
@@ -56,38 +66,62 @@ func (a *App) setExit(e ExitInfo) {
 	wruntime.EventsEmit(a.ctx, "exit", e)
 }
 
-// checkExit asks Cloudflare, through the local proxy port, which address and
-// country requests come from, and how long a request takes.
+// checkExit asks, through the running core's probe port (straight to the
+// node in use, see config.TagProbe), how long a request to the test URL
+// takes and which address and country requests come from.
 func (a *App) checkExit() (ok bool) {
 	a.exitMu.Lock()
 	defer a.exitMu.Unlock()
 	a.mu.Lock()
-	proc, node := a.proc, a.runningID
+	proc, node, probe := a.proc, a.runningID, a.probe
 	a.mu.Unlock()
 	if proc == nil {
 		return true
 	}
+	stale := func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.proc != proc || a.runningID != node
+	}
 	a.setExit(ExitInfo{NodeID: node, Checking: true})
 	s := a.store.Settings()
 	proxy := &url.URL{Scheme: "http", Host: proxyAddr(s)}
+	if probe != nil {
+		proxy = &url.URL{Scheme: "http", User: url.UserPassword(probe.User, probe.Password), Host: "127.0.0.1:" + strconv.Itoa(probe.Port)}
+	}
 	timeout := time.Duration(max(s.TestTimeout, 3000)) * time.Millisecond
-	// two requests to the test URL, the trace and its fallback, then the ASN
-	ctx, cancel := context.WithTimeout(a.ctx, 4*timeout+5*time.Second)
+	// the test URL and its fallback (two requests each), the location (up
+	// to three services), then the ASN
+	ctx, cancel := context.WithTimeout(a.ctx, 8*timeout+5*time.Second)
 	defer cancel()
-	ms, loc, err := geo.ProbeExit(ctx, proxy, s.TestURL, timeout)
-	e := ExitInfo{NodeID: node, Latency: ms, IP: loc.IP, Country: loc.Country, At: time.Now().UnixMilli()}
+	r, err := geo.ProbeExit(ctx, proxy, s.TestURL, timeout)
+	if err != nil && !stale() {
+		// once more before a failure is shown
+		select {
+		case <-ctx.Done():
+		case <-time.After(exitRetry):
+			r, err = geo.ProbeExit(ctx, proxy, s.TestURL, timeout)
+		}
+	}
+	e := ExitInfo{NodeID: node, Latency: r.MS, IP: r.IP, Country: r.Country, At: time.Now().UnixMilli()}
+	if r.TestErr != nil {
+		e.TestError = r.TestErr.Error()
+	}
 	if err != nil {
 		e.Latency, e.Error, e.Failed = -1, err.Error(), geo.ProbeStepTest
 		var pe *geo.ProbeError
 		if errors.As(err, &pe) {
 			e.Failed = pe.Step
+			if pe.Step == geo.ProbeStepTrace {
+				e.Latency = r.MS // the node works, only the location is unknown
+			}
 		}
 	}
+	if err != nil || r.TestErr != nil {
+		a.log(i18n.T("落地检测：") + r.Log)
+	}
 	// the node may have changed or the core stopped meanwhile
-	a.mu.Lock()
-	stale := a.proc != proc || a.runningID != node
-	a.mu.Unlock()
-	if stale {
+	if stale() {
 		return true
 	}
 	a.setExit(e)

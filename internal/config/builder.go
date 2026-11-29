@@ -53,6 +53,22 @@ type Input struct {
 	// GroupDNS are the DNS servers of subscriptions that have their own
 	// (store.Store.GroupDNS), by group ID.
 	GroupDNS map[int64]store.GroupDNS
+	// Probe, when set, is the exit check's own way in (see TagProbe).
+	Probe *Probe
+}
+
+// TagProbe is the inbound of the home page's exit check: a local proxy port
+// with a password, whose requests go straight to the node or policy group in
+// use. The routing rules do not apply to it: the check is about the node,
+// and its test URL may be on a list that goes direct (www.gstatic.com is in
+// geosite-cn), or the last step may go direct.
+const TagProbe = "probe-in"
+
+// Probe is the address and account of the TagProbe inbound.
+type Probe struct {
+	Port     int
+	User     string
+	Password string
 }
 
 type PolicyInput struct {
@@ -376,9 +392,24 @@ func Build(in Input) (map[string]any, error) {
 			inbounds[len(inbounds)-1].(map[string]any)["route_exclude_address"] = excl
 		}
 	}
+	if in.Probe != nil {
+		inbounds = append(inbounds, map[string]any{
+			"type": "mixed", "tag": TagProbe, "listen": "127.0.0.1", "listen_port": in.Probe.Port,
+			"users": []any{map[string]any{"username": in.Probe.User, "password": in.Probe.Password}},
+		})
+	}
 
 	// ---- route ----
 	routeRules := []any{}
+	if in.Probe != nil {
+		// the exit check is about the node in use, whatever the rules say
+		// (in direct mode there is none: it goes direct like everything)
+		probeTo := TagProxy
+		if s.RouteMode == "direct" || !hasProxy {
+			probeTo = TagDirect
+		}
+		routeRules = append(routeRules, map[string]any{"inbound": TagProbe, "outbound": probeTo})
+	}
 	if s.Sniff {
 		routeRules = append(routeRules, map[string]any{"action": "sniff"})
 	}

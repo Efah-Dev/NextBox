@@ -11,6 +11,11 @@ import Modal from '../../components/Modal.vue'
 import Segmented from '../../components/Segmented.vue'
 import Switch from '../../components/Switch.vue'
 import ContextMenu, { type CtxItem } from '../../components/ContextMenu.vue'
+import SelectionBar from '../../components/SelectionBar.vue'
+import TickBox from '../../components/TickBox.vue'
+import ListMotion from '../../motion/ListMotion.vue'
+import { useSelection } from '../../selection'
+import { confirmDialog } from '../../util'
 
 const list = defineModel<DnsOverride[] | undefined>({ required: true })
 
@@ -84,6 +89,23 @@ function remove(i: number) {
   next.splice(i, 1)
   list.value = next
 }
+
+// ---- 多选 (selection.ts): tick overrides to turn them on or off, or delete them
+const rows = computed(() => (list.value ?? []).map((o, i) => ({ id: i, o })))
+const sel = useSelection(() => rows.value)
+function onRow(i: number, e: MouseEvent) {
+  if (sel.active.value) sel.toggle(rows.value[i], i, e)
+}
+function setPicked(disabled: boolean) {
+  const ids = new Set(sel.ids.value)
+  list.value = (list.value ?? []).map((o, i) => (ids.has(i) ? { ...o, disabled: disabled || undefined } : o))
+}
+async function deletePicked() {
+  const ids = new Set(sel.ids.value)
+  if (!ids.size || !(await confirmDialog(t('删除 DNS 复写'), t('确定删除选中的 {0} 条 DNS 复写吗？', ids.size), true))) return
+  list.value = (list.value ?? []).filter((_, i) => !ids.has(i))
+  sel.clear()
+}
 </script>
 
 <template>
@@ -93,11 +115,25 @@ function remove(i: number) {
       <span class="hint">{{ t('按域名指定 DNS 服务器或 IP') }}</span>
     </div>
     <div class="control">
+      <button v-if="(list?.length ?? 0) > 1 && !sel.active.value" class="btn" @click="sel.start()"><Icon name="check" :size="14" /> {{ t('多选') }}</button>
       <button class="btn" @click="edit(-1)"><Icon name="plus" :size="14" /> {{ t('添加') }}</button>
     </div>
   </div>
-  <div v-if="list?.length" class="ov-list">
-    <div v-for="(o, i) in list" :key="i" class="ov" :class="{ off: o.disabled }" @dblclick="edit(i)">
+  <SelectionBar v-if="sel.active.value" :count="sel.ids.value.length" :all="sel.all.value" @toggle-all="sel.toggleAll()" @close="sel.stop()">
+    <button class="btn small" :disabled="!sel.ids.value.length" @click="setPicked(false)">{{ t('启用') }}</button>
+    <button class="btn small" :disabled="!sel.ids.value.length" @click="setPicked(true)">{{ t('停用') }}</button>
+    <button class="btn small danger" :disabled="!sel.ids.value.length" @click="deletePicked"><Icon name="trash" :size="13" /> {{ t('删除') }}</button>
+  </SelectionBar>
+  <ListMotion v-if="list?.length" class="ov-list" :class="{ picking: sel.active.value }">
+    <div
+      v-for="(o, i) in list"
+      :key="o.domains.join() + (o.server ?? '') + (o.ips ?? []).join()"
+      class="ov"
+      :class="{ off: o.disabled, picked: sel.has(i) }"
+      @click="onRow(i, $event)"
+      @dblclick="!sel.active.value && edit(i)"
+    >
+      <TickBox v-if="sel.active.value" :on="sel.has(i)" />
       <span class="ov-domains" :title="o.domains.join('\n')">
         <span class="mono ellipsis">{{ o.domains.slice(0, 2).join(', ') }}</span>
         <span v-if="o.domains.length > 2" class="chip plain">{{ t('等 {0} 个', o.domains.length) }}</span>
@@ -109,9 +145,9 @@ function remove(i: number) {
         <span v-if="!o.ips?.length" class="faint small">{{ o.viaProxy ? t('经代理') : t('直连') }}</span>
         <span v-if="o.disabled" class="faint small">{{ t('已停用') }}</span>
       </span>
-      <button class="btn ghost small icon" :title="t('更多')" @click="openMenu($event, i)"><Icon name="more" :size="14" :stroke="3" /></button>
+      <button v-if="!sel.active.value" class="btn ghost small icon" :title="t('更多')" @click="openMenu($event, i)"><Icon name="more" :size="14" :stroke="3" /></button>
     </div>
-  </div>
+  </ListMotion>
   <ContextMenu v-if="menu" :items="menuItems" :x="menu.x" :y="menu.y" @close="menu = null" />
 
   <Modal v-model="open" :title="editing < (list?.length ?? 0) ? t('编辑 DNS 复写') : t('添加 DNS 复写')" :width="460">
@@ -158,6 +194,12 @@ function remove(i: number) {
   border-radius: var(--radius);
   overflow: hidden;
 }
+.ov-list.picking .ov {
+  grid-template-columns: 16px minmax(0, 1fr) 12px minmax(0, 1fr);
+}
+.ov.picked {
+  background: var(--accent-soft);
+}
 .ov {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr) 28px;
@@ -199,7 +241,8 @@ function remove(i: number) {
   background: var(--hover);
   color: var(--text-2);
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11px;
   white-space: nowrap;
 }

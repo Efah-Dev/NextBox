@@ -81,12 +81,11 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
   padding: 0 10px;
   font: inherit;
   color: var(--text);
-  cursor: pointer;
+  cursor: default;
   text-align: left;
 }
 .menu-item:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--hover);
 }
 .menu-item.has-hint {
   height: auto;

@@ -134,6 +134,7 @@ onBeforeUnmount(() => listen(false))
         v-if="open"
         ref="pop"
         class="pick-pop"
+        data-esc
         :class="{ up: place.up }"
         :style="{ left: place.left + 'px', top: place.top + 'px', width: place.width + 'px' }"
       >
@@ -173,14 +174,14 @@ onBeforeUnmount(() => listen(false))
   flex: 1;
   display: flex;
   align-items: center;
-  height: 28px;
+  height: var(--control-sm);
   min-width: 0;
   padding-top: 0;
   padding-bottom: 0;
   font-size: 12px;
   line-height: 1;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 /* centred in the box, cut with … when long */
 .pick-text {
@@ -213,7 +214,6 @@ onBeforeUnmount(() => listen(false))
   transform: translateY(-100%);
 }
 .input.mini {
-  height: 28px;
   font-size: 12px;
 }
 .pick-list {
@@ -235,7 +235,7 @@ onBeforeUnmount(() => listen(false))
   font-size: 12.5px;
   color: var(--text);
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 .pick-row:hover {
   background: var(--hover);

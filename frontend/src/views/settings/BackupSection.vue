@@ -276,7 +276,7 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
   color: var(--text);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: default;
 }
 .mode > span:last-child {
   display: flex;
@@ -328,19 +328,21 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
   font-size: 11.5px;
   line-height: 1.6;
 }
+/* the name stays on one line; a long note on the right wraps instead */
 .check {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 7px 0;
-  cursor: pointer;
-}
-.check input {
-  accent-color: var(--accent);
+  cursor: default;
+  white-space: nowrap;
 }
 .check .faint {
   margin-left: auto;
+  padding-left: 16px;
   font-size: 12px;
+  white-space: normal;
+  text-align: right;
 }
 .enc-row {
   display: flex;
@@ -375,7 +377,8 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
 .meter i.on.weak {
   background: var(--mid);
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 12px;
   line-height: 1.6;
 }

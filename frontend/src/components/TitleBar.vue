@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { t } from '../i18n'
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import PawLogo from './PawLogo.vue'
 import { state, type Page } from '../state'
@@ -81,6 +81,25 @@ onUnmounted(() => {
   window.removeEventListener('resize', syncMaximised)
 })
 
+// the white indicator slides to the open page's tab (it does not jump)
+const navEl = ref<HTMLElement>()
+const pill = ref({ x: 0, w: 0, still: true })
+function placePill() {
+  const el = navEl.value?.querySelector<HTMLElement>('.tab.active')
+  if (!el) return
+  pill.value = { x: el.offsetLeft, w: el.offsetWidth, still: pill.value.w === 0 }
+}
+watch(() => state.page, () => nextTick(placePill))
+const navObserver = new ResizeObserver(() => {
+  pill.value.still = true // a new language or font: no slide
+  placePill()
+})
+onMounted(() => {
+  placePill()
+  if (navEl.value) navObserver.observe(navEl.value)
+})
+onUnmounted(() => navObserver.disconnect())
+
 const hasUpdate = computed(() => !!(state.update?.app.hasUpdate || state.update?.core.hasUpdate))
 const updateTitle = t('有新版本')
 
@@ -99,7 +118,8 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
       />
     </div>
 
-    <nav class="tabs" style="--wails-draggable: no-drag">
+    <nav ref="navEl" class="tabs" style="--wails-draggable: no-drag">
+      <span class="pill" :class="{ still: pill.still }" :style="{ width: pill.w + 'px', transform: `translateX(${pill.x}px)` }" />
       <button
         v-for="t in tabs"
         :key="t.id"
@@ -129,7 +149,7 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   padding: 0 6px 0 12px;
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 80%, #ffffff));
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
   color: #fff;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent);
   z-index: 10;
@@ -171,9 +191,32 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.3);
 }
 
+:global(html.mica) .titlebar {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 88%, transparent),
+    color-mix(in srgb, var(--accent-2) 74%, transparent)
+  );
+}
 .tabs {
+  position: relative;
   display: flex;
   gap: 4px;
+}
+.pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 32px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  transition:
+    transform var(--t-spring) var(--ease-bounce),
+    width var(--t-spring) var(--ease-bounce);
+}
+.pill.still {
+  transition: none;
 }
 .tab {
   height: 32px;
@@ -188,8 +231,12 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   display: flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
-  transition: background 0.18s, color 0.18s, transform 0.1s;
+  cursor: default;
+  position: relative;
+  transition:
+    background var(--t-fast),
+    color var(--t-base),
+    transform var(--t-spring) var(--ease-bounce);
 }
 .update-dot {
   width: 7px;
@@ -203,16 +250,15 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   background: var(--bad);
   box-shadow: none;
 }
-.tab:hover {
+.tab:hover:not(.active) {
   background: rgba(255, 255, 255, 0.16);
 }
 .tab:active {
-  transform: scale(0.96);
+  transform: scale(0.95);
+  transition: transform var(--t-press) ease-out;
 }
 .tab.active {
-  background: #fff;
-  color: var(--accent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: color-mix(in srgb, var(--accent) 80%, #000);
 }
 
 .win {
@@ -228,7 +274,7 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   color: #fff;
   display: grid;
   place-items: center;
-  cursor: pointer;
+  cursor: default;
   transition: background 0.15s;
 }
 .win-btn:hover {

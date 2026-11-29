@@ -10,7 +10,10 @@ import Flag from '../components/Flag.vue'
 import ListMotion from '../motion/ListMotion.vue'
 import { api, rt, type PolicyView } from '../api'
 import { bareName, countryName } from '../country'
-import { policies, refreshPolicies } from '../policies'
+import { deletePolicies, policies, refreshPolicies, testPolicies } from '../policies'
+import { useSelection } from '../selection'
+import SelectionBar from '../components/SelectionBar.vue'
+import TickBox from '../components/TickBox.vue'
 import { state } from '../state'
 import { groupName, latencyClass, latencyText, run } from '../util'
 
@@ -43,6 +46,17 @@ async function pick(p: PolicyView, id: number) {
   await run(() => api.selectPolicyNode(p.id, id))
   refreshPolicies()
 }
+// 多选 (selection.ts): tick groups to test or delete them together; a
+// click on a card ticks it instead of connecting through it
+const sel = useSelection(() => policies.list)
+function onHead(p: PolicyView, i: number, e: MouseEvent) {
+  if (sel.active.value) sel.toggle(p, i, e)
+  else use(p)
+}
+async function deletePicked() {
+  if (await deletePolicies(sel.ids.value)) sel.clear()
+}
+
 function manage() {
   state.settingsSection = 'policy'
   state.page = 'settings'
@@ -55,18 +69,25 @@ function manage() {
       <b>{{ t('分组代理') }}</b>
       <span class="faint">{{ t('用一组节点连接，自动或手动选择其中的节点') }}</span>
     </div>
+    <button v-if="policies.list.length > 1 && !sel.active.value" class="btn" @click="sel.start()"><Icon name="check" /> {{ t('多选') }}</button>
     <button class="btn" @click="manage"><Icon name="settings" /> {{ t('管理分组代理') }}</button>
     <button class="btn primary" @click="emit('edit')"><Icon name="plus" /> {{ t('新建') }}</button>
   </div>
+  <SelectionBar v-if="sel.active.value" :count="sel.ids.value.length" :all="sel.all.value" @toggle-all="sel.toggleAll()" @close="sel.stop()">
+    <button class="btn small" :disabled="!sel.ids.value.length" @click="testPolicies(sel.ids.value)"><Icon name="zap" :size="13" /> {{ t('测速') }}</button>
+    <button class="btn small danger" :disabled="!sel.ids.value.length" @click="deletePicked"><Icon name="trash" :size="13" /> {{ t('删除') }}</button>
+  </SelectionBar>
   <ListMotion class="cards scroll">
-    <div v-for="p in policies.list" :key="p.id" class="pcard" :class="{ on: used === p.id, empty: !p.nodes.length }">
-      <div class="pc-head" @click="use(p)">
-        <span class="radio" />
+    <div v-for="(p, i) in policies.list" :key="p.id" class="pcard" :class="{ on: used === p.id && !sel.active.value, empty: !p.nodes.length, picked: sel.has(p.id) }">
+      <div class="pc-head" @click="onHead(p, i, $event)">
+        <TickBox v-if="sel.active.value" :on="sel.has(p.id)" />
+        <span v-else class="radio" />
         <div class="pc-title">
           <b class="ellipsis">{{ p.name }}</b>
           <span class="faint ellipsis">{{ describe(p) }}</span>
         </div>
-        <span v-if="!p.nodes.length" class="badge bad">{{ t('没有可用节点') }}</span>
+        <template v-if="sel.active.value" />
+        <span v-else-if="!p.nodes.length" class="badge bad">{{ t('没有可用节点') }}</span>
         <span v-else-if="used === p.id" class="badge">{{ t('正在使用') }}</span>
         <span v-else class="use">{{ t('用它连接') }}</span>
       </div>
@@ -96,6 +117,10 @@ function manage() {
 </template>
 
 <style scoped>
+.pcard.picked {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
 .toolbar {
   display: flex;
   align-items: center;
@@ -146,7 +171,7 @@ function manage() {
   align-items: center;
   gap: 12px;
   padding: 12px 14px 8px;
-  cursor: pointer;
+  cursor: default;
 }
 .radio {
   width: 16px;
@@ -211,7 +236,7 @@ function manage() {
   transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast);
 }
 .member.pickable {
-  cursor: pointer;
+  cursor: default;
 }
 .member.pickable:hover {
   border-color: var(--accent-line);

@@ -44,16 +44,19 @@ func main() {
 			os.Exit(app.ServiceHelper(os.Args[1:]))
 		}
 	}
-	startMinimised := false
+	startMinimised, reconnect := false, false
 	for _, arg := range os.Args[1:] {
 		switch {
 		case strings.HasPrefix(arg, "--wait-parent="):
-			// Restarted as administrator: wait for the old instance to release the single instance lock.
+			// Restarted (as administrator, or from the tray menu): wait for the old instance to release the single instance lock.
 			if pid, err := strconv.Atoi(strings.TrimPrefix(arg, "--wait-parent=")); err == nil {
 				sys.WaitPid(pid)
 			}
 		case arg == "--minimized":
 			startMinimised = true
+		case arg == "--reconnect":
+			// restarted from the tray menu while connected (App.Restart)
+			reconnect = true
 		case strings.HasPrefix(arg, "--restore-proxy="):
 			// RunOnce safety net (see sys.SetProxyCleanup): the last session
 			// ended without NextBox removing its system proxy.
@@ -68,7 +71,7 @@ func main() {
 	if err := geo.LoadPlaces(placesJSON); err != nil {
 		log.Println("places:", err)
 	}
-	if err := app.Run(assets, startMinimised); err != nil {
+	if err := app.Run(assets, startMinimised, reconnect); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -3,8 +3,11 @@ package store
 import (
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+
+	"nextbox/internal/geo"
 )
 
 // Rule sends traffic that matches any of Values to Target. Rules apply in
@@ -221,6 +224,45 @@ func (s *Settings) migrateLevels() {
 		s.DarkLevel = DefaultDarkLevel - int(float64(DefaultDarkLevel-s.DarkLevel)/1.55+0.5)
 	}
 	s.ThemeScale = ThemeScale
+}
+
+// TestURLScheme 1: the default test URL is geo.DefaultTestURL (gstatic, as
+// FlClash), no longer geo.GoogleTestURL.
+const TestURLScheme = 1
+
+// migrateTestURL moves settings that still have the old default test URL to
+// the new one, once: choosing Google again afterwards sticks. A test URL the
+// user picked (Cloudflare, their own) stays.
+func (s *Settings) migrateTestURL() {
+	if s.TestURLScheme >= TestURLScheme {
+		return
+	}
+	if s.TestURL == geo.GoogleTestURL || s.TestURL == "" {
+		s.TestURL = geo.DefaultTestURL
+	}
+	s.TestURLScheme = TestURLScheme
+}
+
+// TrayScheme 1: the tray menu parts added in Windows 2.5.3, shown by default.
+const TrayScheme = 1
+
+// trayParts1 are the tray menu parts of TrayScheme 1.
+var trayParts1 = []string{"speed", "traffic", "restart"}
+
+// migrateTray shows the new tray menu parts also to users who chose their
+// parts before (TrayItems lists the shown ones), once.
+func (s *Settings) migrateTray() {
+	if s.TrayScheme >= TrayScheme {
+		return
+	}
+	if s.TrayItems != nil {
+		for _, p := range trayParts1 {
+			if !slices.Contains(s.TrayItems, p) {
+				s.TrayItems = append(s.TrayItems, p)
+			}
+		}
+	}
+	s.TrayScheme = TrayScheme
 }
 
 func clamp(v, lo, hi int) int { return max(lo, min(hi, v)) }

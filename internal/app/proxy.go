@@ -121,6 +121,10 @@ func (a *App) startLocked() error {
 		Settings: s, Node: node, Member: a.store.Profile, ClashAPI: api.Addr, Secret: api.Secret,
 		RuleSetDir: a.ruleSetDir(), SkipMissingRuleSets: true, GroupDNS: a.store.GroupDNS(),
 	}
+	// the exit check gets its own port, straight to the node (see exit.go)
+	if probePort, err := core.FreePort(); err == nil {
+		in.Probe = &config.Probe{Port: probePort, User: "nextbox", Password: core.RandomSecret()}
+	}
 	if node != nil {
 		in.Policies = a.policyInputs(s)
 		if policy.ID != 0 {
@@ -200,6 +204,7 @@ func (a *App) startLocked() error {
 	}
 	a.mu.Lock()
 	a.proc = proc
+	a.probe = in.Probe
 	a.runningID = nodeID
 	a.loaded = loaded
 	a.nodeTags, a.policyTags = nodeTags, policyTags
@@ -210,6 +215,7 @@ func (a *App) startLocked() error {
 	a.routeRules = s.Rules
 	a.tunActive = s.TunEnabled
 	a.startedAt = time.Now()
+	a.liveUp, a.liveDown, a.sessionUp, a.sessionDown = 0, 0, 0, 0
 	a.autoTest = a.startAutoTest(proc, config.AutoTestGroups(in, cfg), s.TestTimeout)
 	trafficCtx, cancel := context.WithCancel(a.ctx)
 	a.stopTraffic = cancel
@@ -296,8 +302,13 @@ func (a *App) trafficLoop(ctx context.Context, proc *core.Process) {
 			nodeID := a.runningID
 			if a.proc != proc {
 				nodeID = 0
+			} else {
+				a.liveUp, a.liveDown = up, down
+				a.sessionUp += up
+				a.sessionDown += down
 			}
 			a.mu.Unlock()
+			a.trayTraffic()
 			if nodeID != 0 && up+down > 0 {
 				a.store.AddTraffic(nodeID, up, down)
 			}

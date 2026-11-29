@@ -150,7 +150,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
   font-size: 12.5px;
   font-weight: 400;
   color: var(--text);
-  cursor: pointer;
+  cursor: default;
   text-align: left;
 }
 .menu-item:hover {

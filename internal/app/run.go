@@ -15,19 +15,33 @@ import (
 
 // Run shows the window (or only the tray with startMinimised, when started
 // by Windows) and returns when NextBox quits. assets is the built UI.
-func Run(assets fs.FS, startMinimised bool) error {
+func Run(assets fs.FS, startMinimised, reconnect bool) error {
 	app := NewApp()
 	app.autoStarted = startMinimised
+	app.reconnect = reconnect
 	app.ui, _ = fs.Sub(assets, "frontend/dist")
+	// Where Windows draws Mica, the window is translucent and the page paints
+	// its own background: opaque, or see-through with Settings.Mica (the
+	// switch needs no restart).
+	background := &options.RGBA{R: 250, G: 241, B: 246, A: 255}
+	winOptions := &windows.Options{Theme: windows.SystemDefault}
+	if micaSupported() {
+		background = &options.RGBA{}
+		winOptions.WebviewIsTransparent = true
+		winOptions.WindowIsTranslucent = true
+		winOptions.BackdropType = windows.Mica
+	}
 	return wails.Run(&options.App{
-		Title:            "NextBox",
-		Width:            1080,
-		Height:           680,
-		MinWidth:         920,
-		MinHeight:        620,
-		Frameless:        true,
-		StartHidden:      startMinimised, // autostart: stay in the tray
-		BackgroundColour: &options.RGBA{R: 250, G: 241, B: 246, A: 255},
+		Title:     "NextBox",
+		Width:     1080,
+		Height:    680,
+		MinWidth:  920,
+		MinHeight: 620,
+		Frameless: true,
+		// hidden until the page has drawn its first screen (UIReady); a start
+		// by Windows stays in the tray
+		StartHidden:      true,
+		BackgroundColour: background,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
@@ -41,9 +55,7 @@ func Run(assets fs.FS, startMinimised bool) error {
 		Bind: []interface{}{app},
 		// files dragged into the window are imported (frontend DropZone.vue)
 		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
-		Windows: &windows.Options{
-			Theme: windows.SystemDefault,
-		},
+		Windows:     winOptions,
 	})
 }
 

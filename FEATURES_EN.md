@@ -43,7 +43,7 @@
 - **System proxy**: set on connect (also for PPPoE and VPN connections); restored on disconnect, quit, a core crash, logoff or shutdown
 - **TUN mode**: captures all traffic. The optional service mode needs administrator approval once, then TUN works without running NextBox elevated; *TUN exclusions* keep Tailscale, ZeroTier and similar networks out of TUN; optional FakeIP
 - **DNS**: remote DNS through the proxy, direct DNS locally; UDP / TCP / DoT / DoQ / DoH / DoH3. **DNS overrides** send chosen domains to another DNS server or give them fixed IPs
-- **Exit info**: the home page shows the exit IP (masked), country, network (ASN) and a status light; a failed check is retried after 30 seconds
+- **Exit info**: the home page shows the exit IP (masked), country, network (ASN) and a status light; the check goes straight through the node in use, whatever the rules say; when the test URL does not open a fallback URL is tried: yellow means the node works but the test URL does not open, red that the node does not answer; a failure is retried after 3 seconds, then every 30 seconds
 - **Start with Windows**: shows whether it really works, with the reason and a fix when it does not; with service mode the service starts NextBox at logon
 - **Tray**: stays in the tray when closed; the right-click menu connects and disconnects, switches the system proxy, TUN and the route mode, and picks a node per subscription (each with a latency test button) or a policy group; it follows the dark theme, and what it shows can be chosen in Settings
 - **Hotkeys**: system-wide keys for connect, system proxy, TUN, route mode, show window and latency test; none are set by default
@@ -53,7 +53,7 @@
 
 - **Backups and encryption**: export / import nodes and subscriptions, routing rules, appearance and other settings (each optional), AES-256 with a password, the same format as Android; nodes and subscriptions can also be stored encrypted
 - **Updates**: check NextBox and the sing-box core in *Settings → About*; optional automatic check (off by default), only a notice
-- **Appearance**: light / dark / system, adjustable levels, custom accent colour; Noto Sans SC
+- **Appearance**: light / dark / system, adjustable levels, custom accent colour; one- or two-colour themes; a Mica background on Windows 11; Noto Sans SC
 - **Settings search**: top left of the settings page (Ctrl+F)
 - **Languages**: Simplified Chinese, Traditional Chinese, English
 

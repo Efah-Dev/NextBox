@@ -4,6 +4,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"nextbox/internal/geo"
 )
 
 // Profile is one proxy node. The node itself is stored as a sing-box outbound
@@ -146,7 +148,11 @@ type DNSOverride struct {
 type Settings struct {
 	Theme       string `json:"theme"` // auto | light | dark
 	AccentColor string `json:"accentColor"`
-	Language    string `json:"language"`
+	// ThemeStyle "duo": two colours, AccentColor and AccentColor2 (title bar,
+	// main buttons, background glow); "" one colour
+	ThemeStyle   string `json:"themeStyle,omitempty"`
+	AccentColor2 string `json:"accentColor2,omitempty"`
+	Language     string `json:"language"`
 	// How far the light theme is dimmed and how deep the dark theme goes,
 	// 0-100 (see DefaultSettings for the defaults).
 	LightLevel int `json:"lightLevel"`
@@ -213,9 +219,12 @@ type Settings struct {
 	EnableIPv6   bool          `json:"enableIpv6"`
 	Sniff        bool          `json:"sniff"`
 
-	TestURL         string `json:"testUrl"`
-	TestTimeout     int    `json:"testTimeout"` // ms
-	TestConcurrency int    `json:"testConcurrency"`
+	TestURL string `json:"testUrl"`
+	// TestURLScheme is the version of the default test URL the settings
+	// know (see migrateTestURL).
+	TestURLScheme   int `json:"testUrlScheme,omitempty"`
+	TestTimeout     int `json:"testTimeout"` // ms
+	TestConcurrency int `json:"testConcurrency"`
 	// TestMode is how a speed test measures: TestTCP (the time to reach the
 	// server) or TestURL (a request through the node). Protocols over UDP and
 	// chain proxies are always tested by URL.
@@ -236,7 +245,11 @@ type Settings struct {
 	// NodeView how the node page lists nodes ("list" or "grid").
 	Hotkeys   map[string]string `json:"hotkeys,omitempty"`
 	TrayItems []string          `json:"trayItems,omitempty"`
-	NodeView  string            `json:"nodeView,omitempty"`
+	// TrayScheme is the version of the tray parts TrayItems knows (see migrateTray).
+	TrayScheme int    `json:"trayScheme,omitempty"`
+	NodeView   string `json:"nodeView,omitempty"`
+	// Mica lets the desktop show through the window (Windows 11)
+	Mica bool `json:"mica,omitempty"`
 
 	SubUserAgent     string `json:"subUserAgent"`
 	SubUpdateByProxy bool   `json:"subUpdateByProxy"`
@@ -293,6 +306,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		Theme:            "auto",
 		AccentColor:      "#F472B6",
+		AccentColor2:     "#60A5FA",
 		Language:         "zh-CN",
 		ListenAddress:    "127.0.0.1",
 		MixedPort:        2030,
@@ -314,7 +328,9 @@ func DefaultSettings() Settings {
 		RemoteDNS:        "https://1.1.1.1/dns-query",
 		DirectDNS:        "223.5.5.5",
 		Sniff:            true,
-		TestURL:          "https://www.google.com/generate_204",
+		TestURL:          geo.DefaultTestURL,
+		TestURLScheme:    TestURLScheme,
+		TrayScheme:       TrayScheme,
 		TestTimeout:      5000,
 		TestConcurrency:  16,
 		TestMode:         TestURL,
@@ -336,6 +352,12 @@ func (s *Settings) fillDefaults() {
 	}
 	if s.Theme == "" {
 		s.Theme = d.Theme
+	}
+	if s.AccentColor2 == "" {
+		s.AccentColor2 = d.AccentColor2
+	}
+	if s.ThemeStyle != "duo" {
+		s.ThemeStyle = ""
 	}
 	if s.AccentColor == "" {
 		s.AccentColor = d.AccentColor
@@ -364,6 +386,8 @@ func (s *Settings) fillDefaults() {
 	s.LightLevel = clamp(s.LightLevel, 0, 100)
 	s.DarkLevel = clamp(s.DarkLevel, 0, 100)
 	s.migrateLevels()
+	s.migrateTestURL()
+	s.migrateTray()
 	s.migrateRules()
 	s.Scenes = mergeScenes(s.Scenes)
 	s.Rules = placeSteps(cleanRules(splitSteam(s.Rules)), s.Scenes)

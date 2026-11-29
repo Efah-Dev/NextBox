@@ -295,13 +295,6 @@ function showCheck(u: string) {
   padding: 0 10px;
   font-size: 12px;
 }
-.select.mini,
-.input.mini {
-  height: 28px;
-  font-size: 12px;
-  padding-top: 0;
-  padding-bottom: 0;
-}
 .textarea.mini {
   min-height: 0;
   height: auto;
@@ -338,7 +331,7 @@ function showCheck(u: string) {
 }
 .url-check.bad {
   color: var(--bad);
-  cursor: pointer;
+  cursor: default;
 }
 .bulk {
   margin-bottom: 10px;
@@ -370,7 +363,8 @@ function showCheck(u: string) {
   margin: 12px 0 0;
   line-height: 1.6;
 }
-.small {
+/* small text; not the small buttons and fields (.btn.small, .input.small) */
+.small:not(.btn, .input, .select) {
   font-size: 11.5px;
 }
 .count {

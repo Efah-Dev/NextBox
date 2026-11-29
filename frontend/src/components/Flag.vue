@@ -30,11 +30,9 @@ withDefaults(defineProps<{ code?: string; title?: string; size?: number; inline?
   line-height: 1;
   font-family: 'Twemoji Country Flags', sans-serif;
   font-weight: 400;
-  /* the flags in the font sit a little high */
-  transform: translateY(0.04em);
-}
-.flag.inline {
-  transform: none;
+  /* No offset: centred in a row, the flag's middle (measured from the
+     font: 1/16 em below the box's middle) is where the middle of the text
+     next to it is, Chinese or Latin, within a fifth of a pixel. */
 }
 .flag.unknown {
   color: var(--text-3);

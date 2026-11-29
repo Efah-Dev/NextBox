@@ -84,7 +84,7 @@ const options = [
   background: var(--card);
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  cursor: default;
   transition: border-color 0.15s, background 0.15s;
 }
 .option:hover {

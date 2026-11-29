@@ -31,7 +31,6 @@ function finish(ok: boolean) {
         class="input"
         :class="{ warned: f.warn?.(f.value) }"
         :placeholder="f.placeholder"
-        @keydown.enter="finish(true)"
       />
       <span v-if="f.warn?.(f.value)" class="warning">⚠ {{ f.warn(f.value) }}</span>
     </label>
@@ -87,7 +86,7 @@ function finish(ok: boolean) {
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  cursor: pointer;
+  cursor: default;
 }
 .choice.on {
   border-color: var(--accent-line);

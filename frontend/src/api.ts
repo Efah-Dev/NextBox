@@ -69,6 +69,11 @@ export interface Settings {
   trayItems?: string[]
   /** how the node page lists nodes */
   nodeView?: 'list' | 'grid'
+  /** 'duo': two theme colours, accentColor and accentColor2 */
+  themeStyle?: '' | 'duo'
+  accentColor2?: string
+  /** the desktop shows through the window (Windows 11, see AppState.micaSupported) */
+  mica?: boolean
   subUserAgent: string
   subUpdateByProxy: boolean
   subAutoUpdate: boolean
@@ -182,7 +187,8 @@ export interface ExitInfo {
   org?: string
   latency: number
   error?: string
-  failed?: 'test' | 'trace' // the request that failed: the test URL or Cloudflare
+  failed?: 'test' | 'trace' // the request that failed: no test URL answered (the node is down), or where it leaves
+  testError?: string // the test URL failed but the fallback answered: the node works, the test URL does not
   at: number
 }
 
@@ -352,6 +358,8 @@ export interface AppState {
   /** the node list waits for its start-up password */
   locked: boolean
   encryption: '' | 'windows' | 'password'
+  /** Windows draws Mica behind the window (Settings.mica) */
+  micaSupported?: boolean
 }
 
 export interface Connection {
@@ -494,6 +502,8 @@ function call<T>(name: string, ...args: unknown[]): Promise<T> {
 
 export const api = {
   getState: () => call<AppState>('GetState'),
+  /** the first screen is drawn: the window may show */
+  uiReady: () => call<void>('UIReady'),
   connect: () => call<void>('Connect'),
   disconnect: () => call<void>('Disconnect'),
   saveSettings: (s: Settings) => call<void>('SaveSettings', s),
@@ -589,6 +599,8 @@ export const rt = {
     return w.runtime?.EventsOn?.(name, cb) ?? (() => {})
   },
   minimise: () => w.runtime?.WindowMinimise(),
+  /** the window's own theme (the Mica tint follows it) */
+  windowTheme: (dark: boolean) => (dark ? w.runtime?.WindowSetDarkTheme?.() : w.runtime?.WindowSetLightTheme?.()),
   toggleMaximise: () => w.runtime?.WindowToggleMaximise(),
   clipboardGet: (): Promise<string> => w.runtime?.ClipboardGetText() ?? Promise.resolve(''),
   clipboardSet: (text: string): Promise<boolean> => w.runtime?.ClipboardSetText(text) ?? Promise.resolve(false),

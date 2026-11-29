@@ -9,7 +9,11 @@ import Flag from '../../components/Flag.vue'
 import PolicyEditor from './PolicyEditor.vue'
 import { api, rt, type Policy, type PolicyView, type Settings } from '../../api'
 import { bareName, countryName } from '../../country'
-import { policies, refreshPolicies } from '../../policies'
+import { deletePolicies, policies, refreshPolicies, testPolicies } from '../../policies'
+import { useSelection } from '../../selection'
+import SelectionBar from '../../components/SelectionBar.vue'
+import TickBox from '../../components/TickBox.vue'
+import ListMotion from '../../motion/ListMotion.vue'
 import { state } from '../../state'
 import { confirmDialog, groupName, latencyClass, latencyText, run } from '../../util'
 
@@ -54,11 +58,21 @@ async function choose(p: PolicyView, id: number) {
 }
 
 const usedHint = computed(() => props.form.routeMode !== 'rule')
+
+// 多选 (selection.ts): tick groups to test or delete them together
+const sel = useSelection(() => policies.list)
+function onCard(p: PolicyView, i: number, e: MouseEvent) {
+  if (sel.active.value) sel.toggle(p, i, e)
+}
+async function deletePicked() {
+  if (await deletePolicies(sel.ids.value)) sel.clear()
+}
 </script>
 
 <template>
   <Card id="sec-policy" :title="t('分组代理')">
     <template #actions>
+      <button v-if="policies.list.length > 1 && !sel.active.value" class="btn small" @click="sel.start()"><Icon name="check" :size="13" /> {{ t('多选') }}</button>
       <button class="btn small" @click="edit(null)"><Icon name="plus" :size="13" /> {{ t('新建分组') }}</button>
     </template>
     <p class="intro faint">
@@ -66,21 +80,34 @@ const usedHint = computed(() => props.form.routeMode !== 'rule')
     </p>
     <p v-if="usedHint && policies.list.length" class="warn-line"><Icon name="info" :size="13" /> {{ t('分组代理只在「规则分流」模式下生效。') }}</p>
 
-    <div v-if="policies.list.length" class="groups">
-      <div v-for="p in policies.list" :key="p.id" class="group">
+    <SelectionBar v-if="sel.active.value" :count="sel.ids.value.length" :all="sel.all.value" @toggle-all="sel.toggleAll()" @close="sel.stop()">
+      <button class="btn small" :disabled="!sel.ids.value.length" @click="testPolicies(sel.ids.value)"><Icon name="zap" :size="13" /> {{ t('测速') }}</button>
+      <button class="btn small danger" :disabled="!sel.ids.value.length" @click="deletePicked"><Icon name="trash" :size="13" /> {{ t('删除') }}</button>
+    </SelectionBar>
+    <ListMotion v-if="policies.list.length" class="groups">
+      <div
+        v-for="(p, i) in policies.list"
+        :key="p.id"
+        class="group"
+        :class="{ picking: sel.active.value, picked: sel.has(p.id) }"
+        @click="onCard(p, i, $event)"
+      >
         <div class="g-head">
+          <TickBox v-if="sel.active.value" :on="sel.has(p.id)" />
           <Flag v-if="p.match === 'country'" :code="p.country" :size="16" />
           <Icon v-else :name="p.match === 'keyword' ? 'search' : 'layers'" :size="15" class="faint" />
           <b class="ellipsis">{{ p.name }}</b>
           <span class="spacer" />
-          <button class="btn ghost small icon" :title="t('编辑')" @click="edit(p)"><Icon name="edit" :size="13" /></button>
-          <button class="btn ghost small icon danger" :title="t('删除')" @click="remove(p)"><Icon name="trash" :size="13" /></button>
+          <template v-if="!sel.active.value">
+            <button class="btn ghost small icon" :title="t('编辑')" @click="edit(p)"><Icon name="edit" :size="13" /></button>
+            <button class="btn ghost small icon danger" :title="t('删除')" @click="remove(p)"><Icon name="trash" :size="13" /></button>
+          </template>
         </div>
         <div class="chips">
           <span class="chip">{{ describe(p) }}</span>
           <span class="chip">{{ p.mode === 'auto' ? t('自动选最快') : t('手动选择') }}</span>
         </div>
-        <select v-if="p.mode === 'select' && p.nodes.length" class="select pick" :value="current(p)?.id" @change="choose(p, Number(($event.target as HTMLSelectElement).value))">
+        <select v-if="p.mode === 'select' && p.nodes.length" class="select pick" :disabled="sel.active.value" :value="current(p)?.id" @change="choose(p, Number(($event.target as HTMLSelectElement).value))">
           <option v-for="n in p.nodes" :key="n.id" :value="n.id">{{ bareName(n.name) }}{{ n.latency > 0 ? ` · ${n.latency} ms` : '' }}</option>
         </select>
         <div v-else-if="current(p)" class="now">
@@ -95,7 +122,7 @@ const usedHint = computed(() => props.form.routeMode !== 'rule')
           <span :class="{ unused: !p.rules }">{{ p.rules ? t('用于 {0} 条规则', p.rules) : t('还没有规则使用') }}</span>
         </div>
       </div>
-    </div>
+    </ListMotion>
     <div v-else class="empty-groups">
       <Icon name="layers" :size="28" :stroke="1.5" />
       <div>{{ t('还没有分组代理') }}</div>
@@ -107,6 +134,19 @@ const usedHint = computed(() => props.form.routeMode !== 'rule')
 </template>
 
 <style scoped>
+.group.picking {
+  cursor: default;
+  transition:
+    background var(--t-fast),
+    box-shadow var(--t-fast);
+}
+.group.picking:hover {
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+.group.picked {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
 .intro {
   margin: 0 0 10px;
   font-size: 12px;

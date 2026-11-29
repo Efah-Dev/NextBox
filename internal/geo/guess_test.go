@@ -25,6 +25,10 @@ func TestGuess(t *testing.T) {
 		"HKBN":                "", // codes count only as whole words
 		"node-SG":             "SG",
 		"Singapore · Netflix": "SG",
+		"剩余流量：123.45 GB":      "", // a size, not Great Britain
+		"500GB 套餐":            "",
+		"GB 01":               "GB",
+		"[GB] 节点":             "GB",
 	}
 	for name, want := range cases {
 		if got := Guess(name); got != want {
