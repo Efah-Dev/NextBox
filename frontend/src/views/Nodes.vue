@@ -22,11 +22,12 @@ import PolicyPanel from './PolicyPanel.vue'
 import ContextMenu, { type CtxItem } from '../components/ContextMenu.vue'
 import PolicyEditor from './settings/PolicyEditor.vue'
 import { policies, refreshPolicies } from '../policies'
-import { currentGroup, latencyTest, nodesAdded, patchSettings, settings, sortChosen, speedTest, state, testMode, testNodes } from '../state'
+import Reveal from '../motion/Reveal.vue'
+import { clearResults, startSpeedTest, currentGroup, latencyTest, nodesAdded, testingText, patchSettings, settings, sortChosen, speedTest, state, testMode, testNodes } from '../state'
 import { bareName, countryMatches, countryTitle, nodeCountry } from '../country'
 import { moveItem, useDragSort } from '../drag'
 import {
-  confirmDialog, formatBytes, formatSpeed, groupName, shortTime, httpWarning, latencyClass, latencyText, promptDialog, run, serverOf, toast, typeName,
+  agoText, confirmDialog, formatBytes, formatSpeed, groupName, shortTime, httpWarning, latencyClass, latencyText, promptDialog, run, serverOf, toast, typeName,
   type MenuItem,
 } from '../util'
 
@@ -102,6 +103,8 @@ const usage = computed(() => {
     total: u.total,
     percent: u.total > 0 ? Math.min(100, (used / u.total) * 100) : 0,
     expire: u.expire > 0 ? new Date(u.expire * 1000).toLocaleDateString() : '',
+    // the subscription stopped sending it: the figures are from an older update
+    stale: (currentGroup.value?.usageAt ?? 0) > 0 && (currentGroup.value?.updatedAt ?? 0) - (currentGroup.value?.usageAt ?? 0) > 3600 ? agoText(currentGroup.value!.usageAt!) : '',
   }
 })
 
@@ -292,18 +295,15 @@ async function testAll() {
 
 // ---- download speed: one node after another, with a limit of time and data
 const speedLimits = computed(() => ({ secs: settings.value?.speedTestSeconds || 10, mb: settings.value?.speedTestMb || 50 }))
-async function testSpeed(ids: number[]) {
-  if (!ids.length) return
-  const { secs, mb } = speedLimits.value
-  const ok = await confirmDialog(
-    t('测下载速度'),
-    t('依次经每个节点下载测试文件，每个节点最多 {0} 秒或 {1} MB。共 {2} 个节点，最多约消耗 {3} 流量。', secs, mb, ids.length, formatBytes(ids.length * mb * 1024 * 1024)),
-    false,
-    t('开始'),
-  )
-  if (ok) run(() => api.testSpeed(ids))
-}
+const testSpeed = (ids: number[]) => startSpeedTest(ids)
 const speedOf = (id: number) => speedTest.results.get(id)
+/** The tooltip of a speed result: why it failed, and when it was measured. */
+const speedTitle = (id: number) => {
+  const r = speedOf(id)
+  if (!r) return undefined
+  const when = r.at ? t('测于 {0}', agoText(r.at)) : ''
+  return [r.error, when].filter(Boolean).join(' · ') || undefined
+}
 const speedText = (id: number) => {
   const r = speedOf(id)
   if (!r) return ''
@@ -312,19 +312,36 @@ const speedText = (id: number) => {
 }
 /** The nodes whose download speed can be tested (chain proxies need all their hops). */
 const speedTestable = (list: Profile[]) => list.filter((p) => p.type !== 'chain' || !brokenHops(p).length).map((p) => p.id)
-const testItems = computed<MenuItem[]>(() =>
-  picked.value
+// clearing results: the nodes of the group, or the ticked ones
+const clearable = computed(() => {
+  const list = picked.value ? filtered.value.filter((p) => picked.value?.has(p.id)) : state.profiles
+  return { ids: list.map((p) => p.id), latency: list.some((p) => p.latency !== 0), speed: list.some((p) => speedTest.results.has(p.id)) }
+})
+const testItems = computed<MenuItem[]>(() => {
+  const latencyHint = t('当前设置 {0} 请求', testMode() === 'tcp' ? 'TCP' : 'URL')
+  const speedHint = t('当前设置 {0} 秒 / {1} MB', speedLimits.value.secs, speedLimits.value.mb)
+  const c = clearable.value
+  const busy = testing.value
+  const clear: MenuItem[] = picked.value
     ? [
-        { label: t('测选中节点的延迟'), icon: 'zap', action: () => testPicked() },
-        { label: t('测选中节点的下载速度'), icon: 'download', action: () => testSpeed(speedTestable(filtered.value.filter((p) => picked.value?.has(p.id)))) },
-        { label: t('测试设置…'), icon: 'settings', action: openTestSettings },
+        { label: t('清除选中节点的延迟结果'), icon: 'eraser', sep: true, disabled: busy || !c.latency, action: () => clearResults(c.ids, true, false) },
+        { label: t('清除选中节点的测速结果'), icon: 'eraser', disabled: busy || !c.speed, action: () => clearResults(c.ids, false, true) },
       ]
     : [
-        { label: t('测延迟'), hint: testMode() === 'tcp' ? t('TCP 握手，当前设置') : t('URL 请求，当前设置'), icon: 'zap', action: testAll },
-        { label: t('测下载速度'), hint: t('每个节点最多 {0} 秒 / {1} MB', speedLimits.value.secs, speedLimits.value.mb), icon: 'download', action: () => testSpeed(speedTestable(filtered.value)) },
-        { label: t('测试设置…'), icon: 'settings', action: openTestSettings },
-      ],
-)
+        { label: t('清除延迟结果'), hint: t('清除当前分组的延迟结果'), icon: 'eraser', sep: true, disabled: busy || !c.latency, action: () => clearResults(c.ids, true, false) },
+        { label: t('清除测速结果'), hint: t('清除当前分组的测速结果'), icon: 'eraser', disabled: busy || !c.speed, action: () => clearResults(c.ids, false, true) },
+      ]
+  const tests: MenuItem[] = picked.value
+    ? [
+        { label: t('测选中节点的延迟'), hint: latencyHint, icon: 'zap', action: () => testPicked() },
+        { label: t('测选中节点的下载速度'), hint: speedHint, icon: 'download', action: () => testSpeed(speedTestable(filtered.value.filter((p) => picked.value?.has(p.id)))) },
+      ]
+    : [
+        { label: t('测延迟'), hint: latencyHint, icon: 'zap', action: testAll },
+        { label: t('测下载速度'), hint: speedHint, icon: 'download', action: () => testSpeed(speedTestable(filtered.value)) },
+      ]
+  return [...tests, ...clear, { label: t('测试设置…'), icon: 'settings', sep: true, action: openTestSettings }]
+})
 
 /** Copies the share links of some nodes; those without one are left out. */
 async function copyLinks(ids: number[]) {
@@ -361,10 +378,13 @@ function openTestSettings() {
 // ---- progress of the running test ----
 const testPercent = computed(() => (latencyTest.total ? (latencyTest.done / latencyTest.total) * 100 : 0))
 const testNow = computed(() => {
-  const name = state.profiles.find((p) => p.id === latencyTest.current)?.name
-  if (!name) return latencyTest.mode === 'url' && !latencyTest.done ? t('正在启动测试内核…') : ''
-  const n = latencyTest.running.size
-  return n > 1 ? t('正在测试：{0} 等 {1} 个节点', name, n) : t('正在测试：{0}', name)
+  const now = testingText(latencyTest, latencyTest.running.size)
+  if (!now) return latencyTest.mode === 'url' && !latencyTest.done ? t('正在启动测试内核…') : ''
+  return now
+})
+const speedNow = computed(() => {
+  if (speedTest.current) return testingText(speedTest)
+  return (speedTest.group ? speedTest.group + ' · ' : '') + t('正在启动测试内核…')
 })
 const testConfig = computed(() => {
   const s = settings.value
@@ -545,6 +565,7 @@ function boltTitle(p: Profile) {
         </div>
         <div class="bar"><span :style="{ width: usage.percent + '%' }" /></div>
         <div v-if="usage.expire" class="faint" style="font-size: 12px">{{ t('到期：{0}', usage.expire) }}</div>
+        <div v-if="usage.stale" class="faint" style="font-size: 11px" :title="t('最近一次更新订阅时，机场没有提供流量信息，这里显示的是更早的数据')">{{ t('流量信息来自 {0}', usage.stale) }}</div>
       </div>
 
       <div class="side-actions">
@@ -583,8 +604,9 @@ function boltTitle(p: Profile) {
           <button v-if="squeeze < 2" class="btn" :title="t('从剪贴板导入（Ctrl+V）')" @click="importClipboard"><Icon name="clipboard" /><span class="lbl">{{ t('导入') }}</span></button>
           <Menu :items="addItems" icon="plus" />
         </template>
-        <button v-if="testing" class="btn danger" @click="run(() => api.stopTest())"><Icon name="close" /> {{ t('停止测试') }}</button>
-        <div v-else class="split">
+        <Transition name="nb-swap" mode="out-in">
+        <button v-if="testing" key="stop" class="btn danger" @click="run(() => api.stopTest())"><Icon name="close" /> {{ t('停止测试') }}</button>
+        <div v-else key="test" class="split">
           <button v-if="picked" class="btn primary" :disabled="!pickedIds.length" @click="testPicked()">
             <Icon name="zap" /> {{ squeeze >= 2 ? t('测延迟') : t('测选中的 {0} 个', pickedIds.length) }}
           </button>
@@ -593,6 +615,7 @@ function boltTitle(p: Profile) {
           </button>
           <Menu :items="testItems" icon="chevron" btn-class="primary chev-down" :title="t('更多测试')" />
         </div>
+        </Transition>
         <Menu
           v-if="view === 'grid'"
           :items="sortItems"
@@ -606,8 +629,8 @@ function boltTitle(p: Profile) {
         <Menu v-else :items="moreItems" />
       </div>
 
+      <Reveal :open="!!latencyTest.mode">
       <TaskBar
-        v-if="latencyTest.mode"
         :icon="latencyTest.mode === 'tcp' ? 'gauge' : 'zap'"
         :title="latencyTest.mode === 'tcp' ? t('TCP 测延迟') : t('URL 测延迟')"
         :count="latencyTest.done + ' / ' + latencyTest.total"
@@ -617,18 +640,20 @@ function boltTitle(p: Profile) {
       >
         <button class="btn ghost small icon" :title="t('测试设置…')" @click="openTestSettings"><Icon name="settings" :size="14" /></button>
       </TaskBar>
+      </Reveal>
 
+      <Reveal :open="speedTest.running">
       <TaskBar
-        v-if="speedTest.running"
         icon="download"
         :title="t('下载测速')"
         :count="speedTest.done + ' / ' + speedTest.total"
-        :now="speedTest.current ? t('正在测试：{0}', state.profiles.find((p) => p.id === speedTest.current)?.name ?? '') : t('正在启动测试内核…')"
+        :now="speedNow"
         :note="t('每个节点最多 {0} 秒 / {1} MB · 一次一个节点', speedLimits.secs, speedLimits.mb)"
         :percent="speedTest.total ? (speedTest.done / speedTest.total) * 100 : 0"
       >
         <button class="btn ghost small icon" :title="t('测试设置…')" @click="openTestSettings"><Icon name="settings" :size="14" /></button>
       </TaskBar>
+      </Reveal>
 
       <TaskBar
         v-if="clashReading.groupId && clashReading.groupId === groupId"
@@ -702,9 +727,11 @@ function boltTitle(p: Profile) {
           <span v-else class="lat" :class="latencyClass(p.latency)" :title="p.latencyError">
             <span v-if="p.latencyKind && p.latency" class="lat-kind" :title="p.latencyKind === 'tcp' ? t('TCP 测延迟：只说明服务器端口能连上') : t('URL 测延迟：通过节点访问测试地址')">{{ p.latencyKind.toUpperCase() }}</span>{{ latencyText(p.latency) }}
           </span>
-          <span v-if="speedOf(p.id) || speedTest.waiting.has(p.id)" class="speed" :class="{ bad: speedOf(p.id)?.error, live: speedTest.current === p.id }" :title="speedOf(p.id)?.error">
-            {{ speedTest.waiting.has(p.id) ? t('等待中') : speedText(p.id) }}
-          </span>
+          <Transition name="nb-fade">
+            <span v-if="speedOf(p.id) || speedTest.waiting.has(p.id)" class="speed" :class="{ bad: speedOf(p.id)?.error, live: speedTest.current === p.id, faint: speedTest.waiting.has(p.id) }" :title="speedTitle(p.id)">
+              {{ speedTest.waiting.has(p.id) ? t('等待中') : speedText(p.id) }}
+            </span>
+          </Transition>
           <div class="node-actions" @click.stop @dblclick.stop>
             <button class="btn ghost small icon bolt" :class="{ busy: latencyTest.running.has(p.id) }" :title="boltTitle(p)" @click="testOne(p, $event)"><Icon name="zap" :size="14" /></button>
             <button class="btn ghost small icon" :title="t('编辑')" @click="editProfile(p)"><Icon name="edit" :size="14" /></button>
@@ -1116,7 +1143,8 @@ button.radio.pick {
 .list.grid .node {
   height: auto;
   min-height: 70px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  /* the bottom row: protocol · download speed · latency */
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-auto-rows: auto;
   gap: 6px 8px;
   padding: 10px 12px;
@@ -1129,19 +1157,19 @@ button.radio.pick {
   display: none;
 }
 .list.grid .node-name {
-  grid-column: 1 / 3;
+  grid-column: 1 / 4;
 }
 .list.grid .node-type {
   grid-column: 1;
   justify-self: start;
 }
 .list.grid .lat {
-  grid-column: 2;
+  grid-column: 3;
   justify-self: end;
 }
 .list.grid .node-server,
 .list.grid .node-route {
-  grid-column: 1 / 3;
+  grid-column: 1 / 4;
   grid-row: 2;
   min-width: 0;
   font-size: 11px;
@@ -1153,8 +1181,13 @@ button.radio.pick {
   grid-row: 3;
 }
 .list.grid .speed {
-  grid-column: 1 / 3;
-  text-align: left;
+  grid-column: 2;
+  grid-row: 3;
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .list.grid .empty {
   grid-column: 1 / -1;

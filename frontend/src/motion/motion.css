@@ -65,6 +65,22 @@
   transform: translateY(-4px) scale(0.97);
 }
 
+/* swap: one control turning into another in place (测延迟 ↔ 停止测试) */
+.nb-swap-enter-active {
+  transition: opacity var(--t-base) ease, transform var(--t-spring) var(--ease-bounce);
+}
+.nb-swap-leave-active {
+  transition: opacity var(--t-fast) ease, transform var(--t-fast) ease;
+}
+.nb-swap-enter-from {
+  opacity: 0;
+  transform: scale(0.92);
+}
+.nb-swap-leave-to {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
 /* slide: steps inside a dialog, settings sections */
 .nb-slide-enter-active,
 .nb-slide-leave-active {
@@ -96,6 +112,32 @@
 }
 .nb-list-move {
   transition: transform var(--t-slow) var(--ease-out);
+}
+
+/* while a row is dragged (drag.ts sets body.sorting) the moving is left to the drag code */
+body.sorting .nb-list-move {
+  transition: none;
+}
+/* in a list whose rows close up when some go (hidden steps): the leaving rows
+   fade where they are while the others move up (the list is position: relative) */
+.nb-list-out-abs > .nb-list-leave-active {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+/* in a list of rows of a fixed height (route steps): a row that comes in grows
+   from nothing while the others move down, as a hidden one closes up */
+.nb-list-grow > .nb-list-enter-active {
+  overflow: hidden;
+  transition:
+    height var(--t-slow) var(--ease-decel),
+    opacity var(--t-base) ease 60ms;
+}
+.nb-list-grow > .nb-list-enter-from {
+  height: 0 !important;
+  opacity: 0;
+  transform: none;
 }
 
 /* rows: like list, without the move, for lists that are sorted by dragging

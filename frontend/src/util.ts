@@ -76,7 +76,17 @@ export interface MenuItem {
   hint?: string // second, smaller line
   danger?: boolean
   disabled?: boolean
+  sep?: boolean // a line above it
   action: () => void
+}
+
+/** How long ago a unix time (seconds) was: 刚刚, 5 分钟前, 3 小时前, 2 天前. */
+export function agoText(at: number): string {
+  const s = Math.max(0, Date.now() / 1000 - at)
+  if (s < 60) return t('刚刚')
+  if (s < 3600) return t('{0} 分钟前', Math.floor(s / 60))
+  if (s < 86400) return t('{0} 小时前', Math.floor(s / 3600))
+  return t('{0} 天前', Math.floor(s / 86400))
 }
 
 // ---- notices (bottom right, Notices.vue) ----

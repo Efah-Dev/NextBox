@@ -12,8 +12,3 @@ withDefaults(defineProps<{ tag?: string }>(), { tag: 'div' })
   </TransitionGroup>
 </template>
 
-<style>
-body.sorting .nb-list-move {
-  transition: none;
-}
-</style>

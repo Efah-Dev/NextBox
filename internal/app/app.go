@@ -70,7 +70,6 @@ type App struct {
 	hotkeys                                  *sys.Hotkeys                   // see hotkeys.go
 	runningPolicy                            int64                          // the policy group the connection uses (policyuse.go)
 	ui                                       fs.FS                          // the built UI (the tray menu takes its fonts)
-	speeds                                   map[int64]core.SpeedResult     // download speed results (nodes.go TestSpeed)
 
 	tray trayState
 }

@@ -585,6 +585,14 @@ html.mica .side {
 .form-row.top {
   align-items: flex-start;
 }
+/* a top-aligned row whose control starts with one line of --lead height (the
+   colour swatches): the label is centred on that first line */
+.form-row.top.lead > .label {
+  min-height: var(--lead, 28px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 
 /* ---------------------------------------------------------------- badges & chips */
 

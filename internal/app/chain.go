@@ -138,7 +138,7 @@ func (a *App) SaveChain(in ChainInput) (ProfileView, error) {
 		}
 		p.Upload, p.Download = old.Upload, old.Download
 		if sameJSON(old.Chain, in.Chain) {
-			p.Latency, p.LatencyError, p.TestedAt = old.Latency, old.LatencyError, old.TestedAt
+			p.CopyResults(old)
 			p.Country, p.CountryIP, p.CountrySource, p.CountryAt = old.Country, old.CountryIP, old.CountrySource, old.CountryAt
 		}
 		if old.GroupID != groupID {

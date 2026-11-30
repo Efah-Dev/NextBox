@@ -32,9 +32,9 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
     </button>
     <Transition name="nb-pop">
       <div v-if="open" class="menu">
+        <template v-for="(it, i) in items" :key="i">
+        <div v-if="it.sep" class="menu-sep" />
         <button
-          v-for="(it, i) in items"
-          :key="i"
           class="menu-item"
           :class="{ danger: it.danger, 'has-hint': it.hint }"
           :disabled="it.disabled"
@@ -47,12 +47,18 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
           </span>
           <span v-else>{{ it.label }}</span>
         </button>
+        </template>
       </div>
     </Transition>
   </div>
 </template>
 
 <style scoped>
+.menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
 .menu-wrap {
   position: relative;
 }

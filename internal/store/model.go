@@ -22,8 +22,14 @@ type Profile struct {
 	LatencyError string `json:"latencyError,omitempty"`
 	LatencyKind  string `json:"latencyKind,omitempty"` // how it was measured: "tcp" or "url"
 	TestedAt     int64  `json:"testedAt,omitempty"`
-	Upload       int64  `json:"upload"`
-	Download     int64  `json:"download"`
+	// The last download speed test: bytes per second (0 = not tested or
+	// failed, then SpeedError says why) and when. Kept until tested again or
+	// cleared (Store.ClearResults), like the latency.
+	Speed      int64  `json:"speed,omitempty"`
+	SpeedError string `json:"speedError,omitempty"`
+	SpeedAt    int64  `json:"speedAt,omitempty"`
+	Upload     int64  `json:"upload"`
+	Download   int64  `json:"download"`
 
 	// Chain lists the member nodes of a chain proxy by ID, entry first and
 	// exit last. Type is TypeChain and Outbound is empty for such a profile.
@@ -36,6 +42,13 @@ type Profile struct {
 	CountryIP     string `json:"countryIp,omitempty"`
 	CountrySource string `json:"countrySource,omitempty"`
 	CountryAt     int64  `json:"countryAt,omitempty"`
+}
+
+// CopyResults takes the latency and download speed results of from (the
+// same node before an edit or a subscription update).
+func (p *Profile) CopyResults(from Profile) {
+	p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = from.Latency, from.LatencyError, from.LatencyKind, from.TestedAt
+	p.Speed, p.SpeedError, p.SpeedAt = from.Speed, from.SpeedError, from.SpeedAt
 }
 
 // TypeChain is the Type of a chain proxy.
@@ -74,7 +87,10 @@ type Group struct {
 	UserAgent string            `json:"userAgent,omitempty"`
 	UpdatedAt int64             `json:"updatedAt,omitempty"`
 	Usage     *SubscriptionInfo `json:"usage,omitempty"`
-	Default   bool              `json:"default,omitempty"` // placeholder group created automatically
+	// UsageAt is when Usage came (unix seconds): an update whose response
+	// has no usage keeps the old one, which the apps then show with its age.
+	UsageAt int64 `json:"usageAt,omitempty"`
+	Default bool  `json:"default,omitempty"` // placeholder group created automatically
 	// ManualOrder is set when the nodes of a subscription were reordered by
 	// hand (dragged or sorted), so that an update can ask before resetting it.
 	ManualOrder bool `json:"manualOrder,omitempty"`

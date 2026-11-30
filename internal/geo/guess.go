@@ -14,6 +14,7 @@ type place struct {
 	code  string
 	zh    []string
 	latin *regexp.Regexp
+	words []string // zh and the Latin words, for searching (PlaceWords)
 }
 
 var (
@@ -48,6 +49,7 @@ func LoadPlaces(data []byte) error {
 		if len(quoted) > 0 {
 			p.latin = regexp.MustCompile(`(^|[^a-z])(` + strings.Join(quoted, "|") + `)($|[^a-z])`)
 		}
+		p.words = append(append([]string{}, p.zh...), latin...)
 		list = append(list, p)
 		set[p.code] = true
 	}
@@ -55,6 +57,18 @@ func LoadPlaces(data []byte) error {
 	places, codes = list, set
 	placesMu.Unlock()
 	return nil
+}
+
+// PlaceWords lists, by country code, the words that name it (Chinese first,
+// then Latin): a search for "日本" or "tokyo" finds the nodes of JP.
+func PlaceWords() map[string][]string {
+	placesMu.RLock()
+	defer placesMu.RUnlock()
+	out := make(map[string][]string, len(places))
+	for _, p := range places {
+		out[p.code] = append(out[p.code], p.words...)
+	}
+	return out
 }
 
 var bareCode = regexp.MustCompile(`(?:^|[^A-Za-z])([A-Z]{2})(?:$|[^A-Za-z])`)

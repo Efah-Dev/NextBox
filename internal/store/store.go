@@ -61,6 +61,12 @@ func Open(dir string) (*Store, error) {
 	}
 	s.settings.fillDefaults()
 	s.ensureGroupLocked()
+	for _, g := range s.data.Groups {
+		// usage saved before UsageAt existed: it came with the last update at the latest
+		if g.Usage != nil && g.UsageAt == 0 {
+			g.UsageAt = g.UpdatedAt
+		}
+	}
 	return s, nil
 }
 
@@ -380,9 +386,11 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 		if prev, ok := old[p.Type+"|"+p.Name]; ok {
 			p.ID = prev.ID
 			p.Upload, p.Download = prev.Upload, prev.Download
-			// the server may have moved: keep the country only for an unchanged outbound
+			// the server may have moved: keep the country and the test results
+			// only for an unchanged outbound
 			if sameOutbound(prev.Outbound, p.Outbound) {
 				p.Country, p.CountryIP, p.CountrySource, p.CountryAt = prev.Country, prev.CountryIP, prev.CountrySource, prev.CountryAt
+				p.CopyResults(*prev)
 			}
 			delete(old, p.Type+"|"+p.Name)
 		} else {
@@ -548,6 +556,46 @@ func (s *Store) SetLatency(id int64, latency int, errMsg string, at int64, kind 
 	if p := s.profileLocked(id); p != nil {
 		p.Latency, p.LatencyError, p.TestedAt, p.LatencyKind = latency, errMsg, at, kind
 	}
+}
+
+// SetSpeed records a download speed test result (bytes per second, or 0
+// with errMsg); call Flush to save.
+func (s *Store) SetSpeed(id int64, speed int64, errMsg string, at int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.profileLocked(id); p != nil {
+		p.Speed, p.SpeedError, p.SpeedAt = speed, errMsg, at
+	}
+}
+
+// ClearResults forgets the latency and / or download speed results of the
+// given nodes and saves; it returns how many nodes had a result to clear.
+func (s *Store) ClearResults(ids []int64, latency, speed bool) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, id := range ids {
+		p := s.profileLocked(id)
+		if p == nil {
+			continue
+		}
+		had := false
+		if latency && (p.Latency != 0 || p.TestedAt != 0) {
+			p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = 0, "", "", 0
+			had = true
+		}
+		if speed && (p.Speed != 0 || p.SpeedError != "" || p.SpeedAt != 0) {
+			p.Speed, p.SpeedError, p.SpeedAt = 0, "", 0
+			had = true
+		}
+		if had {
+			n++
+		}
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return n, s.saveDataLocked()
 }
 
 func (s *Store) AddTraffic(id int64, up, down int64) {

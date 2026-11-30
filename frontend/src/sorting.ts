@@ -19,6 +19,9 @@ export const dirOf = (g: Group | undefined, key: SortKey): SortDir => (g?.sortBy
 /** Normal → low to high → high to low → normal. */
 export const nextDir = (d: SortDir): SortDir => (d === '' ? 'asc' : d === 'asc' ? 'desc' : '')
 
+/** For a measure where higher is better (download speed): normal → high to low → low to high → normal. */
+export const nextDirHighFirst = (d: SortDir): SortDir => (d === '' ? 'desc' : d === 'desc' ? 'asc' : '')
+
 export const sortIcon = (d: SortDir) => (d === 'asc' ? 'sort-asc' : d === 'desc' ? 'sort-desc' : 'sort')
 
 export const dirLabel = (d: SortDir) => (d === 'asc' ? t('从低到高') : d === 'desc' ? t('从高到低') : t('正常顺序'))

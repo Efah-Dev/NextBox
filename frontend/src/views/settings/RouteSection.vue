@@ -25,6 +25,7 @@ import RuleSetEditor from './RuleSetEditor.vue'
 import { api, type Rule, type RouteMatch, type RouteView, type Settings } from '../../api'
 import { serviceOf } from '../../services'
 import { useDragSort } from '../../drag'
+import { useCloseUp } from '../../motion/closeup'
 import {
   defaultRoute, finalLabel as finalOf, finalTarget, isStep, keepLabels, refreshPolicies, ruleFilled, rulesToText, ruleTitle,
   sceneCards, sceneInfo, targetClass, targetLabel, targetOptions, textToRules,
@@ -146,6 +147,8 @@ const pathSorter = useDragSort({
   ignore: 'button, input, select, textarea, .switch',
   onDrop: (from, to) => moveShown(pathItems.value.map((x) => x.i), from, to),
 })
+// hiding steps: the list closes up instead of shrinking at once
+useCloseUp(pathEl, () => pathItems.value.length)
 const listEl = ref<HTMLElement>()
 const listSorter = useDragSort({
   container: listEl,
@@ -389,10 +392,17 @@ const verdict = computed(() => {
 
     <div class="mode-note" :class="{ off: !ruleMode }">
       <Icon name="route" :size="16" />
-      <span v-if="form.routeMode === 'global'">{{ t('全局代理：除局域网和广告拦截外，全部流量经当前节点；规则与场景暂不生效。') }}</span>
-      <span v-else-if="form.routeMode === 'direct'">{{ t('全部直连：不经过代理；规则与场景暂不生效。') }}</span>
-      <span v-else-if="view === 'path'">{{ t('按顺序逐步匹配，命中即按该步出站。拖动左侧手柄调整顺序。') }}</span>
-      <span v-else>{{ t('开启所需场景并添加规则。规则自上而下匹配，可拖动排序；如需调整场景与规则的先后，请切换到「路由路径」。') }}</span>
+      <Transition name="nb-fade" mode="out-in">
+        <span :key="form.routeMode + view" class="mode-text">{{
+          form.routeMode === 'global'
+            ? t('全局代理：除局域网和广告拦截外，全部流量经当前节点；规则与场景暂不生效。')
+            : form.routeMode === 'direct'
+              ? t('全部直连：不经过代理；规则与场景暂不生效。')
+              : view === 'path'
+                ? t('按顺序逐步匹配，命中即按该步出站。拖动左侧手柄调整顺序。')
+                : t('开启所需场景并添加规则。规则自上而下匹配，可拖动排序；如需调整场景与规则的先后，请切换到「路由路径」。')
+        }}</span>
+      </Transition>
       <button v-if="!ruleMode" class="btn small" @click="form.routeMode = 'rule'">{{ t('切换到规则分流') }}</button>
     </div>
 
@@ -445,8 +455,8 @@ const verdict = computed(() => {
           </div>
         </div>
 
-        <div ref="pathEl" class="steps" :class="{ 'sort-settling': pathSorter.drag.settling }">
-          <TransitionGroup name="nb-rows">
+        <div ref="pathEl" class="steps nb-list-out-abs nb-list-grow" :class="{ 'sort-settling': pathSorter.drag.settling }">
+          <TransitionGroup name="nb-list">
           <div
             v-for="(x, k) in pathItems"
             :key="rowKey(x.r)"
@@ -588,7 +598,9 @@ const verdict = computed(() => {
         <label v-if="view === 'path'" class="hide-off">
           <Switch v-model="hideOff" />
           <span>{{ t('隐藏未开启的步骤') }}</span>
-          <span v-if="hideOff && hiddenCount" class="faint small">{{ t('已隐藏 {0} 个', hiddenCount) }}</span>
+          <Transition name="nb-fade">
+            <span v-if="hideOff && hiddenCount" class="faint small">{{ t('已隐藏 {0} 个', hiddenCount) }}</span>
+          </Transition>
         </label>
         <p v-if="!textMode && ruleMode && view === 'path' && !ownCount" class="faint small hint-line">
           <span>{{ t('暂无自定义规则。') }}</span>
@@ -681,6 +693,10 @@ const verdict = computed(() => {
 .path {
   display: flex;
   flex-direction: column;
+}
+/* the steps that can be hidden: leaving ones fade where they are (nb-list-out-abs) */
+.steps {
+  position: relative;
 }
 .stn {
   --h: 50px;

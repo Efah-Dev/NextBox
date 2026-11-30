@@ -203,6 +203,8 @@ const recentColors = computed({
 
 const fakeIpOpen = ref(false)
 const levelsOpen = ref(false)
+// the colour panel of AccentPicker is open: its row aligns to the top
+const colorPanel = ref(false)
 const levelsChanged = computed(() => (form.lightLevel ?? LIGHT_DEFAULT) !== LIGHT_DEFAULT || (form.darkLevel ?? DARK_DEFAULT) !== DARK_DEFAULT)
 
 const logFiles = ref({ count: 0, bytes: 0 })
@@ -330,10 +332,12 @@ onMounted(() => {
           </div>
         </div>
         <AutoStartRow v-model="form.autoStart" />
-        <div v-if="form.autoStart" class="form-row sub">
-          <div class="label">{{ t('自启后自动连接') }}<span class="hint">{{ t('使用上次的节点和路由模式') }}</span></div>
-          <div class="control"><span class="spacer" /><Switch v-model="form.autoStartConnect" /></div>
-        </div>
+        <Reveal :open="!!form.autoStart">
+          <div class="form-row sub">
+            <div class="label">{{ t('自启后自动连接') }}<span class="hint">{{ t('使用上次的节点和路由模式') }}</span></div>
+            <div class="control"><span class="spacer" /><Switch v-model="form.autoStartConnect" /></div>
+          </div>
+        </Reveal>
         <div class="form-row">
           <div class="label">{{ t('打开时自动连接') }}<span class="hint">{{ t('手动启动 NextBox 时自动连接') }}</span></div>
           <div class="control"><span class="spacer" /><Switch v-model="form.connectOnStart" /></div>
@@ -366,10 +370,10 @@ onMounted(() => {
             <Segmented v-model="styleChoice" style="width: 160px" :options="styleOptions" />
           </div>
         </div>
-        <div class="form-row top">
+        <div class="form-row" :class="{ top: colorPanel, lead: colorPanel }">
           <div class="label">{{ form.themeStyle === 'duo' ? t('主题双色') : t('主题色') }}</div>
           <div class="control">
-            <AccentPicker v-model="form.accentColor" v-model:second="secondColor" v-model:duo="duo" v-model:recent="recentColors" />
+            <AccentPicker v-model="form.accentColor" v-model:second="secondColor" v-model:duo="duo" v-model:recent="recentColors" v-model:panel-open="colorPanel" />
           </div>
         </div>
         <div class="form-row">
@@ -490,9 +494,11 @@ onMounted(() => {
         <div class="form-row">
           <div class="label">{{ t('自动更新订阅') }}<span class="hint">{{ t('NextBox 运行期间在后台更新') }}</span></div>
           <div class="control">
-            <select v-if="form.subAutoUpdate" v-model.number="form.subUpdateHours" class="select" style="width: 160px">
-              <option v-for="h in updateHours" :key="h.value" :value="h.value">{{ h.label }}</option>
-            </select>
+            <Transition name="nb-fade">
+              <select v-if="form.subAutoUpdate" v-model.number="form.subUpdateHours" class="select" style="width: 160px">
+                <option v-for="h in updateHours" :key="h.value" :value="h.value">{{ h.label }}</option>
+              </select>
+            </Transition>
             <Switch v-model="form.subAutoUpdate" />
           </div>
         </div>
@@ -536,7 +542,7 @@ onMounted(() => {
         </div>
         <div class="form-row">
           <div class="label">
-            {{ t('测延迟后') }}
+            {{ t('测延迟后的排序') }}
             <span class="hint">{{ form.sortAfterTest === 'default' ? t('恢复订阅中的原始顺序') : form.sortAfterTest === 'latency' ? t('按延迟从低到高排列') : form.sortAfterTest === 'none' ? t('保持当前顺序') : t('尚未选择，首次测试时询问') }}</span>
           </div>
           <div class="control">
@@ -545,7 +551,7 @@ onMounted(() => {
               :options="[
                 { value: 'default', label: t('默认顺序') },
                 { value: 'latency', label: t('按延迟') },
-                { value: 'none', label: t('不动') },
+                { value: 'none', label: t('当前顺序') },
               ]"
             />
           </div>
@@ -553,7 +559,7 @@ onMounted(() => {
         <div class="form-row">
           <div class="label">
             {{ t('测试地址') }}
-            <span v-if="form.testUrl === cloudflareTestUrl" class="hint">{{ t('经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会测不通') }}</span>
+            <Transition name="nb-fade"><span v-if="form.testUrl === cloudflareTestUrl" class="hint">{{ t('经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会测不通') }}</span></Transition>
           </div>
           <div class="control">
             <select v-model="form.testUrl" class="select" style="width: 260px">
@@ -622,7 +628,7 @@ onMounted(() => {
           <div class="label">{{ t('记录日志到文件') }}<span class="hint">{{ t('每次启动新建一个日志文件') }}</span></div>
           <div class="control"><Switch v-model="form.logToFile" /></div>
         </div>
-        <template v-if="form.logToFile || logFiles.count">
+        <Reveal :open="!!form.logToFile || logFiles.count > 0">
           <div class="form-row">
             <div class="label">{{ t('单个文件上限') }}<span class="hint">{{ t('写满后自动新建文件') }}</span></div>
             <div class="control">
@@ -648,7 +654,7 @@ onMounted(() => {
               <button class="btn small danger" :disabled="!logFiles.count" @click="clearLogFiles"><Icon name="trash" :size="13" /> {{ t('全部清除') }}</button>
             </div>
           </div>
-        </template>
+        </Reveal>
       </Card>
 
       <AboutSection v-show="active === 'about'" :form="form" />

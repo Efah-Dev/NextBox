@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"nextbox/internal/i18n"
 	"slices"
 	"strings"
@@ -197,7 +198,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	g, _ := a.store.Group(groupID)
 	g.UpdatedAt = time.Now().Unix()
 	if res.Usage != nil {
-		g.Usage = res.Usage
+		g.Usage, g.UsageAt = res.Usage, g.UpdatedAt
 	}
 	// the DNS the subscription names, offered in Settings → DNS
 	g.SuggestedDNS = nil
@@ -297,7 +298,7 @@ func (a *App) SaveProfile(p store.Profile) (store.Profile, error) {
 	}
 	if p.ID != 0 {
 		if old, ok := a.store.Profile(p.ID); ok {
-			p.Latency, p.LatencyError, p.TestedAt = old.Latency, old.LatencyError, old.TestedAt
+			p.CopyResults(old)
 			p.Upload, p.Download = old.Upload, old.Download
 			p.Country, p.CountryIP, p.CountrySource, p.CountryAt = old.Country, old.CountryIP, old.CountrySource, old.CountryAt
 			if !sameJSON(old.Outbound, p.Outbound) {
@@ -430,7 +431,30 @@ func groupsOf(nodes []store.Profile) []int64 {
 // TestBegin announces a latency test, so the UI can show its progress.
 type TestBegin struct {
 	IDs  []int64 `json:"ids"`
-	Mode string  `json:"mode"`
+	Mode string  `json:"mode,omitempty"`
+	// Names of the nodes, and the group they are in ("" when several): the
+	// progress bar shows them whatever group the page shows
+	Names map[int64]string `json:"names"`
+	Group string           `json:"group"`
+}
+
+// testBegin describes a test of nodes for its progress bar.
+func (a *App) testBegin(nodes []store.Profile, mode string) TestBegin {
+	b := TestBegin{Mode: mode, Names: map[int64]string{}}
+	groups := map[int64]bool{}
+	for _, n := range nodes {
+		b.IDs = append(b.IDs, n.ID)
+		b.Names[n.ID] = n.Name
+		groups[n.GroupID] = true
+	}
+	if len(groups) == 1 {
+		for id := range groups {
+			if g, ok := a.store.Group(id); ok {
+				b.Group = g.Name
+			}
+		}
+	}
+	return b
 }
 
 // TestLatency tests nodes in the background. It emits "latency-begin", then
@@ -451,11 +475,7 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.testCancel = cancel
 	a.mu.Unlock()
-	begin := TestBegin{Mode: mode}
-	for _, n := range nodes {
-		begin.IDs = append(begin.IDs, n.ID)
-	}
-	wruntime.EventsEmit(a.ctx, "latency-begin", begin)
+	wruntime.EventsEmit(a.ctx, "latency-begin", a.testBegin(nodes, mode))
 	a.emitState()
 
 	s := a.store.Settings()
@@ -565,7 +585,8 @@ func (a *App) StopTest() {
 // TestSpeed downloads through the given nodes one after another (see
 // core.TestSpeed). Events: "speed-begin" (the IDs), "speed-start" (an ID),
 // "speed-tick" and "speed" (core.SpeedResult), "speed-done". The results
-// stay in memory (GetSpeeds) until NextBox quits. StopTest stops it.
+// are saved on the nodes (store.Profile.Speed) until tested again or cleared
+// (ClearResults). StopTest stops it.
 func (a *App) TestSpeed(ids []int64) error {
 	nodes := a.store.ProfilesByIDs(ids)
 	if len(nodes) == 0 {
@@ -579,7 +600,7 @@ func (a *App) TestSpeed(ids []int64) error {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.testCancel = cancel
 	a.mu.Unlock()
-	wruntime.EventsEmit(a.ctx, "speed-begin", idsOf(nodes))
+	wruntime.EventsEmit(a.ctx, "speed-begin", a.testBegin(nodes, ""))
 	a.emitState()
 	s := a.store.Settings()
 	go func() {
@@ -607,27 +628,45 @@ func (a *App) TestSpeed(ids []int64) error {
 			GroupDNS: a.store.GroupDNS(),
 		})
 		a.clearCache()
+		if err := a.store.Flush(); err != nil {
+			log.Println("save speed results:", err)
+		}
 	}()
 	return nil
 }
 
 func (a *App) setSpeed(r core.SpeedResult) {
-	a.mu.Lock()
-	if a.speeds == nil {
-		a.speeds = map[int64]core.SpeedResult{}
-	}
-	a.speeds[r.ID] = r
-	a.mu.Unlock()
+	r.At = time.Now().Unix()
+	a.store.SetSpeed(r.ID, r.Speed, r.Error, r.At)
 	wruntime.EventsEmit(a.ctx, "speed", r)
 }
 
-// GetSpeeds returns the download speed results of this session.
+// GetSpeeds returns the saved download speed results of all nodes.
 func (a *App) GetSpeeds() []core.SpeedResult {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	out := make([]core.SpeedResult, 0, len(a.speeds))
-	for _, r := range a.speeds {
-		out = append(out, r)
+	var out []core.SpeedResult
+	for _, p := range a.store.Profiles(0) {
+		if p.SpeedAt != 0 {
+			out = append(out, core.SpeedResult{ID: p.ID, Speed: p.Speed, Error: p.SpeedError, At: p.SpeedAt})
+		}
 	}
 	return out
+}
+
+// ClearResults forgets the latency and / or download speed results of the
+// given nodes (the "清除…结果" items of the test menu) and returns how many
+// had one.
+func (a *App) ClearResults(ids []int64, latency, speed bool) (int, error) {
+	n, err := a.store.ClearResults(ids, latency, speed)
+	if err != nil || n == 0 {
+		return n, err
+	}
+	groups := map[int64]bool{}
+	for _, p := range a.store.ProfilesByIDs(ids) {
+		groups[p.GroupID] = true
+	}
+	for g := range groups {
+		a.emitProfiles(g)
+	}
+	wruntime.EventsEmit(a.ctx, "results-cleared", map[string]any{"ids": ids, "latency": latency, "speed": speed})
+	return n, nil
 }

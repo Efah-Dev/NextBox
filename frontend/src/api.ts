@@ -256,6 +256,8 @@ export interface Group {
   userAgent?: string
   updatedAt?: number
   usage?: SubscriptionInfo
+  /** when usage came (unix seconds); older than updatedAt when the last update had none */
+  usageAt?: number
   default?: boolean
   /** the nodes of this subscription were reordered by hand */
   manualOrder?: boolean
@@ -463,6 +465,8 @@ export interface SpeedResult {
   speed: number // bytes per second
   bytes: number
   error?: string
+  /** when it was measured (unix seconds) */
+  at?: number
 }
 
 /** What pasted or dropped text holds (link.Classify). */
@@ -547,6 +551,8 @@ export const api = {
   stopTest: () => call<void>('StopTest'),
   testSpeed: (ids: number[]) => call<void>('TestSpeed', ids),
   getSpeeds: () => call<SpeedResult[]>('GetSpeeds'),
+  /** forgets the latency and / or speed results of nodes; how many had one */
+  clearResults: (ids: number[], latency: boolean, speed: boolean) => call<number>('ClearResults', ids, latency, speed),
   usePolicy: (id: number) => call<void>('UsePolicy', id),
 
   getConnections: () => call<Connections>('GetConnections'),

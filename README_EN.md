@@ -33,48 +33,31 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
-## What's new in 2.5.3
+## What's new in 2.5.4
 
 **New**
 
-- The tray menu shows the live speed, the traffic of this connection and "Restart NextBox" (connects again if it was connected); each can be hidden in Settings → Tray menu
-- Two-colour themes: Settings → Appearance → Colours, one colour or two; six preset pairs or two colours of your own, used by the title bar, main buttons, the connect button and the background
-- Select several policy groups (nodes page and settings) to test or delete them, and several DNS overrides to turn them on or off or delete them
-- The node list of a policy group being created or edited can be tested and sorted by latency, low to high or high to low
-- Settings → Appearance → Mica background (Windows 11 22H2 and later): the window lets a little of the desktop's colour through; the switch applies at once
+- Speed results are kept: download speeds are saved on the nodes like latencies, survive a restart and change only when tested again or cleared; hovering over a speed shows how long ago it was measured
+- The test menu has "Clear latency results" and "Clear speed results" for the current group (the selected nodes when selecting several); the latency and speed tests describe the current settings
+- Creating or editing a policy group, the node list shows download speeds ("No data" when not tested), can test them and sort by speed (high to low on the first click)
 
 **Improved**
 
-- Switching settings sections, node groups and policy groups, the highlight slides to the new item and the content moves in from its side
-- New connections fade in and closed ones fade out
-- Every confirmation takes Enter to confirm and Esc to cancel; Esc in a list opened in a dialog closes only the list
-- Every dialog (new policy group, node, chain, rule-set, select programs, backup and so on) looks like the cards of the pages; check boxes, radio buttons and drop-down lists are drawn in the app's own style
-- Small fields, drop-downs and buttons have one height
-- The accent swatches sit on the right; fields such as ports and IP addresses have widths that fit what they hold
-- New buttons: a neutral fill with a little depth that sinks in when pressed and springs back; hovering no longer turns everything pink, and the pointer over buttons is the arrow
-- Switching pages, the white tab background slides to the new tab and the pages move sideways in the tab's direction with no blank moment; a page seen before does not play its entrance again
-- Switching the nodes between list and grid, each node moves and reshapes from where it was; the switch's thumb slides along
-- At start the window appears once its page is drawn, without a blank page and a spinner first
-- Corners come in three sizes: controls, cards and dialogs, pills
-- The default test URL is now gstatic (`www.gstatic.com/generate_204`). Settings still on the old default (Google) move to it; a URL you picked stays. Choosing Cloudflare shows that nodes relayed by Cloudflare fail with it
-- The home page's exit check goes straight through the node in use, whatever the routing rules say (also when the last step goes direct)
-- When the test URL does not open, a fallback URL is tried: if the node works the light turns yellow and says the test URL is the problem; only when both fail is it red, "Node unreachable"
-- A failed exit check is retried once after 3 seconds before it shows; when Cloudflare cannot tell the exit IP, ipinfo.io is asked
-- URL test: a node counts as working once the first request is answered; a failed second request no longer counts as a timeout
-- In a narrow window the nodes toolbar turns the search box into a button, then moves Update and Import into the ⋯ menu, so the buttons on the right stay in the window
+- In the grid view, the download speed sits between the protocol and the latency
+- The progress bars of the speed and latency tests name the group and node being tested, also while another group is shown; tests go on in the background whatever group is shown
+- Subscription updates keep the latency and speed of nodes that did not change
+- When the last update of a subscription brought no usage, the usage shown says how old it is
+- "After a latency test" is now "Order after a latency test", and "Keep" is "Current order"
+- The theme colour row centres its title on the swatches
+- Starting and stopping tests, progress bars, hiding steps that are off, the routing mode note, the node source of the policy group editor and settings that open further options now animate
+- The test buttons line up their icon, words and progress, and keep their width while testing
 
 **Fixed**
 
-- In Settings → Tray menu, turning the last hidden part back on was not saved, and the switch turned itself off again
-- With many groups, the items at the bottom of the tray menu were pushed out of it; the group list now scrolls
-- In the backup export dialog, the name "Other settings" wrapped onto two lines
-- Switching from the grid back to the list, the buttons on the right of the nodes flashed
-- Flags and node names were not aligned
-- In "Select programs", the refresh and browse buttons were lower than the search box, and refreshing showed nothing (the icon now turns and the new list fades in)
-- In the grid view, the tick boxes of multi-select covered node names, and the node in use showed a ring instead of a tick box
-- Nodes with a usage note such as "123.45 GB" in their name were taken for British nodes (a British flag, and a place in a "United Kingdom" policy group)
+- With many nodes, the download speeds of the grid view were drawn outside the cards, over other cards
+- Switching groups during a speed test left the node name of the progress bar blank
 
-2.5.2 brought a last routing step that can go direct or to a policy group, node sorting and multi-select, and sing-box 1.14.6. See [Releases](https://github.com/Efah-Dev/NextBox/releases) for the full history.
+2.5.3 brought the live speed and "Restart NextBox" in the tray menu, two-colour themes, multi-select of policy groups and DNS overrides, and new buttons and transitions. See [Releases](https://github.com/Efah-Dev/NextBox/releases) for the full history.
 
 Every release is on the [Releases](https://github.com/Efah-Dev/NextBox/releases) page.
 

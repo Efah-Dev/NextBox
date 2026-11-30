@@ -1,7 +1,7 @@
 import { computed, reactive, ref } from 'vue'
 import { api, rt, type AppState, type ExitInfo, type LatencyResult, type SpeedResult, type LogBatch, type Profile, type Settings, type TestMode, type UpdateInfo } from './api'
 import { t } from './i18n'
-import { choiceDialog, toast } from './util'
+import { choiceDialog, confirmDialog, formatBytes, run, toast } from './util'
 
 export type Page = 'home' | 'nodes' | 'connections' | 'logs' | 'settings'
 
@@ -42,9 +42,20 @@ export const speedTest = reactive({
   waiting: new Set<number>(),
   /** results, and the live figure of the node being tested */
   results: new Map<number, SpeedResult>(),
+  /** names of the nodes under test and their group, for the progress bar on any group */
+  names: new Map<number, string>(),
+  group: '',
 })
 
 /** Progress of the running latency test (mode '' = none). */
+/** The start of a test (TestBegin in nodes.go). */
+interface TestBegin {
+  ids: number[]
+  mode: TestMode
+  names?: Record<string, string>
+  group?: string
+}
+
 export const latencyTest = reactive({
   mode: '' as '' | TestMode,
   total: 0,
@@ -53,7 +64,38 @@ export const latencyTest = reactive({
   running: new Set<number>(),
   /** The node that started most recently, named in the progress bar. */
   current: 0,
+  names: new Map<number, string>(),
+  group: '',
 })
+
+/** What the progress bar of a test says it is doing: "分组 · 正在测试：节点". */
+export function testingText(test: { current: number; names: Map<number, string>; group: string }, others = 0): string {
+  const name = test.names.get(test.current)
+  if (!name) return ''
+  const what = others > 1 ? t('正在测试：{0} 等 {1} 个节点', name, others) : t('正在测试：{0}', name)
+  return test.group ? test.group + ' · ' + what : what
+}
+
+/** Starts a download speed test of nodes after saying how much data it may use. */
+export async function startSpeedTest(ids: number[]) {
+  if (!ids.length) return
+  const s = state.app?.settings
+  const secs = s?.speedTestSeconds || 10
+  const mb = s?.speedTestMb || 50
+  const ok = await confirmDialog(
+    t('测下载速度'),
+    t('依次经每个节点下载测试文件，每个节点最多 {0} 秒或 {1} MB。共 {2} 个节点，最多约消耗 {3} 流量。', secs, mb, ids.length, formatBytes(ids.length * mb * 1024 * 1024)),
+    false,
+    t('开始'),
+  )
+  if (ok) await run(() => api.testSpeed(ids))
+}
+
+/** Clears the latency and / or speed results of nodes (the test menu), with a notice. */
+export async function clearResults(ids: number[], latency: boolean, speed: boolean) {
+  const n = await run(() => api.clearResults(ids, latency, speed))
+  if (n) toast(latency ? t('已清除 {0} 个节点的延迟结果', n) : t('已清除 {0} 个节点的测速结果', n), 'success')
+}
 
 export const settings = computed(() => state.app?.settings)
 
@@ -104,10 +146,10 @@ export async function sortChosen(count: number): Promise<boolean> {
     [
       { value: 'default', label: t('默认顺序'), hint: t('恢复订阅中的原始顺序') },
       { value: 'latency', label: t('按延迟排序'), hint: t('按延迟从低到高排列') },
-      { value: 'none', label: t('保持现在的顺序'), hint: t('保持当前顺序') },
+      { value: 'none', label: t('当前顺序'), hint: t('保持当前顺序') },
     ],
     'default',
-    { confirmText: t('开始测延迟'), note: t('只问这一次。以后要改，前往「设置 → 订阅与测试 → 测延迟后」。') },
+    { confirmText: t('开始测延迟'), note: t('只问这一次。以后要改，前往「设置 → 订阅与测试 → 测延迟后的排序」。') },
   )
   if (!v) return false
   await patchSettings({ sortAfterTest: v as Settings['sortAfterTest'] })
@@ -201,8 +243,9 @@ export async function init() {
     state.traffic.history.push({ up: t.up, down: t.down })
     if (state.traffic.history.length > 60) state.traffic.history.shift()
   })
-  rt.on('latency-begin', (b: { ids: number[]; mode: TestMode }) => {
-    Object.assign(latencyTest, { mode: b.mode, total: b.ids.length, done: 0, current: 0 })
+  rt.on('latency-begin', (b: TestBegin) => {
+    Object.assign(latencyTest, { mode: b.mode, total: b.ids.length, done: 0, current: 0, group: b.group ?? '' })
+    latencyTest.names = new Map(Object.entries(b.names ?? {}).map(([k, v]) => [Number(k), v]))
     latencyTest.waiting = new Set(b.ids)
     latencyTest.running = new Set()
   })
@@ -226,10 +269,18 @@ export async function init() {
     if (r.exit) Object.assign(p, { country: r.exit.country, countryIp: r.exit.ip, countrySource: 'exit', countryAt: Date.now() / 1000 })
   })
   for (const r of (await api.getSpeeds().catch(() => null)) ?? []) speedTest.results.set(r.id, r)
-  rt.on('speed-begin', (ids: number[]) => {
-    Object.assign(speedTest, { running: true, total: ids.length, done: 0, current: 0 })
-    speedTest.waiting = new Set(ids)
-    for (const id of ids) speedTest.results.delete(id)
+  rt.on('speed-begin', (b: TestBegin) => {
+    Object.assign(speedTest, { running: true, total: b.ids.length, done: 0, current: 0, group: b.group ?? '' })
+    speedTest.names = new Map(Object.entries(b.names ?? {}).map(([k, v]) => [Number(k), v]))
+    speedTest.waiting = new Set(b.ids)
+    for (const id of b.ids) speedTest.results.delete(id)
+  })
+  rt.on('results-cleared', (c: { ids: number[]; latency: boolean; speed: boolean }) => {
+    for (const id of c.ids) {
+      if (c.speed) speedTest.results.delete(id)
+      const p = c.latency ? state.profiles.find((x) => x.id === id) : undefined
+      if (p) Object.assign(p, { latency: 0, latencyError: undefined, latencyKind: undefined })
+    }
   })
   rt.on('speed-start', (id: number) => {
     speedTest.waiting.delete(id)

@@ -32,6 +32,8 @@ const icons: Record<string, string> = {
   'sort-desc': p('M7 4v16') + p('M3.5 16.5 7 20l3.5-3.5') + p('M13 6h8') + p('M13 11h6') + p('M13 16h4'),
   folder: p('M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z'),
   download: p('M12 4v11') + p('M7 10l5 5 5-5') + p('M5 20h14'),
+  // clearing results: an eraser on a line
+  eraser: p('M7 20h13') + p('M4.6 13.4 13.4 4.6a2 2 0 0 1 2.8 0l3.2 3.2a2 2 0 0 1 0 2.8L11 19H8.2l-3.6-3.6a1.4 1.4 0 0 1 0-2z') + p('M9 9l6 6'),
   check: p('M5 12.5l4.5 4.5L19 7'),
   chevron: p('M9 6l6 6-6 6'),
   up: p('M12 19V5') + p('M6 11l6-6 6 6'),

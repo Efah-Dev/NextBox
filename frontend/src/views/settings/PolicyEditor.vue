@@ -9,10 +9,13 @@ import Flag from '../../components/Flag.vue'
 import Icon from '../../components/Icon.vue'
 import { api, rt, type LatencyResult, type Policy, type Profile, type SortDir } from '../../api'
 import { bareName, countryName, nodeCountry } from '../../country'
-import { latencyTest, settings, state, testMode } from '../../state'
-import { dirLabel, nextDir, sortIcon } from '../../sorting'
+import { latencyTest, settings, speedTest, startSpeedTest, state, testMode } from '../../state'
+import TestButton from '../../components/TestButton.vue'
+import SortChip from '../../components/SortChip.vue'
+import ResultCells from '../../components/ResultCells.vue'
+import { nextDir, nextDirHighFirst } from '../../sorting'
 import { flip } from '../../motion/flip'
-import { groupName, latencyClass, latencyText, run, serverOf, toast, typeName } from '../../util'
+import { groupName, run, serverOf, toast, typeName } from '../../util'
 import HelpTip from '../../components/HelpTip.vue'
 import Reveal from '../../motion/Reveal.vue'
 import { refreshPolicies } from '../../policies'
@@ -79,16 +82,21 @@ const pickable = computed(() => {
   return inScope.value.filter((p) => !q || p.name.toLowerCase().includes(q))
 })
 // ---- testing and sorting the nodes listed (as the node picker of Android):
-// the sort is by latency, normal → low to high → high to low, tested first
+// by latency (normal → low to high → high to low) or by download speed
+// (normal → high to low → low to high); nodes without a result go last
+const sortBy = ref<'latency' | 'speed'>('latency')
 const sortDir = ref<SortDir>('')
 const listEl = ref<HTMLElement>()
-function byLatency(list: Profile[]) {
+const speedOf = (p: Profile) => speedTest.results.get(p.id)?.speed ?? 0
+function sorted(list: Profile[]) {
   if (!sortDir.value) return list
-  const ok = list.filter((p) => p.latency > 0).sort((a, b) => (sortDir.value === 'asc' ? a.latency - b.latency : b.latency - a.latency))
-  return [...ok, ...list.filter((p) => !(p.latency > 0))]
+  const key = sortBy.value === 'speed' ? speedOf : (p: Profile) => p.latency
+  const ok = list.filter((p) => key(p) > 0).sort((a, b) => (sortDir.value === 'asc' ? key(a) - key(b) : key(b) - key(a)))
+  return [...ok, ...list.filter((p) => !(key(p) > 0))]
 }
-const shownPick = computed(() => byLatency(pickable.value))
-const shownMatched = computed(() => byLatency(matched.value).slice(0, 100))
+const dirFor = (by: 'latency' | 'speed') => (sortBy.value === by ? sortDir.value : '')
+const shownPick = computed(() => sorted(pickable.value))
+const shownMatched = computed(() => sorted(matched.value).slice(0, 100))
 const listed = computed(() => (form.value.match === 'manual' ? shownPick.value : shownMatched.value))
 // starting: from the click until the test's first event, so the button spins at once
 const starting = ref(false)
@@ -103,9 +111,16 @@ async function testListed() {
   stop()
   starting.value = false
 }
-async function cycleSort() {
+const speedTesting = computed(() => speedTest.running)
+function testSpeedListed() {
+  if (speedTesting.value) return run(() => api.stopTest())
+  return startSpeedTest(listed.value.map((p) => p.id))
+}
+async function cycleSort(by: 'latency' | 'speed') {
   await flip(listEl.value, '.member', async () => {
-    sortDir.value = nextDir(sortDir.value)
+    const d = dirFor(by)
+    sortBy.value = by
+    sortDir.value = by === 'speed' ? nextDirHighFirst(d) : nextDir(d)
     await nextTick()
   })
   listEl.value?.scrollTo({ top: 0, behavior: 'smooth' })
@@ -115,7 +130,13 @@ const offLatency = rt.on('latency', (r: LatencyResult) => {
   const p = all.value.find((x) => x.id === r.id)
   if (p && !r.skipped) p.latency = r.latency
 })
-onUnmounted(offLatency)
+const offCleared = rt.on('results-cleared', (c: { ids: number[]; latency: boolean }) => {
+  if (c.latency) for (const p of all.value) if (c.ids.includes(p.id)) p.latency = 0
+})
+onUnmounted(() => {
+  offLatency()
+  offCleared()
+})
 
 const isMember = (id: number) => form.value.members?.includes(id)
 function toggleMember(id: number) {
@@ -159,7 +180,7 @@ async function save() {
 </script>
 
 <template>
-  <Modal v-model="open" :title="policy ? t('编辑分组代理') : t('新建分组代理')" :width="640">
+  <Modal v-model="open" :title="policy ? t('编辑分组代理') : t('新建分组代理')" :width="720">
     <div class="form-row">
       <div class="label">{{ t('名称') }}</div>
       <div class="control"><input v-model="form.name" class="input" :placeholder="t('例如：日本 自动')" /></div>
@@ -187,7 +208,8 @@ async function save() {
         </select>
       </div>
     </div>
-    <div v-if="form.match === 'country'" class="form-row">
+    <Reveal :open="form.match === 'country'">
+    <div class="form-row">
       <div class="label">{{ t('地区') }}<span class="hint">{{ t('订阅更新后自动包含新节点') }}</span></div>
       <div class="control">
         <select v-model="form.country" class="select">
@@ -196,10 +218,13 @@ async function save() {
         <Flag :code="form.country" :size="18" />
       </div>
     </div>
-    <div v-else-if="form.match === 'keyword'" class="form-row">
+    </Reveal>
+    <Reveal :open="form.match === 'keyword'">
+    <div class="form-row">
       <div class="label">{{ t('关键词') }}<span class="hint">{{ t('空格分隔，包含任意一个即匹配') }}</span></div>
       <div class="control"><input v-model="form.keyword" class="input" :placeholder="t('例如：IPLC 洛杉矶')" /></div>
     </div>
+    </Reveal>
     <div class="form-row">
       <div class="label">
         <span>{{ t('选用方式') }}<HelpTip :text="form.mode === 'auto' ? t('连接期间按设定的间隔测试组内所有节点的延迟，使用最快的一个；延迟相差 50 ms 以内不切换，当前节点不可用时立即换用其他节点。') : t('始终使用你选定的节点，可以在分组代理卡片、节点页或托盘菜单里随时切换。')" /></span>
@@ -239,40 +264,52 @@ async function save() {
         <span class="faint">{{ t('{0} 个', matched.length) }}</span>
         <span class="spacer" />
         <input v-if="form.match === 'manual'" v-model="search" class="input small search" :placeholder="t('搜索')" />
-        <button class="btn small" :class="{ busy: testing }" :disabled="!testing && !listed.length" :title="testing ? t('停止测速') : t('测速列出的节点')" @click="testListed">
-          <Icon :name="testing ? 'refresh' : 'zap'" :size="13" :class="{ spin: testing }" />
-          <template v-if="testing">{{ t('停止') }} <span v-if="latencyTest.total" class="mono">{{ latencyTest.done }}/{{ latencyTest.total }}</span></template>
-          <template v-else>{{ t('测速') }}</template>
-        </button>
-        <button class="btn small icon" :class="{ 'sort-on': sortDir }" :title="t('延迟') + ' · ' + dirLabel(sortDir)" @click="cycleSort">
-          <Icon :name="sortIcon(sortDir)" :size="14" />
-        </button>
+        <TestButton
+          icon="download"
+          :label="t('测下载')"
+          :busy="speedTesting"
+          :done="speedTest.done"
+          :total="speedTest.total"
+          :disabled="testing || (!speedTesting && !listed.length)"
+          :title="speedTesting ? t('停止测速') : t('测列出节点的下载速度')"
+          @click="testSpeedListed"
+        />
+        <TestButton
+          icon="zap"
+          :label="t('测延迟')"
+          :busy="testing"
+          :done="latencyTest.done"
+          :total="latencyTest.total"
+          :disabled="speedTesting || (!testing && !listed.length)"
+          :title="testing ? t('停止测速') : t('测列出节点的延迟')"
+          @click="testListed"
+        />
+        <SortChip icon="zap" :label="t('按延迟排序')" :dir="dirFor('latency')" @click="cycleSort('latency')" />
+        <SortChip icon="download" :label="t('按速度排序')" :dir="dirFor('speed')" @click="cycleSort('speed')" />
       </div>
       <div ref="listEl" class="member-list scroll">
-        <template v-if="form.match === 'manual'">
+        <Transition name="nb-fade" mode="out-in">
+        <div v-if="form.match === 'manual'" key="pick">
           <label v-for="p in shownPick" :key="p.id" class="member pick" :class="{ on: isMember(p.id) }">
             <input type="checkbox" :checked="isMember(p.id)" @change="toggleMember(p.id)" />
             <Flag :code="codeOf(p)" :size="14" />
             <span class="ellipsis">{{ bareName(p.name) }}</span>
             <span class="badge">{{ p.type === 'chain' ? t('链式') : typeName(p.type) }}</span>
             <span class="server mono ellipsis" :title="serverOf(p.outbound)">{{ serverOf(p.outbound) }}</span>
-            <span v-if="latencyTest.running.has(p.id)" class="lat"><Icon name="refresh" :size="12" class="spin faint" /></span>
-            <span v-else-if="latencyTest.waiting.has(p.id)" class="lat faint">{{ t('等待中') }}</span>
-            <span v-else class="lat" :class="latencyClass(p.latency)">{{ latencyText(p.latency) }}</span>
+            <ResultCells :node="p" />
           </label>
-        </template>
-        <template v-else>
+        </div>
+        <div v-else key="matched">
           <div v-for="p in shownMatched" :key="p.id" class="member">
             <Flag :code="codeOf(p)" :size="14" />
             <span class="ellipsis">{{ bareName(p.name) }}</span>
             <span class="badge">{{ p.type === 'chain' ? t('链式') : typeName(p.type) }}</span>
             <span class="server mono ellipsis" :title="serverOf(p.outbound)">{{ serverOf(p.outbound) }}</span>
-            <span v-if="latencyTest.running.has(p.id)" class="lat"><Icon name="refresh" :size="12" class="spin faint" /></span>
-            <span v-else-if="latencyTest.waiting.has(p.id)" class="lat faint">{{ t('等待中') }}</span>
-            <span v-else class="lat" :class="latencyClass(p.latency)">{{ latencyText(p.latency) }}</span>
+            <ResultCells :node="p" />
           </div>
           <div v-if="!matched.length" class="faint none"><Icon name="info" :size="14" /> {{ t('没有符合条件的节点') }}</div>
-        </template>
+        </div>
+        </Transition>
       </div>
       <p v-if="matched.length > 100" class="faint small">{{ t('最多使用前 100 个节点') }}</p>
     </div>
@@ -285,10 +322,6 @@ async function save() {
 </template>
 
 <style scoped>
-.btn.sort-on {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
 .members {
   margin-top: 6px;
 }
@@ -301,9 +334,6 @@ async function save() {
 .input.search {
   width: 150px;
 }
-.btn.busy {
-  color: var(--accent);
-}
 /* one scroll area: the list gets what the dialog has left, not a second scroll bar */
 .member-list {
   max-height: clamp(150px, calc(100vh - 480px), 320px);
@@ -311,17 +341,17 @@ async function save() {
   border-radius: var(--radius);
   padding: 4px;
 }
-/* flag | name | protocol | server | latency */
+/* flag | name | protocol | server | speed | latency */
 .member {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 96px minmax(0, 0.9fr) 64px;
+  grid-template-columns: auto minmax(0, 1fr) 96px minmax(0, 0.9fr) 74px 60px;
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
   border-radius: var(--radius-sm);
 }
 .member.pick {
-  grid-template-columns: auto auto minmax(0, 1fr) 96px minmax(0, 0.9fr) 64px;
+  grid-template-columns: auto auto minmax(0, 1fr) 96px minmax(0, 0.9fr) 74px 60px;
   cursor: default;
 }
 .member.pick.on {
@@ -338,11 +368,6 @@ async function save() {
 .member .server {
   font-size: 11.5px;
   color: var(--text-2);
-}
-.member .lat {
-  text-align: right;
-  font-family: var(--mono);
-  font-size: 11.5px;
 }
 .member:hover {
   background: var(--hover);

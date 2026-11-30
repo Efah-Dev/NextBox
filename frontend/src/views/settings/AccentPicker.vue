@@ -27,6 +27,9 @@ const isPair = (a: string, b: string) => pairs.some(([x, y]) => same(x, a) && sa
 
 // the colour being edited in the panel: the one colour, the main or the second
 const editing = ref<'' | 'main' | 'second'>('')
+// the settings row aligns to its top only while the colour panel is open below the swatches
+const panelOpen = defineModel<boolean>('panelOpen', { default: false })
+watch(editing, (e) => (panelOpen.value = !!e))
 const customOpen = ref(false) // duo: the main / second chips are shown
 const root = ref<HTMLElement>()
 
@@ -129,6 +132,10 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown))
   position: relative;
   flex: 1;
   min-width: 0;
+}
+/* the first line (the swatches) is as tall as the label beside it is centred on (.form-row.lead) */
+.picker-root > :first-child {
+  min-height: 28px;
 }
 .swatches {
   display: flex;

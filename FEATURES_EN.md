@@ -22,7 +22,7 @@
 - **Chain proxies**: traffic through 2 to 8 nodes in turn, members from any group, the whole chain can be tested before saving
 - **Switching without dropping**: the nodes of a group are loaded at once, so switching does not restart the core or break open connections
 - **Latency tests**: one click tests the way the settings say, by URL (the default for new installs) or TCP; UDP protocols and chains always use the URL test. After testing a whole group the nodes go back to the order of the subscription, are sorted by latency or stay as they are, asked once on the first test and changed later in *Settings → Subscriptions & tests*
-- **Download speed test**: downloads a test file through one node after another; the time and data per node can be set (10 s / 50 MB by default), and so can the file
+- **Download speed test**: downloads a test file through one node after another; the time and data per node can be set (10 s / 50 MB by default), and so can the file. Latency and speed results are kept on the nodes and can be cleared from the test menu
 
 ### Routing
 
