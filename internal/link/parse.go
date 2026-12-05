@@ -51,6 +51,8 @@ func Parse(raw string) (*Node, error) {
 		n, err = parseTrojan(raw)
 	case "hysteria2", "hy2":
 		n, err = parseHysteria2(raw)
+	case "hysteria":
+		n, err = parseHysteria(raw)
 	case "tuic":
 		n, err = parseTUIC(raw)
 	case "anytls":
@@ -70,6 +72,7 @@ func Parse(raw string) (*Node, error) {
 	if n.Name == "" {
 		n.Name = fmt.Sprintf("%s %v:%v", n.Type(), n.Outbound["server"], n.Outbound["server_port"])
 	}
+	n.Outbound = ForCore(n.Outbound)
 	return n, nil
 }
 
@@ -207,6 +210,13 @@ func buildTLS(q url.Values, server string) map[string]any {
 		t["alpn"] = alpn
 	}
 	fp := query(q, "fp", "fingerprint", "client-fingerprint")
+	// a certificate pin (pin.go): the server is reached without checking its certificate
+	if isCertHash(fp) || isCertHash(query(q, "pinSHA256", "pinsha256", "pin-sha256", "pinnedPeerCertSha256", "pcs")) {
+		pinned(t)
+		if isCertHash(fp) {
+			fp = ""
+		}
+	}
 	if pbk := query(q, "pbk", "publicKey", "public-key", "public_key"); pbk != "" {
 		reality := map[string]any{"enabled": true, "public_key": pbk}
 		if sid := query(q, "sid", "shortId", "short-id", "short_id"); sid != "" {
@@ -346,6 +356,10 @@ func parseShadowsocks(raw string) (*Node, error) {
 	if method == "" {
 		return nil, errors.New(i18n.T("ss 链接缺少加密方式"))
 	}
+	if !SSMethods[SSMethod(method)] {
+		return nil, fmt.Errorf(i18n.T("sing-box 不支持 Shadowsocks 加密方式 %s"), method)
+	}
+	method = SSMethod(method)
 	ob := map[string]any{
 		"type":        "shadowsocks",
 		"server":      host,
@@ -452,9 +466,37 @@ func applyStreamQuery(ob map[string]any, q url.Values, server string, defaultTLS
 		security = "tls"
 	}
 	if security == "tls" || security == "reality" || security == "xtls" {
+		// no sni: the transport's host names the site (a node behind a CDN
+		// is often reached at another address, the site only in host), as
+		// in VMess links and v2rayN
+		if query(q, "sni", "peer", "servername", "serverName", "server_name") == "" && hostNamesSite(network) {
+			if h := splitList(q.Get("host")); len(h) > 0 {
+				q = cloneValues(q)
+				q.Set("sni", h[0])
+			}
+		}
 		ob["tls"] = buildTLS(q, server)
 	}
 	return nil
+}
+
+// hostNamesSite says whether a transport's host is the site's name (sent as
+// the Host header of HTTP requests), not a disguise like the host of TCP's
+// HTTP header obfuscation.
+func hostNamesSite(network string) bool {
+	switch strings.ToLower(network) {
+	case "ws", "websocket", "httpupgrade", "http", "h2":
+		return true
+	}
+	return false
+}
+
+func cloneValues(q url.Values) url.Values {
+	out := make(url.Values, len(q))
+	for k, v := range q {
+		out[k] = append([]string(nil), v...)
+	}
+	return out
 }
 
 func parseVLESS(raw string) (*Node, error) {
@@ -596,6 +638,58 @@ func parseHysteria2(raw string) (*Node, error) {
 	}
 	if down, _ := strconv.Atoi(q.Get("downmbps")); down > 0 {
 		ob["down_mbps"] = down
+	}
+	return &Node{Name: name, Outbound: ob}, nil
+}
+
+// ---- Hysteria (v1) ----
+
+// parseHysteria reads hysteria://host:port?auth=…&peer=…&insecure=1&
+// upmbps=…&downmbps=…&alpn=…&obfs=xplus&obfsParam=…#name, the URI scheme of
+// Hysteria 1. Both speeds are required by the protocol.
+func parseHysteria(raw string) (*Node, error) {
+	u, name, err := parseURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	host, port, err := hostPort(u)
+	if err != nil {
+		return nil, err
+	}
+	q := u.Query()
+	if pr := strings.ToLower(q.Get("protocol")); pr != "" && pr != "udp" {
+		return nil, fmt.Errorf(i18n.T("sing-box 的 Hysteria 只支持 UDP，不支持 %s"), pr)
+	}
+	tls := buildTLS(q, host)
+	ob := map[string]any{"type": "hysteria", "server": host, "server_port": port, "tls": tls}
+	if a := firstNonEmpty(q.Get("auth"), q.Get("auth_str"), q.Get("auth-str")); a != "" {
+		ob["auth_str"] = a
+	} else if u.User != nil && u.User.Username() != "" {
+		ob["auth_str"] = u.User.Username()
+	}
+	if obfs := firstNonEmpty(q.Get("obfsParam"), q.Get("obfs-password"), q.Get("obfs_password")); obfs != "" {
+		ob["obfs"] = obfs
+	}
+	up, _ := strconv.Atoi(firstNonEmpty(q.Get("upmbps"), q.Get("up")))
+	down, _ := strconv.Atoi(firstNonEmpty(q.Get("downmbps"), q.Get("down")))
+	if up <= 0 {
+		up = 10
+	}
+	if down <= 0 {
+		down = 50
+	}
+	ob["up_mbps"], ob["down_mbps"] = up, down
+	hop := firstNonEmpty(q.Get("mport"), q.Get("ports"))
+	if hop != "" {
+		var ranges []string
+		for _, r := range splitList(hop) {
+			if a, b, ok := strings.Cut(r, "-"); ok {
+				ranges = append(ranges, a+":"+b)
+			} else {
+				ranges = append(ranges, r+":"+r)
+			}
+		}
+		ob["server_ports"] = ranges
 	}
 	return &Node{Name: name, Outbound: ob}, nil
 }

@@ -261,13 +261,19 @@ func clashTLS(p cmap, server string, force bool) map[string]any {
 		return nil
 	}
 	t := map[string]any{"enabled": true}
-	if sni := firstNonEmpty(p.s("servername"), p.s("sni")); sni != "" {
+	// no servername: the transport's Host header names the site, as in
+	// share links (applyStreamQuery)
+	if sni := firstNonEmpty(p.s("servername"), p.s("sni"), clashHost(p)); sni != "" {
 		t["server_name"] = sni
 	} else if server != "" {
 		t["server_name"] = server
 	}
 	if p.b("skip-cert-verify") {
 		t["insecure"] = true
+	}
+	// Clash's "fingerprint" is a certificate pin (pin.go), not a browser
+	if isCertHash(p.s("fingerprint")) {
+		pinned(t)
 	}
 	if alpn := p.list("alpn"); len(alpn) > 0 {
 		t["alpn"] = alpn
@@ -289,6 +295,30 @@ func clashTLS(p cmap, server string, force bool) map[string]any {
 	return t
 }
 
+// clashHost is the Host header of a proxy's WebSocket, HTTPUpgrade or HTTP/2
+// transport ("" without one).
+func clashHost(p cmap) string {
+	switch p.s("network") {
+	case "ws":
+		if h := p.m("ws-opts").m("headers"); h != nil {
+			return h.s("Host")
+		}
+	case "httpupgrade":
+		o := p.m("http-upgrade-opts")
+		if o == nil {
+			o = p.m("ws-opts")
+		}
+		if h := o.m("headers"); h != nil {
+			return h.s("Host")
+		}
+	case "h2":
+		if hosts := p.m("h2-opts").list("host"); len(hosts) > 0 {
+			return hosts[0]
+		}
+	}
+	return ""
+}
+
 func clashTransport(p cmap) (map[string]any, error) {
 	network := p.s("network")
 	switch network {
@@ -297,6 +327,10 @@ func clashTransport(p cmap) (map[string]any, error) {
 		host := ""
 		if h := o.m("headers"); h != nil {
 			host = h.s("Host")
+		}
+		// mihomo writes HTTPUpgrade as a WebSocket option
+		if o.b("v2ray-http-upgrade") {
+			return buildTransport("httpupgrade", host, o.s("path"), "", "")
 		}
 		t, err := buildTransport("ws", host, o.s("path"), "", "")
 		if err == nil && o.i("max-early-data") > 0 {
@@ -345,7 +379,10 @@ func clashProxy(raw map[string]any) (*Node, error) {
 	switch p.s("type") {
 	case "ss":
 		ob["type"] = "shadowsocks"
-		ob["method"] = p.s("cipher")
+		ob["method"] = SSMethod(p.s("cipher"))
+		if !SSMethods[ob["method"].(string)] {
+			return nil, fmt.Errorf(i18n.T("sing-box 不支持 Shadowsocks 加密方式 %s"), p.s("cipher"))
+		}
 		ob["password"] = p.s("password")
 		switch p.s("plugin") {
 		case "obfs":
@@ -451,6 +488,9 @@ func clashProxy(raw map[string]any) (*Node, error) {
 		}
 	case "hysteria":
 		ob["type"] = "hysteria"
+		if pr := strings.ToLower(p.s("protocol")); pr != "" && pr != "udp" {
+			return nil, fmt.Errorf(i18n.T("sing-box 的 Hysteria 只支持 UDP，不支持 %s"), pr)
+		}
 		if a := p.s("auth-str"); a != "" {
 			ob["auth_str"] = a
 		} else if a := p.s("auth"); a != "" {
@@ -470,11 +510,18 @@ func clashProxy(raw map[string]any) (*Node, error) {
 		}
 		ob["up_mbps"], ob["down_mbps"] = up, down
 	case "tuic":
+		// TUIC v4 (a token, no UUID) is gone from sing-box
+		if p.s("uuid") == "" && p.s("token") != "" {
+			return nil, errors.New(i18n.T("sing-box 只支持 TUIC v5，这是 TUIC v4 节点"))
+		}
 		ob["type"] = "tuic"
 		ob["uuid"] = p.s("uuid")
 		ob["password"] = p.s("password")
 		ob["congestion_control"] = firstNonEmpty(p.s("congestion-controller"), "bbr")
 		ob["udp_relay_mode"] = firstNonEmpty(p.s("udp-relay-mode"), "native")
+		if p.b("reduce-rtt") {
+			ob["zero_rtt_handshake"] = true
+		}
 	case "anytls":
 		ob["type"] = "anytls"
 		ob["password"] = p.s("password")
@@ -509,15 +556,24 @@ func clashProxy(raw map[string]any) (*Node, error) {
 		}
 	}
 	forceTLS := typ == "trojan" || typ == "hysteria" || typ == "hysteria2" || typ == "tuic" || typ == "anytls"
-	if t := clashTLS(p, server, forceTLS); t != nil {
+	// only the types that have TLS options: the core refuses a "tls" on the
+	// others (a stray "tls: true" on a socks5 or ss proxy)
+	withTLS := forceTLS || typ == "vmess" || typ == "vless" || typ == "http"
+	if t := clashTLS(p, server, forceTLS); t != nil && withTLS {
 		if typ == "tuic" {
 			if _, ok := t["alpn"]; !ok {
 				t["alpn"] = []string{"h3"}
 			}
+			if p.b("disable-sni") {
+				t["disable_sni"] = true
+			}
 		}
 		ob["tls"] = t
 	}
-	return &Node{Name: p.s("name"), Outbound: ob}, nil
+	if typ == "shadowsocks" && p.b("udp-over-tcp") && ob["udp_over_tcp"] == nil {
+		ob["udp_over_tcp"] = map[string]any{"enabled": true, "version": max(p.i("udp-over-tcp-version"), 1)}
+	}
+	return &Node{Name: p.s("name"), Outbound: ForCore(ob)}, nil
 }
 
 // clashPorts reads Clash's port hopping ("ports: 2000-3000,4443") into
@@ -551,5 +607,5 @@ func singOutbound(text string) (*Node, bool) {
 	name, _ := ob["tag"].(string)
 	delete(ob, "tag")
 	delete(ob, "detour")
-	return &Node{Name: name, Outbound: ob}, true
+	return &Node{Name: name, Outbound: ForCore(ob)}, true
 }

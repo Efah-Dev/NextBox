@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"net/url"
 	"nextbox/internal/i18n"
+	"nextbox/internal/link"
 	"os"
 	"path/filepath"
 	"slices"
@@ -781,7 +782,10 @@ func withTransport(ob map[string]any, used map[string]bool) []map[string]any {
 	return []map[string]any{out, ob}
 }
 
+// withTag copies an outbound with its tag, with the options the core
+// refuses put right (link.ForCore), also for nodes saved by an older version.
 func withTag(outbound map[string]any, tag string) map[string]any {
+	outbound = link.ForCore(outbound)
 	ob := make(map[string]any, len(outbound)+1)
 	for k, v := range outbound {
 		ob[k] = v

@@ -33,6 +33,18 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
+## What's new in 2.6.1
+
+**Fixes**
+
+- Some Hysteria2 nodes (and Hysteria, TUIC) could not connect and timed out in tests: the subscription gave them a browser fingerprint (uTLS), which the core does not support over QUIC, so every connection failed. It is now left out on import, and for nodes already imported when the config is made, without importing them again
+- Nodes whose server is trusted by a certificate pin (Clash `fingerprint`, Hysteria2 `pinSHA256`) could not connect: they mostly use self-signed certificates, and the core can only pin a certificate's public key, which the pin cannot be turned into. Such nodes now skip the certificate check, as with "skip certificate verification"; update the subscription once for it to apply
+- Trojan and VLESS nodes without an SNI (common for WebSocket nodes behind a CDN) could not connect: TLS used the server address instead of the site's name. As with VMess, the transport's Host is now used when there is no SNI
+- HTTPUpgrade nodes of Clash subscriptions written as `ws-opts: v2ray-http-upgrade` were taken for WebSocket and could not connect
+- Some nodes stopped the whole core from starting (connecting failed, tests gave errors): NaiveProxy nodes with TLS options NaiveProxy does not take, Hysteria2 nodes with an obfs but no obfs password, Xray's form of the Vision flow (`xtls-rprx-vision-udp443`), and other names of Shadowsocks methods (like `chacha20-poly1305` or `AEAD_AES_128_GCM`). They are now put right on import, and for nodes already imported when the config is made
+- Hysteria 1 share links (`hysteria://`) can be imported; TUIC's `reduce-rtt` and `disable-sni` and Shadowsocks' `udp-over-tcp` of Clash subscriptions now apply
+- Nodes the core does not support (TUIC v4, Hysteria over FakeTCP, unknown Shadowsocks methods) say why when imported, instead of failing after import
+
 ## What's new in 2.6.0
 
 **New**

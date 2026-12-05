@@ -33,6 +33,18 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 > NextBox 是独立项目，与 SagerNet / sing-box 以及 MatsuriDayo / nekoray 没有隶属或背书关系。
 
+## 2.6.1 更新
+
+**修复**
+
+- 部分 Hysteria2 节点（以及 Hysteria、TUIC）连不上、测速超时：订阅给这些节点带了浏览器指纹（uTLS），而它们走 QUIC，内核不支持，每个连接都会失败。现在导入时去掉，已经导入的节点生成配置时也会去掉，不用重新导入
+- 用证书指纹认证服务器的节点（Clash 的 `fingerprint`、Hysteria2 的 `pinSHA256`）连不上：这类节点多是自签证书，内核只能按公钥固定证书，换算不了。现在这类节点不检查证书，和「跳过证书验证」一样；更新一次订阅即可生效
+- 没写 SNI 的 Trojan、VLESS 节点（常见于经 CDN 中转的 WebSocket 节点）连不上：TLS 用了服务器地址而不是网站域名。现在和 VMess 一样，没有 SNI 时用传输层的 Host
+- Clash 订阅里写成 `ws-opts: v2ray-http-upgrade` 的 HTTPUpgrade 节点被当成 WebSocket，连不上
+- 一些节点会让内核整个启动失败（连接失败、测速报错）：带了 NaiveProxy 不支持的 TLS 选项的 NaiveProxy 节点、没有混淆密码的 Hysteria2 节点、Xray 写法的 Vision 流控（`xtls-rprx-vision-udp443`）、Shadowsocks 加密方式的别名（如 `chacha20-poly1305`、`AEAD_AES_128_GCM`）。现在导入时自动改正，已经导入的节点生成配置时也会改正
+- 支持导入 Hysteria 1 分享链接（`hysteria://`）；Clash 订阅里 TUIC 的 `reduce-rtt`、`disable-sni` 和 Shadowsocks 的 `udp-over-tcp` 现在生效
+- 内核不支持的节点（TUIC v4、走 FakeTCP 的 Hysteria、未知的 Shadowsocks 加密方式）导入时说明原因，不再导入后才连不上
+
 ## 2.6.0 更新
 
 **新增**

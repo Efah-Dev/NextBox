@@ -1455,5 +1455,8 @@
   "DNS 查询路径": "DNS query path",
   "从上到下，命中就停": "Top to bottom, stops at the first match",
   "一个域名按这个顺序找 DNS：左边是它匹配的条件，右边是解析它的 DNS。随上面的设置实时变化。": "A domain looks for its DNS in this order: on the left what it matches, on the right the DNS that resolves it. It follows the settings above as you change them.",
-  "节点地址": "Node addresses"
+  "节点地址": "Node addresses",
+  "sing-box 的 Hysteria 只支持 UDP，不支持 %s": "sing-box's Hysteria works over UDP only, not %s",
+  "sing-box 只支持 TUIC v5，这是 TUIC v4 节点": "sing-box supports TUIC v5 only; this is a TUIC v4 node",
+  "sing-box 不支持 Shadowsocks 加密方式 %s": "sing-box does not support the Shadowsocks method %s"
 }
