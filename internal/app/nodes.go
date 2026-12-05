@@ -463,7 +463,7 @@ func (a *App) testBegin(nodes []store.Profile, mode string) TestBegin {
 // store.TestTCP. When sortBy is not empty, the groups of the tested nodes
 // are sorted afterwards (SortGroup), unless the test was stopped.
 func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
-	nodes := a.store.ProfilesByIDs(ids)
+	nodes := store.WithoutInfo(a.store.ProfilesByIDs(ids))
 	if len(nodes) == 0 {
 		return errors.New(i18n.T("没有要测试的节点"))
 	}
@@ -527,8 +527,9 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 		if mode == "tcp" {
 			// nodes a TCP handshake cannot measure get a URL test instead
 			var tcp, url []store.Profile
+			groupDNS := a.store.GroupDNS()
 			for _, n := range nodes {
-				if core.URLOnly(n) {
+				if core.URLOnly(n) || ownNodeDNS(n, s, groupDNS) {
 					url = append(url, n)
 				} else {
 					tcp = append(tcp, n)
@@ -588,7 +589,7 @@ func (a *App) StopTest() {
 // are saved on the nodes (store.Profile.Speed) until tested again or cleared
 // (ClearResults). StopTest stops it.
 func (a *App) TestSpeed(ids []int64) error {
-	nodes := a.store.ProfilesByIDs(ids)
+	nodes := store.WithoutInfo(a.store.ProfilesByIDs(ids))
 	if len(nodes) == 0 {
 		return errors.New(i18n.T("没有要测试的节点"))
 	}

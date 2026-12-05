@@ -332,6 +332,7 @@ type trayView struct {
 	Latency    int               `json:"latency"` // of the node in use
 	Version    string            `json:"version"`
 	Groups     []trayGroup       `json:"groups"`
+	Folded     bool              `json:"folded"` // the node list is folded away
 	Policies   []trayPolicy      `json:"policies"`
 	Labels     map[string]string `json:"l"`
 	GroupID    int64             `json:"groupId"`    // the group the node in use is in
@@ -389,7 +390,7 @@ type trayPolicy struct {
 
 var trayLabels = []string{
 	"未连接", "已连接", "系统代理", "设为系统代理", "连接后让浏览器等遵循 Windows 代理设置的程序经过 NextBox", "接管所有程序的流量", "TUN 模式", "全局", "规则", "直连", "节点", "分组代理", "退出",
-	"实时速度", "本次流量", "重启 NextBox", "返回", "搜索节点", "没有节点", "自动选最快", "手动选择", "当前", "没有找到", "经", "测延迟", "停止",
+	"实时速度", "本次流量", "重启 NextBox", "收起", "展开", "{0} 个分组", "返回", "搜索节点", "没有节点", "自动选最快", "手动选择", "当前", "没有找到", "经", "测延迟", "停止",
 }
 
 func (a *App) trayState() trayView {
@@ -399,6 +400,7 @@ func (a *App) trayState() trayView {
 		Theme: s.Theme, Dark: s.Theme == "dark" || (s.Theme != "light" && sys.SystemDark()), Accent: s.AccentColor, Accent2: accent2(s), Running: st.Running, Testing: st.Testing, Mode: s.RouteMode,
 		SysProxy: s.SystemProxy, Tun: s.TunEnabled, Version: Version, Parts: map[string]bool{},
 		Labels: map[string]string{}, SelectedID: st.SelectedID, PolicyID: a.store.SelectedPolicy(),
+		Folded: s.TrayNodesFolded,
 	}
 	if st.Running {
 		v.Since = st.StartedAt
@@ -417,7 +419,14 @@ func (a *App) trayState() trayView {
 		v.Current = pol.Name
 		v.Via = a.policyNowName(pol.ID)
 	}
+	hidden := map[int64]bool{}
+	for _, id := range s.TrayHiddenGroups {
+		hidden[id] = true
+	}
 	for _, g := range a.store.Groups() {
+		if hidden[g.ID] {
+			continue // left out in 设置 → 订阅与测试
+		}
 		tg := trayGroup{ID: g.ID, Name: g.Name}
 		if g.Default {
 			tg.Name = i18n.T("默认分组")
@@ -518,6 +527,11 @@ func (a *App) trayAction(msg string) {
 		}
 	case "tun":
 		a.toggleTun()
+	case "fold": // the node list of the menu folded away or shown
+		s.TrayNodesFolded = !s.TrayNodesFolded
+		if err := a.SaveSettings(s); err != nil {
+			a.emitError(err.Error())
+		}
 	case "mode":
 		s.RouteMode = m.V
 		if err := a.SaveSettings(s); err != nil {

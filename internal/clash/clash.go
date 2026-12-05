@@ -433,14 +433,23 @@ func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport) (S
 		sum.DNS = len(ex.DNS)
 	}
 	set.DNSOverrides = dns
-	if opt.SubDNS && ex.SubDNS != nil {
+	if (opt.SubDNS || opt.SubRemote) && ex.SubDNS != nil {
 		if cur, ok := st.Group(g.ID); ok {
-			d := *ex.SubDNS
-			cur.DNS = &d
+			d := store.GroupDNS{}
+			if opt.SubDNS {
+				d.Resolver = ex.SubDNS.Resolver
+			}
+			if opt.SubRemote {
+				d.Remote = ex.SubDNS.Remote
+			}
+			cur.DNS = nil
+			if !d.Empty() {
+				cur.DNS = &d
+			}
 			if err := st.UpdateGroup(cur); err != nil {
 				return sum, err
 			}
-			sum.SubDNS = true
+			sum.SubDNS = cur.DNS != nil
 		}
 	}
 	return sum, st.SaveSettings(set)

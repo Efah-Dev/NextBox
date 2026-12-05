@@ -4,8 +4,6 @@ package config
 import (
 	"errors"
 	"fmt"
-	"maps"
-	"net"
 	"net/netip"
 	"net/url"
 	"nextbox/internal/i18n"
@@ -24,7 +22,10 @@ const (
 	TagProxy     = "proxy"
 	TagDirect    = "direct"
 	TagDNSRemote = "dns-remote"
-	TagDNSDirect = "dns-direct"
+	// TagDNSRouting is the global remote DNS while a subscription's own
+	// replaces it: the lookup before routing asks it (see the "cn" step)
+	TagDNSRouting = "dns-remote-global"
+	TagDNSDirect  = "dns-direct"
 )
 
 type Input struct {
@@ -46,6 +47,10 @@ type Input struct {
 	// member nodes (see UsedPolicies). Rules naming a policy group that is
 	// missing here, or has no usable member, use the selected node instead.
 	Policies []PolicyInput
+	// Pinned are the nodes rules send traffic to by themselves (store.
+	// NodeTarget, see UsedNodes), loaded next to the others. A rule naming a
+	// node missing here, or one that cannot be used, uses the selected node.
+	Pinned []store.Profile
 	// Main is a policy group of Policies that the connection uses instead
 	// of Node ("proxy" points at it); 0, or a group missing from Policies,
 	// means Node. Node must still be given: it is the fallback.
@@ -55,6 +60,9 @@ type Input struct {
 	GroupDNS map[int64]store.GroupDNS
 	// Probe, when set, is the exit check's own way in (see TagProbe).
 	Probe *Probe
+	// DNSTrace, when set, receives the DNS query path (dnspath.go): the
+	// steps of the DNS rules made, in order.
+	DNSTrace *[]DNSStep
 }
 
 // TagProbe is the inbound of the home page's exit check: a local proxy port
@@ -78,42 +86,6 @@ type PolicyInput struct {
 
 const TagFakeIP = "dns-fakeip"
 
-// subResolverTag is the DNS server that resolves the node names of a subscription.
-func subResolverTag(groupID int64) string { return "dns-sub-" + strconv.FormatInt(groupID, 10) }
-
-// useResolver makes the outbounds of node n look up their server names with
-// the DNS of its subscription, when it has one, and notes that server in
-// resolvers. Chain proxies keep the direct DNS: their hops may come from
-// several subscriptions.
-func useResolver(obs []map[string]any, n store.Profile, groupDNS map[int64]store.GroupDNS, resolvers map[int64]string) {
-	d := groupDNS[n.GroupID]
-	if d.Resolver == "" || n.IsChain() {
-		return
-	}
-	resolvers[n.GroupID] = d.Resolver
-	for _, ob := range obs {
-		if _, has := ob["server"]; has {
-			ob["domain_resolver"] = subResolverTag(n.GroupID)
-		}
-	}
-}
-
-// resolverServers are the DNS servers useResolver noted, asked directly.
-func resolverServers(resolvers map[int64]string) ([]any, error) {
-	var out []any
-	for _, gid := range slices.Sorted(maps.Keys(resolvers)) {
-		srv, err := parseDNS(resolvers[gid], subResolverTag(gid))
-		if err != nil {
-			return nil, fmt.Errorf(i18n.T("订阅专属 DNS: %w"), err)
-		}
-		if host, _ := srv["server"].(string); host != "" && net.ParseIP(host) == nil {
-			srv["domain_resolver"] = TagDNSDirect
-		}
-		out = append(out, srv)
-	}
-	return out, nil
-}
-
 // Build generates the main config. It returns *MissingRuleSetsError when a
 // required rule-set file has not been downloaded yet (see SkipMissingRuleSets).
 func Build(in Input) (map[string]any, error) {
@@ -121,7 +93,7 @@ func Build(in Input) (map[string]any, error) {
 	if in.Node == nil && s.RouteMode != "direct" {
 		return nil, errors.New(i18n.T("请先选择一个节点"))
 	}
-	entries := Entries(s)
+	entries := withAdsFallback(Entries(s), in.RuleSetDir)
 	// resolving names for the IP steps needs the list of foreign sites (see
 	// ForeignSites); without it they are not resolved, as before 2.3
 	resolve := needsResolve(entries)
@@ -144,7 +116,8 @@ func Build(in Input) (map[string]any, error) {
 	outbounds := []any{}
 	hasProxy := in.Node != nil
 	policyTags := map[int64]string{}
-	resolvers := map[int64]string{} // group ID → its resolver, for the nodes loaded
+	nodeTags := map[int64]string{}                   // the nodes loaded: the targets of store.NodeTarget
+	nodes := newNodeDNS(s.DNSOverrides, in.GroupDNS) // what looks up the nodes' server names
 	if hasProxy {
 		// "proxy" is a selector over the loaded nodes: rules and DNS refer to
 		// it, and switching nodes only changes what it points at.
@@ -159,15 +132,18 @@ func Build(in Input) (map[string]any, error) {
 		ok := map[int64]bool{}
 		var nodeOutbounds []any
 		for _, n := range all {
-			obs, err := Expand(n, tags[n.ID], in.Member, used)
+			obs, groups, err := expand(n, tags[n.ID], in.Member, used)
 			if err != nil {
 				if n.ID == in.Node.ID {
 					return nil, err
 				}
 				continue // a node that cannot be used: leave it out
 			}
+			if err := nodes.apply(obs, groups); err != nil {
+				return nil, err
+			}
 			ok[n.ID] = true
-			useResolver(obs, n, in.GroupDNS, resolvers)
+			nodeTags[n.ID] = tags[n.ID]
 			for _, ob := range obs {
 				nodeOutbounds = append(nodeOutbounds, ob)
 			}
@@ -247,6 +223,9 @@ func Build(in Input) (map[string]any, error) {
 		if tag, ok := policyTags[store.TargetPolicy(target)]; ok {
 			return tag
 		}
+		if tag, ok := nodeTags[store.TargetNode(target)]; ok {
+			return tag
+		}
 		return TagProxy
 	}
 
@@ -266,31 +245,37 @@ func Build(in Input) (map[string]any, error) {
 	if err != nil {
 		return nil, fmt.Errorf(i18n.T("直连 DNS: %w"), err)
 	}
-	dnsServers := []any{directDNS}
-	subServers, err := resolverServers(resolvers)
-	if err != nil {
-		return nil, err
-	}
-	dnsServers = append(dnsServers, subServers...)
+	dnsServers := append([]any{directDNS}, nodes.dnsServers()...)
 	dnsFinal := TagDNSDirect
+	routingDNS := TagDNSRemote // what the lookup before routing asks with ResolveRemote
 	if hasProxy && s.RouteMode != "direct" {
 		// the subscription of the connected node may have its own (switching
 		// nodes without a restart stays within its group)
-		remoteAddr, label := s.RemoteDNS, i18n.T("远程 DNS: %w")
 		if d := in.GroupDNS[in.Node.GroupID]; d.Remote != "" {
-			remoteAddr, label = d.Remote, i18n.T("订阅专属 DNS: %w")
-		}
-		remote, err := parseDNS(remoteAddr, TagDNSRemote)
-		if err != nil {
-			return nil, fmt.Errorf(label, err)
-		}
-		if remote["type"] != "local" {
-			remote["detour"] = TagProxy
-			if host, _ := remote["server"].(string); host != "" && net.ParseIP(host) == nil {
-				remote["domain_resolver"] = TagDNSDirect
+			remote, err := remoteServer(d.Remote, TagDNSRemote)
+			if err != nil {
+				return nil, fmt.Errorf(i18n.T("订阅专属 DNS: %w"), err)
 			}
+			dnsServers = append([]any{remote}, dnsServers...)
+			// it answers the apps, but routing does not depend on it: an
+			// airport's DNS that does not know a name (NXDOMAIN) made the
+			// lookup before routing fail, and sing-box drops the connection
+			// then, though the proxy would have found the name itself
+			if s.ResolveDNS != store.ResolveDirect {
+				global, err := remoteServer(s.RemoteDNS, TagDNSRouting)
+				if err != nil {
+					return nil, fmt.Errorf(i18n.T("远程 DNS: %w"), err)
+				}
+				dnsServers = append(dnsServers, global)
+				routingDNS = TagDNSRouting
+			}
+		} else {
+			remote, err := remoteServer(s.RemoteDNS, TagDNSRemote)
+			if err != nil {
+				return nil, fmt.Errorf(i18n.T("远程 DNS: %w"), err)
+			}
+			dnsServers = append([]any{remote}, dnsServers...)
 		}
-		dnsServers = append([]any{remote}, dnsServers...)
 		dnsFinal = TagDNSRemote
 	}
 	ov, err := dnsOverrides(s.DNSOverrides, hasProxy && s.RouteMode != "direct")
@@ -298,6 +283,18 @@ func Build(in Input) (map[string]any, error) {
 		return nil, err
 	}
 	dnsServers = append(dnsServers, ov.servers...)
+	var tr *dnsTrace
+	if in.DNSTrace != nil {
+		tr = &dnsTrace{direct: s.DirectDNS, steps: append([]DNSStep{}, ov.steps...)}
+		if dnsFinal == TagDNSRemote {
+			tr.remote = s.RemoteDNS
+			if in.Node != nil {
+				if d := in.GroupDNS[in.Node.GroupID]; d.Remote != "" {
+					tr.remote, tr.remoteSub = d.Remote, true
+				}
+			}
+		}
+	}
 	// FakeIP only makes sense when the core sees the DNS queries (TUN)
 	fakeIP := s.TunEnabled && s.TunFakeIP && dnsFinal == TagDNSRemote
 	if fakeIP {
@@ -306,18 +303,30 @@ func Build(in Input) (map[string]any, error) {
 			"inet4_range": "198.18.0.0/15", "inet6_range": "fc00::/18",
 		})
 	}
+	// the names not resolved before routing: known foreign sites, and those
+	// of the mainland China list when the "cn" step uses it
+	resolveSkip := []string{ForeignSites}
+	if slices.Contains(RuleSets(entries), ChinaSites) {
+		resolveSkip = append(resolveSkip, ChinaSites)
+	}
+	smart := resolve && s.ResolveDNS == store.ResolveSmart && dnsFinal == TagDNSRemote && !finalDirect &&
+		slices.Contains(RuleSets(entries), ChinaIPs)
 	dnsRules := []any{}
 	for _, e := range entries {
 		if e.Target == store.TargetBlock {
 			if r := e.dnsRule(); r != nil {
 				r["action"] = "reject"
 				dnsRules = append(dnsRules, r)
+				st := entryStep(e)
+				st.Server = "block"
+				tr.add(st)
 			}
 		}
 	}
 	if fakeIP {
 		if excl := fakeIPExclusions(s.FakeIPExclude); len(excl) > 0 {
 			dnsRules = append(dnsRules, map[string]any{"domain_suffix": excl, "server": TagDNSDirect})
+			tr.add(tr.server(DNSStep{Kind: "fakeip-exclude", Values: excl}, TagDNSDirect))
 		}
 	}
 	if dnsFinal == TagDNSRemote {
@@ -339,9 +348,27 @@ func Build(in Input) (map[string]any, error) {
 				r["server"] = TagDNSRemote
 			}
 			dnsRules = append(dnsRules, r)
+			tr.add(tr.server(entryStep(e), r["server"].(string)))
+		}
+		// ResolveSmart: the names no step's list knows are asked of the
+		// direct DNS first, and its answer kept when it is in mainland China;
+		// the other ones go on to the remote DNS (or a fake IP). The lookup
+		// before routing goes through these rules too (FakeIP is skipped for it).
+		if smart {
+			dnsRules = append(dnsRules,
+				map[string]any{"rule_set": resolveSkip, "invert": true, "action": "evaluate", "server": TagDNSDirect},
+				map[string]any{"match_response": true, "rule_set": []string{ChinaIPs}, "action": "respond"},
+			)
+			tr.add(DNSStep{Kind: "smart", Server: "smart", Addr: s.DirectDNS})
+			// a subscription's own remote DNS may not know a name (NXDOMAIN),
+			// which made the lookup before routing fail: the global one answers
+			if routingDNS != TagDNSRemote && !fakeIP {
+				dnsRules = append(dnsRules, map[string]any{"rule_set": resolveSkip, "invert": true, "server": routingDNS})
+			}
 		}
 		if fakeIP && !finalDirect {
 			dnsRules = append(dnsRules, map[string]any{"query_type": []string{"A", "AAAA"}, "server": TagFakeIP})
+			tr.add(DNSStep{Kind: "fakeip", Server: "fakeip"})
 		}
 	}
 	// traffic no step matched goes direct: its names are resolved the way
@@ -350,6 +377,13 @@ func Build(in Input) (map[string]any, error) {
 	finalDNS := dnsFinal
 	if finalDirect {
 		finalDNS = TagDNSDirect
+	}
+	if tr != nil {
+		tr.add(tr.server(DNSStep{Kind: "final", OtherTypes: fakeIP && !finalDirect}, finalDNS))
+		// the nodes' own addresses: the direct DNS (default_domain_resolver),
+		// or a subscription's or an override's server for some of them
+		tr.add(tr.server(DNSStep{Kind: "node", Sub: len(nodes.dnsServers()) > 0}, TagDNSDirect))
+		*in.DNSTrace = tr.steps
 	}
 	strategy := "ipv4_only"
 	if s.EnableIPv6 {
@@ -450,14 +484,13 @@ func Build(in Input) (map[string]any, error) {
 		if resolve && !resolved && e.hasIP() {
 			resolved = true
 			server := TagDNSDirect
-			if s.ResolveDNS == store.ResolveRemote && dnsFinal == TagDNSRemote {
-				server = TagDNSRemote
+			switch {
+			case smart:
+				server = "" // the DNS rules: the direct DNS for China, else the remote one
+			case s.ResolveDNS != store.ResolveDirect && dnsFinal == TagDNSRemote:
+				server = routingDNS
 			}
-			skip := []string{ForeignSites}
-			if slices.Contains(RuleSets(entries), ChinaSites) {
-				skip = append(skip, ChinaSites)
-			}
-			routeRules = append(routeRules, ov.withoutOverridden(map[string]any{"rule_set": skip, "invert": true}, server))
+			routeRules = append(routeRules, ov.withoutOverridden(map[string]any{"rule_set": resolveSkip, "invert": true}, server))
 		}
 		if ob := outboundOf(e.Target); ob == "" {
 			r["action"] = "reject"
@@ -509,6 +542,7 @@ func Build(in Input) (map[string]any, error) {
 			"cache_file": cacheFile,
 		},
 	}
+	withEndpoints(cfg)
 	if err := withGost(cfg); err != nil {
 		return nil, err
 	}
@@ -570,6 +604,12 @@ func (in Input) Tags() (all []store.Profile, nodeTags, policyTags map[int64]stri
 				seen[m.ID] = true
 				all = append(all, m)
 			}
+		}
+	}
+	for _, n := range in.Pinned {
+		if !seen[n.ID] {
+			seen[n.ID] = true
+			all = append(all, n)
 		}
 	}
 	nodeTags = NodeTags(all)
@@ -641,13 +681,22 @@ func (e *ChainError) Error() string {
 // before it get "tag / n" and each dials through the one before it. used
 // holds the tags already taken and receives the hop tags (it may be nil).
 func Expand(p store.Profile, tag string, member func(int64) (store.Profile, bool), used map[string]bool) ([]map[string]any, error) {
+	obs, _, err := expand(p, tag, member, used)
+	return obs, err
+}
+
+// expand is Expand that also gives the subscription (group ID) each
+// outbound comes from: a chain's hops may come from several.
+func expand(p store.Profile, tag string, member func(int64) (store.Profile, bool), used map[string]bool) ([]map[string]any, []int64, error) {
 	if !p.IsChain() {
-		return withTransport(withTag(p.Outbound, tag), used), nil
+		obs := withTransport(withTag(p.Outbound, tag), used)
+		return obs, repeatGroup(p.GroupID, len(obs)), nil
 	}
 	if len(p.Chain) < store.MinChainLength || len(p.Chain) > store.MaxChainLength {
-		return nil, &ChainError{Chain: p.Name, Msg: fmt.Sprintf(i18n.T("需要 %d 到 %d 个节点"), store.MinChainLength, store.MaxChainLength)}
+		return nil, nil, &ChainError{Chain: p.Name, Msg: fmt.Sprintf(i18n.T("需要 %d 到 %d 个节点"), store.MinChainLength, store.MaxChainLength)}
 	}
 	out := make([]map[string]any, 0, len(p.Chain))
+	var groups []int64
 	prev := ""
 	for i, id := range p.Chain {
 		var m store.Profile
@@ -657,9 +706,9 @@ func Expand(p store.Profile, tag string, member func(int64) (store.Profile, bool
 		}
 		switch {
 		case !ok:
-			return nil, &ChainError{Chain: p.Name, Hop: i + 1, Msg: i18n.T("节点已不存在")}
+			return nil, nil, &ChainError{Chain: p.Name, Hop: i + 1, Msg: i18n.T("节点已不存在")}
 		case m.IsChain():
-			return nil, &ChainError{Chain: p.Name, Hop: i + 1, Msg: i18n.T("不能是另一个链式代理")}
+			return nil, nil, &ChainError{Chain: p.Name, Hop: i + 1, Msg: i18n.T("不能是另一个链式代理")}
 		}
 		hopTag := tag
 		if i < len(p.Chain)-1 {
@@ -678,9 +727,18 @@ func Expand(p store.Profile, tag string, member func(int64) (store.Profile, bool
 			hop[0]["detour"] = prev // the first outbound of the hop dials out
 		}
 		out = append(out, hop...)
+		groups = append(groups, repeatGroup(m.GroupID, len(hop))...)
 		prev = hopTag
 	}
-	return out, nil
+	return out, groups, nil
+}
+
+func repeatGroup(id int64, n int) []int64 {
+	out := make([]int64, n)
+	for i := range out {
+		out[i] = id
+	}
+	return out
 }
 
 // withTransport splits a Shadowsocks node with ShadowTLS in front (the
@@ -750,13 +808,15 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 	for _, n := range nodes {
 		used[TestTag(n.ID)] = true
 	}
-	resolvers := map[int64]string{}
+	resolve := newNodeDNS(s.DNSOverrides, groupDNS) // as in the main config
 	for _, n := range nodes {
-		obs, err := Expand(n, TestTag(n.ID), member, used)
+		obs, groups, err := expand(n, TestTag(n.ID), member, used)
 		if err != nil {
 			return nil, err
 		}
-		useResolver(obs, n, groupDNS, resolvers)
+		if err := resolve.apply(obs, groups); err != nil {
+			return nil, err
+		}
 		for _, ob := range obs {
 			outbounds = append(outbounds, ob)
 		}
@@ -764,17 +824,13 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		rules = append(rules, map[string]any{"auth_user": []string{TestUser(n.ID)}, "outbound": TestTag(n.ID)})
 	}
 	outbounds = append(outbounds, map[string]any{"type": "direct", "tag": TagDirect})
-	subServers, err := resolverServers(resolvers)
-	if err != nil {
-		return nil, err
-	}
 	strategy := "ipv4_only"
 	if s.EnableIPv6 {
 		strategy = "prefer_ipv4"
 	}
 	cfg := map[string]any{
 		"log": map[string]any{"level": "error", "timestamp": true},
-		"dns": map[string]any{"servers": append([]any{directDNS}, subServers...), "strategy": strategy},
+		"dns": map[string]any{"servers": append([]any{directDNS}, resolve.dnsServers()...), "strategy": strategy},
 		"inbounds": []any{map[string]any{
 			"type":        "mixed",
 			"tag":         "test-in",
@@ -793,6 +849,7 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 			"clash_api": map[string]any{"external_controller": clashAPI, "secret": secret},
 		},
 	}
+	withEndpoints(cfg)
 	if err := withGost(cfg); err != nil {
 		return nil, err
 	}
@@ -803,6 +860,19 @@ func TestTag(id int64) string { return "node-" + strconv.FormatInt(id, 10) }
 
 // TestUser is the inbound username that routes a test request to node id.
 func TestUser(id int64) string { return "n" + strconv.FormatInt(id, 10) }
+
+// remoteServer is a remote DNS server (asked through the proxy) at addr.
+func remoteServer(addr, tag string) (map[string]any, error) {
+	srv, err := parseDNS(addr, tag)
+	if err != nil {
+		return nil, err
+	}
+	if srv["type"] != "local" {
+		srv["detour"] = TagProxy
+		directResolver(srv)
+	}
+	return srv, nil
+}
 
 // ---- DNS address parsing ----
 

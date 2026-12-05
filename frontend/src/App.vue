@@ -6,6 +6,10 @@ import DropZone from './components/DropZone.vue'
 import { importText } from './importer'
 import DialogHost from './components/DialogHost.vue'
 import ClashImportDialog from './components/ClashImportDialog.vue'
+import UpdateDialog from './components/UpdateDialog.vue'
+import { initUpdate } from './appUpdate'
+import UnlockDialog from './components/UnlockDialog.vue'
+import { initUnlock } from './unlock'
 import CountryNotice from './components/CountryNotice.vue'
 import LockScreen from './components/LockScreen.vue'
 import Home from './views/Home.vue'
@@ -14,9 +18,10 @@ import Connections from './views/Connections.vue'
 import Logs from './views/Logs.vue'
 import Settings from './views/Settings.vue'
 import { init, settings, state } from './state'
-import { setLang } from './i18n'
+import { setLang, t } from './i18n'
 import { api, rt } from './api'
-import { toast } from './util'
+import { groupName, toast } from './util'
+import { editGroupDialog } from './groupEdit'
 import { applyLevel } from './theme'
 
 const pages = { home: Home, nodes: Nodes, connections: Connections, logs: Logs, settings: Settings }
@@ -76,8 +81,21 @@ watchEffect(() => {
 onMounted(async () => {
   try {
     await init()
+    initUpdate()
+    initUnlock()
     rt.on('error', (msg: string) => toast(msg, 'error'))
     rt.on('notice', (n: { text: string; kind: 'info' | 'success' | 'error' }) => toast(n.text, n.kind))
+    // a node's server name could not be looked up with the direct DNS: the
+    // subscription may need its own (once per subscription and connection)
+    rt.on('node-dns-failed', (e: { groupId: number; host: string }) => {
+      const g = state.app?.groups.find((x) => x.id === e.groupId)
+      if (!g) return
+      toast(
+        t('无法解析节点地址 {0}。有的机场要求用它自己的 DNS 解析节点，可以给“{1}”单独设置节点域名 DNS，不影响其他订阅。', e.host, groupName(g)),
+        'error',
+        { label: t('设置'), run: () => editGroupDialog(g) },
+      )
+    })
     ready.value = true
   } catch (e) {
     fatal.value = (e as Error).message
@@ -117,6 +135,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <Notices />
     <DropZone v-if="ready" />
     <DialogHost />
+    <UpdateDialog />
+    <UnlockDialog />
     <ClashImportDialog />
     <CountryNotice />
     <LockScreen v-if="ready && state.app?.locked" />

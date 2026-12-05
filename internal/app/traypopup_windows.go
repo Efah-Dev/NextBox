@@ -103,6 +103,7 @@ type trayPopup struct {
 	pending bool  // waits for the page's size before showing
 	shown   bool
 	edge    string // the edge that stays put: "bottom", "top" (see edgeAt)
+	flush   string // the sides of the card against the taskbar (see flushAt)
 	hidAt   time.Time
 	hiding  int         // counts hides, see hideNow
 	open    atomic.Bool // shown, for other goroutines
@@ -192,7 +193,7 @@ func (p *trayPopup) loop(ready chan bool) {
 		p.loaded = true
 		if s := p.state; s != "" {
 			p.state = ""
-			p.web.Eval("window.nb && nb.render(" + s + ", true, '" + p.edge + "')")
+			p.web.Eval("window.nb && nb.render(" + s + ", true, '" + p.edge + "', '" + p.flush + "')")
 		}
 	}
 	if !web.Embed(hwnd) || web.GetController() == nil {
@@ -384,10 +385,11 @@ func (p *trayPopup) Show(state string) error {
 		}
 		p.anchor, p.pending = at, true
 		p.edge = edgeAt(at)
+		p.flush = flushAt(at)
 		if !p.loaded {
 			p.state = state // rendered once the page is there
 		} else {
-			p.web.Eval("window.nb && nb.render(" + state + ", true, '" + p.edge + "')")
+			p.web.Eval("window.nb && nb.render(" + state + ", true, '" + p.edge + "', '" + p.flush + "')")
 		}
 		go p.watchShow()
 	})
@@ -472,6 +474,29 @@ func edgeAt(at point) string {
 		return "bottom"
 	}
 	return "top"
+}
+
+// flushAt names the sides of the work area the mouse is beyond: clicked on
+// the taskbar there ("bottom", or "top", "left", "right" for a taskbar on
+// that side). The card has no margin on those sides, so that it sits right
+// against the taskbar like Windows' own menus; the window already ends at
+// the work area there (see place).
+func flushAt(at point) string {
+	work := workArea(at)
+	var sides []string
+	if at.Y >= work.Bottom {
+		sides = append(sides, "bottom")
+	}
+	if at.Y < work.Top {
+		sides = append(sides, "top")
+	}
+	if at.X < work.Left {
+		sides = append(sides, "left")
+	}
+	if at.X >= work.Right {
+		sides = append(sides, "right")
+	}
+	return strings.Join(sides, " ")
 }
 
 // place puts the window next to where the menu was asked for and shows it.

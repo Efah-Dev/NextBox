@@ -48,7 +48,8 @@ export interface Settings {
   /** hide the steps that are switched off (scenes, ad blocking) */
   routeHideOff?: boolean
   /** DNS that resolves names for the IP steps ("bypass mainland China"): remote (default) | direct */
-  bypassDns?: string
+  /** how "bypass mainland China" resolves names: smart (default), remote or direct */
+  bypassResolve?: string
   remoteDns: string
   directDns: string
   dnsOverrides?: DnsOverride[]
@@ -79,6 +80,15 @@ export interface Settings {
   subAutoUpdate: boolean
   subUpdateHours: number
   autoCheckUpdate: boolean
+  /** the ad-blocking list: "" built-in, or an ID of AdBlockSources */
+  adBlockSource?: string
+  /** the groups left out of the tray menu, and its node list folded */
+  trayHiddenGroups?: number[] | null
+  trayNodesFolded?: boolean
+  /** "" checks once a day and asks before downloading; "off" does not check */
+  updateMode?: string
+  /** a version the user skipped */
+  updateIgnored?: string
   /** what a node's country is judged by: the exit IP or the server IP */
   countrySource: 'exit' | 'server'
   countryNoticeShown: boolean
@@ -142,6 +152,21 @@ export interface Policy {
   selected?: number
   /** minutes between the tests of an auto group (0 = 10) */
   interval?: number
+}
+
+/** One step of the DNS query path (设置 → DNS, config.DNSStep): what it
+ * matches, in the order the core goes through them, and which server answers. */
+export interface DNSStep {
+  kind: 'hosts' | 'override' | 'entry' | 'fakeip-exclude' | 'smart' | 'fakeip' | 'final' | 'node'
+  source?: 'ads' | 'rule' | 'scene' // kind "entry"
+  index: number // kind "entry", source "rule": its place in the rules
+  scene?: string
+  values?: string[] // the domains of hosts, override, fakeip-exclude
+  server: 'direct' | 'remote' | 'fakeip' | 'block' | 'hosts' | 'override' | 'smart'
+  addr?: string
+  proxy?: boolean
+  sub?: boolean // the subscription's own DNS
+  otherTypes?: boolean // final with FakeIP: only the queries not for an address
 }
 
 export interface PolicyMember {
@@ -246,7 +271,7 @@ export interface SubscriptionInfo {
 }
 
 /** What a group's nodes can be sorted by, and which way ("" = the normal order). */
-export type SortKey = 'name' | 'type' | 'server' | 'latency'
+export type SortKey = 'name' | 'type' | 'latency' | 'region' | 'speed'
 export type SortDir = '' | 'asc' | 'desc'
 
 export interface Group {
@@ -277,11 +302,20 @@ export interface GroupDNS {
   resolver?: string
 }
 
+/** The nodes a DNS override looks up the server name of (DNSOverrideHits). */
+export interface OverrideHits {
+  count: number
+  names: string[] | null
+}
+
 export interface ClashImport {
   groups: boolean
   rules: boolean
   dns: boolean
+  /** the server the subscription names for its nodes' names */
   subDns: boolean
+  /** its other server, as the remote DNS while connected to it */
+  subRemote?: boolean
 }
 
 /** What the Clash parts of a subscription would make (the dialog that asks). */
@@ -292,6 +326,14 @@ export interface ClashInfo {
 }
 
 export type Outbound = Record<string, any>
+
+/** What one service said in an unlock check. */
+export interface UnlockResult {
+  service: string
+  status: 'yes' | 'partial' | 'no' | 'failed'
+  region?: string
+  note?: string
+}
 
 export interface Profile {
   id: number
@@ -314,6 +356,11 @@ export interface Profile {
   countryIp?: string
   countrySource?: 'exit' | 'server'
   countryAt?: number
+  /** an information entry of the subscription ("剩余流量…"), not a node */
+  info?: boolean
+  /** the last unlock check */
+  unlock?: UnlockResult[] | null
+  unlockAt?: number
 }
 
 export interface ChainHop {
@@ -434,6 +481,26 @@ export interface UpdateItem {
   latest: string
   url: string
   hasUpdate: boolean
+  /** the release notes (Markdown) */
+  notes?: string
+}
+
+/** Where an update of NextBox stands (DownloadUpdate). */
+export interface UpdateState {
+  phase: '' | 'downloading' | 'ready' | 'error'
+  version?: string
+  done?: number
+  total?: number
+  viaProxy?: boolean
+  error?: string
+}
+
+/** The first start after an update. */
+export interface Updated {
+  from: string
+  to: string
+  notes?: string
+  failed?: boolean
 }
 
 export interface UpdateInfo {
@@ -522,6 +589,7 @@ export const api = {
   applyClash: (id: number, opt: ClashImport) => call<string>('ApplyClash', id, opt),
   setGroupDNS: (id: number, remote: string, resolver: string) => call<void>('SetGroupDNS', id, remote, resolver),
   useSubscriptionDNS: (id: number, on: boolean) => call<void>('UseSubscriptionDNS', id, on),
+  dnsOverrideHits: (list: DnsOverride[]) => call<OverrideHits[]>('DNSOverrideHits', list),
   updateAllSubscriptions: () => call<string>('UpdateAllSubscriptions'),
 
   getProfiles: (groupId: number) => call<Profile[]>('GetProfiles', groupId),
@@ -564,9 +632,19 @@ export const api = {
   openLogDir: () => call<void>('OpenLogDir'),
   getCoreInfo: () => call<CoreInfo>('GetCoreInfo'),
   checkUpdate: () => call<UpdateInfo>('CheckUpdate'),
+  checkUnlock: (ids: number[]) => call<void>('CheckUnlock', ids),
+  unlockServices: () => call<{ id: string; name: string }[]>('UnlockServices'),
+  addWarp: () => call<Profile>('AddWarp'),
+  adBlockSources: () => call<{ id: string; name: string; url: string; note: string }[]>('AdBlockSources'),
+  downloadUpdate: () => call<void>('DownloadUpdate'),
+  cancelUpdate: () => call<void>('CancelUpdate'),
+  applyUpdate: () => call<void>('ApplyUpdate'),
+  getUpdateState: () => call<UpdateState>('GetUpdateState'),
+  takeUpdated: () => call<Updated | null>('TakeUpdated'),
 
   updateRuleSets: () => call<string>('UpdateRuleSets'),
   testRoute: (input: string) => call<RouteMatch>('TestRoute', input),
+  dnsPath: (s: Settings) => call<DNSStep[]>('DNSPath', s),
   rootDomain: (host: string) => call<string>('RootDomain', host),
   checkRuleSetURL: (url: string) => call<void>('CheckRuleSetURL', url),
   runningPrograms: () => call<RunningProgram[]>('RunningPrograms'),

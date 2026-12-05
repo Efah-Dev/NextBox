@@ -22,6 +22,7 @@ type overrides struct {
 	routeRules []any
 	suffixes   []string // domains answered by an override server
 	names      []string // full names with fixed addresses
+	steps      []DNSStep // the DNS query path's steps (DNSPath)
 }
 
 // dnsOverrides builds the enabled overrides. viaProxy says whether a proxy
@@ -70,12 +71,14 @@ func dnsOverrides(list []store.DNSOverride, viaProxy bool) (overrides, error) {
 		ov.dnsRules = append(ov.dnsRules, map[string]any{"domain_suffix": domains, "server": tag})
 		ov.routeRules = append(ov.routeRules, map[string]any{"domain_suffix": domains, "action": "resolve", "server": tag})
 		ov.suffixes = append(ov.suffixes, domains...)
+		ov.steps = append(ov.steps, DNSStep{Kind: "override", Values: domains, Server: "override", Addr: strings.TrimSpace(o.Server), Proxy: srv["detour"] == TagProxy})
 	}
 	if len(hosts) > 0 {
 		ov.servers = append(ov.servers, map[string]any{"type": "hosts", "tag": TagDNSHosts, "predefined": hosts})
 		// fixed addresses come before the servers
 		ov.dnsRules = append([]any{map[string]any{"domain": ov.names, "server": TagDNSHosts}}, ov.dnsRules...)
 		ov.routeRules = append([]any{map[string]any{"domain": ov.names, "action": "resolve", "server": TagDNSHosts}}, ov.routeRules...)
+		ov.steps = append([]DNSStep{{Kind: "hosts", Values: ov.names, Server: "hosts"}}, ov.steps...)
 	}
 	return ov, nil
 }
@@ -83,9 +86,14 @@ func dnsOverrides(list []store.DNSOverride, viaProxy bool) (overrides, error) {
 // withoutOverridden makes the resolve step for the rules that match IP
 // addresses (rule, without action) leave the overridden domains alone: they
 // were resolved already, and resolving again would replace their addresses.
+//
+// server "" leaves the server to the DNS rules (see ResolveSmart).
 func (ov overrides) withoutOverridden(rule map[string]any, server string) map[string]any {
 	if len(ov.suffixes)+len(ov.names) == 0 {
-		rule["action"], rule["server"] = "resolve", server
+		rule["action"] = "resolve"
+		if server != "" {
+			rule["server"] = server
+		}
 		return rule
 	}
 	not := map[string]any{"invert": true}
@@ -95,10 +103,14 @@ func (ov overrides) withoutOverridden(rule map[string]any, server string) map[st
 	if len(ov.names) > 0 {
 		not["domain"] = ov.names
 	}
-	return map[string]any{
+	out := map[string]any{
 		"type": "logical", "mode": "and", "rules": []any{rule, not},
-		"action": "resolve", "server": server,
+		"action": "resolve",
 	}
+	if server != "" {
+		out["server"] = server
+	}
+	return out
 }
 
 // cleanDomains lowers the case and drops "*.", leading dots, empty and

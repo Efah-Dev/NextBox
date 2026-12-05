@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // How "bypass mainland China" learns the IP of a domain name
-// (Settings.bypassDns): a small button in the step's last column, like the
-// delete button of a rule, opening the two choices. The remote DNS is the
-// default; the direct one only after a warning, because it can answer
-// blocked sites with wrong addresses and the proxy is then sent to those.
+// (Settings.bypassResolve): a small button in the step's last column, like
+// the delete button of a rule, opening the three choices. Smart is the
+// default: the direct DNS first, its answer kept when it is in mainland
+// China, else the remote DNS. The direct one only after a warning, because
+// it can answer blocked sites with wrong addresses and the proxy is then
+// sent to those.
 import { onBeforeUnmount, ref } from 'vue'
 import Icon from '../../components/Icon.vue'
 import { t } from '../../i18n'
@@ -12,16 +14,17 @@ import { confirmDialog } from '../../util'
 const model = defineModel<string | undefined>()
 
 interface ResolveChoice {
-  value: 'remote' | 'direct'
+  value: 'smart' | 'remote' | 'direct'
   label: string
   hint: string
 }
 
 const choices = (): ResolveChoice[] => [
+  { value: 'smart', label: t('智能解析（推荐）'), hint: t('先问直连 DNS，是国内地址就用它，否则改用远程 DNS') },
   { value: 'remote', label: t('接管 DNS 解析'), hint: t('经代理用远程 DNS 解析，不会被污染') },
   { value: 'direct', label: t('直连 DNS 解析'), hint: t('能认出国内 CDN，被封锁的网站可能解析出错') },
 ]
-const current = () => (model.value === 'direct' ? 'direct' : 'remote')
+const current = () => (model.value === 'direct' || model.value === 'remote' ? model.value : 'smart')
 
 const open = ref(false)
 const root = ref<HTMLElement>()
@@ -37,7 +40,7 @@ function close() {
 // edge), and downwards unless the page ends first. The page is the nearest
 // scrolling container, which cuts off what lies outside it.
 const MENU_W = 280
-const MENU_H = 150
+const MENU_H = 200
 const toRight = ref(false)
 const upwards = ref(false)
 function clipRect(el: HTMLElement): DOMRect | { left: number; right: number; top: number; bottom: number } {
@@ -58,7 +61,7 @@ function toggle() {
   open.value = true
   document.addEventListener('mousedown', onDoc)
 }
-async function pick(v: 'remote' | 'direct') {
+async function pick(v: ResolveChoice['value']) {
   close()
   if (v === current()) return
   if (v === 'direct') {

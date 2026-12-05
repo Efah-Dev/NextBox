@@ -91,7 +91,9 @@ func (b *logBuffer) Clear() {
 func (a *App) ensureRuleSets() []string {
 	a.ruleSetMu.Lock()
 	defer a.ruleSetMu.Unlock()
-	names := config.RequiredRuleSets(a.store.Settings())
+	s := a.store.Settings()
+	// the chosen ad-blocking list is not waited for (refreshAdList, after connecting)
+	names := config.WithoutTag(config.RequiredRuleSets(s), config.AdBlockTag(s))
 	missing := config.MissingRuleSets(a.ruleSetDir(), names)
 	if len(missing) == 0 {
 		return nil
@@ -291,4 +293,35 @@ func (a *App) UpdateRuleSets() (string, error) {
 	}
 	go a.restartIfRunning()
 	return fmt.Sprintf(i18n.T("已更新 %d 个规则集"), len(names)), nil
+}
+
+// AdBlockSources lists the ad-blocking lists the "block ads" step can use.
+func (a *App) AdBlockSources() []config.AdBlockSource { return config.AdBlockSources }
+
+// refreshAdList downloads the chosen ad-blocking list again once it is a day
+// old (through the proxy while connected). The core reloads a rule-set file
+// when it changes, so no restart is needed.
+func (a *App) refreshAdList() {
+	s := a.store.Settings()
+	if !s.BlockAds {
+		return
+	}
+	adTag := config.AdBlockTag(s)
+	for tag := range config.URLRuleSets(s) {
+		info, err := os.Stat(filepath.Join(a.ruleSetDir(), tag+".srs"))
+		if err == nil && time.Since(info.ModTime()) < 24*time.Hour {
+			continue
+		}
+		proxy := ""
+		if a.isRunning() {
+			proxy = "http://" + proxyAddr(s)
+		}
+		a.ruleSetMu.Lock()
+		a.fetchRuleSetsLocked([]string{tag}, proxy)
+		a.ruleSetMu.Unlock()
+		// the list was not there: the core blocks with the built-in one until restarted
+		if _, after := os.Stat(filepath.Join(a.ruleSetDir(), tag+".srs")); tag == adTag && err != nil && after == nil {
+			a.restartIfRunning()
+		}
+	}
 }

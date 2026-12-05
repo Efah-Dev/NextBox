@@ -29,10 +29,12 @@ function finish(ok: boolean) {
       <input
         v-model="f.value"
         class="input"
-        :class="{ warned: f.warn?.(f.value) }"
+        :class="{ warned: f.warn?.(f.value), mono: f.mono }"
         :placeholder="f.placeholder"
+        :spellcheck="!f.mono"
       />
       <span v-if="f.warn?.(f.value)" class="warning">⚠ {{ f.warn(f.value) }}</span>
+      <span v-else-if="f.hint" class="faint hint">{{ f.hint }}</span>
     </label>
     <div v-if="dialog.choices" class="choices" role="radiogroup">
       <label v-for="c in dialog.choices" :key="c.value" class="choice" :class="{ on: dialog.choice === c.value }">
@@ -65,6 +67,10 @@ function finish(ok: boolean) {
   flex-direction: column;
   gap: 6px;
   margin: 10px 0;
+}
+.hint {
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 .input.warned {
   color: var(--mid);

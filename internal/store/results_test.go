@@ -76,7 +76,7 @@ func TestTestResultsInBackup(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := added[0].ID
-		if n, ok := ids[id]; ok {
+		if n, ok := ids.Nodes[id]; ok {
 			id = n
 		}
 		p, ok := dst.Profile(id)

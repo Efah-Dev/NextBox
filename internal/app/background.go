@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"nextbox/internal/i18n"
+	"nextbox/internal/store"
 	"nextbox/internal/update"
 
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -33,11 +34,13 @@ func (a *App) backgroundLoop(ctx context.Context) {
 		case <-timer.C:
 		}
 		a.autoUpdateSubscriptions(failed)
-		if a.store.Settings().AutoCheckUpdate && time.Since(checked) >= 24*time.Hour {
+		a.refreshAdList()
+		if a.store.Settings().UpdateMode != store.UpdateOff && time.Since(checked) >= 24*time.Hour {
 			checked = time.Now()
 			if info, err := a.CheckUpdate(); err != nil {
 				a.log(i18n.T("检查更新失败: ") + err.Error())
-			} else if info.App.HasUpdate || info.Core.HasUpdate {
+			} else if info.App.HasUpdate {
+				// the page asks whether to download it (unless that version was ignored)
 				wruntime.EventsEmit(a.ctx, "update", info)
 			}
 		}
@@ -76,6 +79,7 @@ type UpdateItem struct {
 	Latest    string `json:"latest"` // empty when it could not be looked up
 	URL       string `json:"url"`    // release page
 	HasUpdate bool   `json:"hasUpdate"`
+	Notes     string `json:"notes,omitempty"` // the release notes (Markdown)
 }
 
 type UpdateInfo struct {
@@ -101,8 +105,13 @@ func (a *App) CheckUpdate() (UpdateInfo, error) {
 	if err != nil {
 		return info, fmt.Errorf(i18n.T("检查更新失败: %w"), err)
 	}
-	info.App.Latest, info.App.URL = rel.Version, rel.URL
+	info.App.Latest, info.App.URL, info.App.Notes = rel.Version, rel.URL, rel.Notes
 	info.App.HasUpdate = update.Newer(rel.Version, Version)
+	if info.App.HasUpdate {
+		a.upd.mu.Lock()
+		a.upd.release = rel // what DownloadUpdate fetches
+		a.upd.mu.Unlock()
+	}
 
 	// The core is optional here: a failure only leaves its latest version empty.
 	if core := a.GetCoreInfo(); core.Found && core.Version != "" {

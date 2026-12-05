@@ -7,12 +7,12 @@ import Switch from '../components/Switch.vue'
 import Segmented from '../components/Segmented.vue'
 import Sparkline from '../components/Sparkline.vue'
 import Flag from '../components/Flag.vue'
-import ExitPill from '../components/ExitPill.vue'
+import HomeModules from './HomeModules.vue'
 import { bareName, countryTitle, nodeCountry } from '../country'
 import { api, rt } from '../api'
 import { askNewClash } from '../clashImport'
 import { policies, refreshPolicies } from '../policies'
-import { currentGroup, nodesAdded, patchSettings, selectedProfile, settings, sortChosen, state, testNodes } from '../state'
+import { currentGroup, nodesAdded, onScreen, patchSettings, selectedProfile, settings, sortChosen, state, testNodes } from '../state'
 import { formatBytes, formatDuration, formatSpeed, groupName, latencyClass, latencyText, run, serverOf, toast, typeName } from '../util'
 
 const busy = ref(false)
@@ -50,16 +50,11 @@ function openRules() {
   state.page = 'settings'
 }
 
-// Results of the connect button, shown in the log card (bottom left) rather
-// than as a toast over the button itself.
-const message = ref<{ text: string; kind: 'ok' | 'bad' | 'plain'; seq: number } | null>(null)
-let messageTimer = 0
+// Results of the connect button: the toasts at the lower right, like every
+// other notice (a line under the cards took their room).
 function say(text: string, kind: 'ok' | 'bad' | 'plain') {
-  clearTimeout(messageTimer)
-  const seq = (message.value?.seq ?? 0) + 1
-  message.value = { text, kind, seq }
-  // failures stay until closed
-  if (kind !== 'bad') messageTimer = window.setTimeout(() => (message.value = null), 3000)
+  if (kind === 'bad') toast(text, 'error', { label: t('查看日志'), run: () => (state.page = 'logs') })
+  else toast(text, kind === 'ok' ? 'success' : 'info')
 }
 const tun = computed({
   get: () => !!settings.value?.tunEnabled,
@@ -113,15 +108,8 @@ async function testCurrentGroup() {
   state.page = 'nodes'
 }
 
-// The log card shows exactly as many whole lines as fit its current height:
-// a ResizeObserver recomputes the count whenever the window is resized.
-const LOG_LINE_PX = 20 // keep in sync with .mini-log line-height
-const logBox = ref<HTMLElement>()
-const fitLines = ref(6)
-const recentLogs = computed(() => state.logs.slice(-fitLines.value))
-const resizeObserver = new ResizeObserver(() => {
-  if (logBox.value) fitLines.value = Math.max(1, Math.floor(logBox.value.clientHeight / LOG_LINE_PX))
-})
+// the log is a link with the number of warnings and errors in it (W14)
+const warnings = computed(() => state.logs.filter((l) => /(WARN|ERROR|FATAL)|失败|错误/.test(l)).length)
 
 const quick = [
   { key: 'allowLan', label: t('允许局域网连接'), icon: 'nodes' },
@@ -142,18 +130,16 @@ const modeText = computed(() => {
 let timer = 0
 async function poll() {
   now.value = Date.now()
-  if (!running.value) return
+  if (!running.value || !onScreen.value) return
   if (Math.floor(now.value / 1000) % 2 !== 0) return
   const c = await api.getConnections().catch(() => null)
   if (c) session.value = { up: c.uploadTotal, down: c.downloadTotal, count: c.connections.length }
 }
 onMounted(() => {
   timer = window.setInterval(poll, 1000)
-  if (logBox.value) resizeObserver.observe(logBox.value)
 })
 onUnmounted(() => {
   clearInterval(timer)
-  resizeObserver.disconnect()
 })
 </script>
 
@@ -296,6 +282,11 @@ onUnmounted(() => {
       </div>
 
       <Card :title="t('快捷操作')" :index="3">
+        <template #actions>
+          <button class="btn ghost small" :class="{ warned: warnings }" @click="state.page = 'logs'">
+            <Icon :name="warnings ? 'warn' : 'logs'" :size="13" /> {{ warnings ? t('日志 · {0} 条警告', warnings) : t('日志') }} <Icon name="chevron" :size="12" />
+          </button>
+        </template>
         <div class="actions">
           <button class="action" @click="importClipboard">
             <Icon name="clipboard" :size="17" /><span>{{ t('从剪贴板导入') }}</span>
@@ -312,30 +303,7 @@ onUnmounted(() => {
         </div>
       </Card>
 
-      <Card :title="t('最近日志')" :index="4" class="grow">
-        <template #actions>
-          <button class="btn ghost small" @click="state.page = 'logs'">{{ t('查看全部') }} <Icon name="chevron" :size="12" /></button>
-        </template>
-        <div ref="logBox" class="mini-log mono">
-          <div v-for="(l, i) in recentLogs" :key="i" class="ellipsis">{{ l }}</div>
-          <div v-if="!recentLogs.length" class="faint">{{ t('暂无日志') }}</div>
-        </div>
-        <div class="log-foot">
-          <Transition name="msg">
-            <span v-if="message" :key="message.seq" class="msg" :class="message.kind" role="status" :title="message.text">
-              <Icon v-if="message.kind === 'ok'" name="check" :size="13" :stroke="2.6" />
-              <Icon v-else-if="message.kind === 'bad'" name="warn" :size="13" />
-              <span class="ellipsis">{{ message.text }}</span>
-              <template v-if="message.kind === 'bad'">
-                <button class="msg-link" @click="state.page = 'logs'">{{ t('查看日志') }}</button>
-                <button class="msg-x" :title="t('关闭')" @click="message = null"><Icon name="close" :size="12" /></button>
-              </template>
-            </span>
-          </Transition>
-          <span class="spacer" />
-          <ExitPill v-if="running" />
-        </div>
-      </Card>
+      <HomeModules />
     </main>
   </div>
 </template>
@@ -528,6 +496,7 @@ onUnmounted(() => {
 /* the log card takes the remaining height; newest lines stay at the bottom */
 /* Home never scrolls: every card fits the window and the log card takes the
    rest, its bottom edge lining up with the launch button on the left. */
+/* one fixed page: never a scroll bar; the cards below take what is left */
 .home-content {
   overflow: hidden;
   padding-bottom: 16px;
@@ -544,87 +513,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
 }
-.mini-log {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  font-size: 11.5px;
-  line-height: 20px;
-  color: var(--text-2);
-}
-.mini-log > div {
-  height: 20px;
-}
-/* connect results (left) and the exit pill (right) share one row, which is
-   always there so the log above does not jump */
-.log-foot {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 30px;
-  margin-top: 6px;
-}
-.msg {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 700;
-  background: color-mix(in srgb, var(--good) 13%, var(--card));
-  color: var(--good);
-}
-.msg.bad {
-  background: color-mix(in srgb, var(--bad) 12%, var(--card));
-  color: var(--bad);
-  padding-right: 5px;
-}
-.msg.plain {
-  background: var(--hover);
-  color: var(--text-2);
-}
-.msg-link,
-.msg-x {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: default;
-  padding: 2px 4px;
-  border-radius: 5px;
-  white-space: nowrap;
-}
-.msg-link {
-  text-decoration: underline;
-}
-.msg-x {
-  display: grid;
-  place-items: center;
-}
-.msg-x:hover {
-  background: color-mix(in srgb, var(--bad) 14%, transparent);
-}
-.msg-enter-active,
-.msg-leave-active {
-  transition: opacity 0.22s, transform 0.22s;
-}
-.msg-leave-active {
-  position: absolute;
-  left: 0;
-  max-width: 60%;
-}
-.msg-enter-from {
-  opacity: 0;
-  transform: translateY(6px);
-}
-.msg-leave-to {
-  opacity: 0;
-  transform: translateY(-6px);
+.warned {
+  color: var(--mid);
 }
 .mode-wrap {
   position: relative;

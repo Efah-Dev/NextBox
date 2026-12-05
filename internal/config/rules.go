@@ -55,6 +55,10 @@ func IsURLRuleSet(tag string) bool { return strings.HasPrefix(tag, "url-") }
 // rule sets of rule mode) to their addresses.
 func URLRuleSets(s store.Settings) map[string]string {
 	out := map[string]string{}
+	// the chosen ad-blocking list, in every mode
+	if u := adBlockURL(s); u != "" && s.BlockAds {
+		out[URLRuleSetTag(u)] = u
+	}
 	if s.RouteMode != "rule" {
 		return out
 	}
@@ -221,7 +225,7 @@ func (m matcher) domainRule() map[string]any {
 // in the other modes only ad blocking applies. Traffic that matches none
 // goes to the node (global and rule mode) or direct.
 func Entries(s store.Settings) []Entry {
-	ads := Entry{Source: "ads", Index: -1, Target: store.TargetBlock, matcher: matcher{sets: []string{adsRuleSet}}}
+	ads := Entry{Source: "ads", Index: -1, Target: store.TargetBlock, matcher: matcher{sets: []string{adsSet(s)}}}
 	if s.RouteMode != "rule" {
 		if s.BlockAds {
 			return []Entry{ads}
@@ -366,6 +370,10 @@ const ForeignSites = "geosite-geolocation-!cn"
 // "cn" scene).
 const ChinaSites = "geosite-cn"
 
+// ChinaIPs is the rule-set of addresses in mainland China (the IPs of the
+// "cn" scene).
+const ChinaIPs = "geoip-cn"
+
 // needsResolve reports whether a step matches IP addresses, so that domain
 // names are resolved before it (see Build).
 func needsResolve(entries []Entry) bool {
@@ -375,6 +383,26 @@ func needsResolve(entries []Entry) bool {
 		}
 	}
 	return false
+}
+
+// UsedNodes lists the nodes the settings send traffic to by themselves
+// (store.NodeTarget), for Input.Pinned.
+func UsedNodes(s store.Settings) []int64 {
+	seen := map[int64]bool{}
+	var out []int64
+	add := func(t string) {
+		if id := store.TargetNode(t); id != 0 && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, e := range Entries(s) {
+		add(e.Target)
+	}
+	if s.RouteMode == "rule" {
+		add(s.Final())
+	}
+	return out
 }
 
 // UsedPolicies lists the policy groups the settings send traffic to.
@@ -452,4 +480,16 @@ func setField(r map[string]any, key string, value any) {
 		return
 	}
 	r[key] = value
+}
+
+// PinnedNodes looks up the nodes of UsedNodes, for Input.Pinned; nodes that
+// are gone are left out (their rules use the selected node).
+func PinnedNodes(s store.Settings, lookup func(int64) (store.Profile, bool)) []store.Profile {
+	var out []store.Profile
+	for _, id := range UsedNodes(s) {
+		if p, ok := lookup(id); ok {
+			out = append(out, p)
+		}
+	}
+	return out
 }

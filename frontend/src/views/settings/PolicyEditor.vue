@@ -2,19 +2,18 @@
 // Creates or edits a policy group: which nodes it holds (by country, by
 // name keywords, or picked by hand) and how it chooses among them.
 import { t } from '../../i18n'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Modal from '../../components/Modal.vue'
 import Segmented from '../../components/Segmented.vue'
 import Flag from '../../components/Flag.vue'
 import Icon from '../../components/Icon.vue'
-import { api, rt, type LatencyResult, type Policy, type Profile, type SortDir } from '../../api'
+import { api, type Policy, type Profile } from '../../api'
 import { bareName, countryName, nodeCountry } from '../../country'
-import { latencyTest, settings, speedTest, startSpeedTest, state, testMode } from '../../state'
+import { latencyTest, settings, speedTest, state } from '../../state'
 import TestButton from '../../components/TestButton.vue'
 import SortChip from '../../components/SortChip.vue'
 import ResultCells from '../../components/ResultCells.vue'
-import { nextDir, nextDirHighFirst } from '../../sorting'
-import { flip } from '../../motion/flip'
+import { useTestedList } from '../../testedList'
 import { groupName, run, serverOf, toast, typeName } from '../../util'
 import HelpTip from '../../components/HelpTip.vue'
 import Reveal from '../../motion/Reveal.vue'
@@ -45,7 +44,7 @@ watch(open, async (o) => {
   if (!o) return
   form.value = props.policy ? { ...blank(), ...props.policy, members: [...(props.policy.members ?? [])] } : blank()
   search.value = ''
-  sortDir.value = ''
+  resetSort()
   custom.value = !intervals.includes(form.value.interval || 10)
   all.value = await api.getProfiles(0).catch(() => [])
   if (!form.value.country && countries.value.length) form.value.country = countries.value[0].code
@@ -81,62 +80,12 @@ const pickable = computed(() => {
   const q = search.value.trim().toLowerCase()
   return inScope.value.filter((p) => !q || p.name.toLowerCase().includes(q))
 })
-// ---- testing and sorting the nodes listed (as the node picker of Android):
-// by latency (normal → low to high → high to low) or by download speed
-// (normal → high to low → low to high); nodes without a result go last
-const sortBy = ref<'latency' | 'speed'>('latency')
-const sortDir = ref<SortDir>('')
+// testing and sorting the nodes listed (testedList.ts)
 const listEl = ref<HTMLElement>()
-const speedOf = (p: Profile) => speedTest.results.get(p.id)?.speed ?? 0
-function sorted(list: Profile[]) {
-  if (!sortDir.value) return list
-  const key = sortBy.value === 'speed' ? speedOf : (p: Profile) => p.latency
-  const ok = list.filter((p) => key(p) > 0).sort((a, b) => (sortDir.value === 'asc' ? key(a) - key(b) : key(b) - key(a)))
-  return [...ok, ...list.filter((p) => !(key(p) > 0))]
-}
-const dirFor = (by: 'latency' | 'speed') => (sortBy.value === by ? sortDir.value : '')
+const { sorted, dirFor, cycleSort, resetSort, testing, testListed, speedTesting, testSpeedListed } = useTestedList<Profile>(all, listEl, '.member', (): Profile[] => listed.value)
 const shownPick = computed(() => sorted(pickable.value))
 const shownMatched = computed(() => sorted(matched.value).slice(0, 100))
-const listed = computed(() => (form.value.match === 'manual' ? shownPick.value : shownMatched.value))
-// starting: from the click until the test's first event, so the button spins at once
-const starting = ref(false)
-const testing = computed(() => starting.value || !!latencyTest.mode)
-async function testListed() {
-  if (testing.value) return run(() => api.stopTest())
-  const ids = listed.value.map((p) => p.id)
-  if (!ids.length) return
-  starting.value = true
-  const stop = watch(() => latencyTest.mode, (m) => m && (starting.value = false))
-  await run(() => api.testLatency(ids, testMode(), ''))
-  stop()
-  starting.value = false
-}
-const speedTesting = computed(() => speedTest.running)
-function testSpeedListed() {
-  if (speedTesting.value) return run(() => api.stopTest())
-  return startSpeedTest(listed.value.map((p) => p.id))
-}
-async function cycleSort(by: 'latency' | 'speed') {
-  await flip(listEl.value, '.member', async () => {
-    const d = dirFor(by)
-    sortBy.value = by
-    sortDir.value = by === 'speed' ? nextDirHighFirst(d) : nextDir(d)
-    await nextTick()
-  })
-  listEl.value?.scrollTo({ top: 0, behavior: 'smooth' })
-}
-// the results come for every node, not only those of the group on the nodes page
-const offLatency = rt.on('latency', (r: LatencyResult) => {
-  const p = all.value.find((x) => x.id === r.id)
-  if (p && !r.skipped) p.latency = r.latency
-})
-const offCleared = rt.on('results-cleared', (c: { ids: number[]; latency: boolean }) => {
-  if (c.latency) for (const p of all.value) if (c.ids.includes(p.id)) p.latency = 0
-})
-onUnmounted(() => {
-  offLatency()
-  offCleared()
-})
+const listed = computed((): Profile[] => (form.value.match === 'manual' ? shownPick.value : shownMatched.value))
 
 const isMember = (id: number) => form.value.members?.includes(id)
 function toggleMember(id: number) {
@@ -274,6 +223,7 @@ async function save() {
           :title="speedTesting ? t('停止测速') : t('测列出节点的下载速度')"
           @click="testSpeedListed"
         />
+        <SortChip icon="download" :label="t('按下载排序')" :dir="dirFor('speed')" @click="cycleSort('speed')" />
         <TestButton
           icon="zap"
           :label="t('测延迟')"
@@ -285,7 +235,6 @@ async function save() {
           @click="testListed"
         />
         <SortChip icon="zap" :label="t('按延迟排序')" :dir="dirFor('latency')" @click="cycleSort('latency')" />
-        <SortChip icon="download" :label="t('按速度排序')" :dir="dirFor('speed')" @click="cycleSort('speed')" />
       </div>
       <div ref="listEl" class="member-list scroll">
         <Transition name="nb-fade" mode="out-in">

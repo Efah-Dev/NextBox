@@ -56,6 +56,9 @@ func (a *App) Connect() error {
 	defer a.opMu.Unlock()
 	err := a.startLocked()
 	a.emitState()
+	if err == nil {
+		go a.refreshAdList() // the chosen ad-blocking list, through the proxy now
+	}
 	return err
 }
 
@@ -127,6 +130,7 @@ func (a *App) startLocked() error {
 	}
 	if node != nil {
 		in.Policies = a.policyInputs(s)
+		in.Pinned = config.PinnedNodes(s, a.store.Profile) // rules sent to one node
 		if policy.ID != 0 {
 			in.Main = policy.ID
 			if !slices.ContainsFunc(in.Policies, func(pi config.PolicyInput) bool { return pi.Policy.ID == policy.ID }) {
@@ -145,6 +149,7 @@ func (a *App) startLocked() error {
 	if err != nil {
 		return err
 	}
+	a.watchLookups(in)
 
 	if policy.ID != 0 {
 		a.log(i18n.T("正在连接分组代理: ") + policy.Name)
@@ -404,7 +409,7 @@ func (a *App) switchNode(id int64) bool {
 // network and the TUN driver are still starting), so a start by Windows
 // waits longer for it.
 func (a *App) startCore(cfg map[string]any, api *core.API, viaService bool) (*core.Process, error) {
-	o := core.Options{OnLog: a.logs.Append}
+	o := core.Options{OnLog: a.coreLog}
 	if a.autoStarted && time.Since(sys.BootTime()) < 10*time.Minute {
 		o.ReadyTimeout = 45 * time.Second
 	}

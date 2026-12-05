@@ -596,6 +596,10 @@ html.mica .side {
 
 /* ---------------------------------------------------------------- badges & chips */
 
+.badge.plain {
+  background: var(--hover);
+  color: var(--text-2);
+}
 .badge {
   display: inline-flex;
   align-items: center;
@@ -908,4 +912,77 @@ input[type='radio']:focus-visible {
     font-size: 11.5px;
     color: var(--text-3);
   }
+}
+
+/* NextBox's own drop-down (dropList.ts: TargetSelect, DropSelect): the box
+   looks like a select; the list opens below it on the top layer */
+.select.drop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+  font-weight: 700;
+  cursor: default;
+}
+.select.drop.open {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft-2);
+}
+.select.drop:disabled {
+  opacity: 0.55;
+}
+.select.drop .val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.drop-list {
+  position: fixed;
+  z-index: 300;
+  overflow-y: auto;
+  padding: 5px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(10, 30, 70, 0.18);
+  transform-origin: top center;
+}
+.drop-list .head {
+  padding: 8px 10px 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+.drop-list .opt {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: default;
+}
+.drop-list .opt:hover,
+.drop-list .opt.kb {
+  background: var(--hover);
+}
+.drop-list .opt.sel {
+  color: var(--accent);
+  font-weight: 700;
+}
+.drop-list .mark {
+  width: 14px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
 }

@@ -141,6 +141,9 @@ export interface PromptInput {
   value: string
   placeholder?: string
   warn?: (value: string) => string
+  /** a line under the field */
+  hint?: string
+  mono?: boolean
 }
 
 /** Warns about plain-HTTP subscription URLs, which can be read or altered in transit. */
@@ -214,3 +217,16 @@ export function choiceDialog(
 
 /** A group's display name; the automatic default group follows the UI language. */
 export const groupName = (g?: { name: string; default?: boolean }) => (g ? (g.default ? t('默认分组') : g.name) : '')
+
+/**
+ * Makes room under el before a list opens below it (a drop-down near the
+ * bottom of a scrolled page would otherwise open upwards): the nearest
+ * scrolling container is scrolled up by what is missing.
+ */
+export function roomBelow(el: HTMLElement, need: number) {
+  let box: HTMLElement | null = el.parentElement
+  while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement
+  if (!box) return
+  const missing = need - (box.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)
+  if (missing > 0) box.scrollBy({ top: missing, behavior: 'instant' })
+}

@@ -16,7 +16,7 @@ var supportedOutbounds = map[string]bool{
 	"shadowsocks": true, "vmess": true, "vless": true, "trojan": true,
 	"hysteria": true, "hysteria2": true, "tuic": true, "anytls": true,
 	"socks": true, "http": true, "wireguard": true, "ssh": true, "shadowtls": true,
-	"naive": true,
+	"naive": true, "snell": true,
 }
 
 // ParseContent parses a subscription body or pasted text. It understands
@@ -28,8 +28,12 @@ func ParseContent(text string) ([]*Node, []string, error) {
 		return nil, nil, errors.New(i18n.T("内容为空"))
 	}
 	if strings.HasPrefix(text, "{") {
-		if nodes, skipped, err := parseSingBoxJSON(text); err == nil {
+		if nodes, skipped, err := parseSingBoxJSON(text); err == nil && (len(nodes) > 0 || len(skipped) > 0) {
 			return nodes, skipped, nil
+		}
+		// one sing-box outbound pasted on its own
+		if n, ok := singOutbound(text); ok {
+			return []*Node{n}, nil, nil
 		}
 	}
 	// a Clash config is never read as share links: its own errors are the
@@ -37,7 +41,7 @@ func ParseContent(text string) ([]*Node, []string, error) {
 	if looksClash(text) {
 		return parseClash(text)
 	}
-	if !strings.Contains(text, "://") {
+	if !strings.Contains(text, "://") && !hasSurgeSnell(text) {
 		decoded, err := decodeBase64(text)
 		if err != nil {
 			return nil, nil, errors.New(i18n.T("无法识别的订阅内容"))
@@ -49,12 +53,22 @@ func ParseContent(text string) ([]*Node, []string, error) {
 	}
 	var nodes []*Node
 	var skipped []string
+	surge := hasSurgeSnell(text)
 	for _, line := range strings.Split(text, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, "//") {
 			continue
 		}
-		n, err := Parse(line)
+		if surge && !strings.Contains(line, "://") && !isSurgeSnell(line) {
+			continue // the rest of a Surge config ([General], rules)
+		}
+		var n *Node
+		var err error
+		if isSurgeSnell(line) {
+			n, err = parseSurgeSnell(line)
+		} else {
+			n, err = Parse(line)
+		}
 		if err != nil {
 			skipped = append(skipped, linkLabel(line)+"："+err.Error())
 			continue
@@ -73,6 +87,9 @@ func ParseContent(text string) ([]*Node, []string, error) {
 // linkLabel names a share link in error messages without echoing secrets:
 // the protocol plus the node name when there is one.
 func linkLabel(line string) string {
+	if m := surgeSnellLine.FindStringSubmatch(line); m != nil {
+		return "snell「" + strings.TrimSpace(m[1]) + "」"
+	}
 	scheme, rest, _ := strings.Cut(line, "://")
 	if _, frag, ok := strings.Cut(rest, "#"); ok && frag != "" {
 		if name, err := url.PathUnescape(frag); err == nil {
@@ -461,6 +478,10 @@ func clashProxy(raw map[string]any) (*Node, error) {
 	case "anytls":
 		ob["type"] = "anytls"
 		ob["password"] = p.s("password")
+	case "snell":
+		if err := clashSnell(p, ob); err != nil {
+			return nil, err
+		}
 	case "socks5":
 		ob["type"] = "socks"
 		ob["version"] = "5"
@@ -515,4 +536,20 @@ func clashPorts(p cmap, ob map[string]any) {
 		}
 	}
 	ob["server_ports"] = ranges
+}
+
+// singOutbound reads a single sing-box outbound ({"type": "vless", …}).
+func singOutbound(text string) (*Node, bool) {
+	var ob map[string]any
+	if json.Unmarshal([]byte(text), &ob) != nil {
+		return nil, false
+	}
+	typ, _ := ob["type"].(string)
+	if !supportedOutbounds[typ] {
+		return nil, false
+	}
+	name, _ := ob["tag"].(string)
+	delete(ob, "tag")
+	delete(ob, "detour")
+	return &Node{Name: name, Outbound: ob}, true
 }

@@ -28,8 +28,14 @@ type Profile struct {
 	Speed      int64  `json:"speed,omitempty"`
 	SpeedError string `json:"speedError,omitempty"`
 	SpeedAt    int64  `json:"speedAt,omitempty"`
-	Upload     int64  `json:"upload"`
-	Download   int64  `json:"download"`
+	// Info marks an information entry of the subscription, not a node
+	// (IsInfo); set on the copies the store hands out, never saved.
+	Info bool `json:"info,omitempty"`
+	// The last unlock check (package unlock): one result per service, and when.
+	Unlock   []UnlockResult `json:"unlock,omitempty"`
+	UnlockAt int64          `json:"unlockAt,omitempty"`
+	Upload   int64          `json:"upload"`
+	Download int64          `json:"download"`
 
 	// Chain lists the member nodes of a chain proxy by ID, entry first and
 	// exit last. Type is TypeChain and Outbound is empty for such a profile.
@@ -49,6 +55,15 @@ type Profile struct {
 func (p *Profile) CopyResults(from Profile) {
 	p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = from.Latency, from.LatencyError, from.LatencyKind, from.TestedAt
 	p.Speed, p.SpeedError, p.SpeedAt = from.Speed, from.SpeedError, from.SpeedAt
+	p.Unlock, p.UnlockAt = from.Unlock, from.UnlockAt
+}
+
+// UnlockResult is what one service said about a node (package unlock).
+type UnlockResult struct {
+	Service string `json:"service"`
+	Status  string `json:"status"` // yes, partial, no, failed
+	Region  string `json:"region,omitempty"`
+	Note    string `json:"note,omitempty"`
 }
 
 // TypeChain is the Type of a chain proxy.
@@ -131,9 +146,14 @@ type ClashImport struct {
 	Groups bool `json:"groups"` // proxy-groups → policy groups (分组代理)
 	Rules  bool `json:"rules"`  // rules → rule sets, one per target
 	DNS    bool `json:"dns"`    // nameserver-policy and hosts → DNS overrides
-	// SubDNS takes the subscription's own DNS servers (Clash nameserver /
-	// proxy-server-nameserver, sing-box dns.servers) as Group.DNS.
-	SubDNS bool `json:"subDns"`
+	// SubDNS takes the server the subscription names for its nodes' names
+	// (Clash proxy-server-nameserver, a direct sing-box server) as
+	// Group.DNS.Resolver; SubRemote takes its other one (Clash nameserver, a
+	// sing-box server through the proxy) as Group.DNS.Remote. An airport's
+	// DNS may not answer every site, so the remote one is only taken when
+	// asked for (2.6.0; it came with SubDNS before).
+	SubDNS    bool `json:"subDns"`
+	SubRemote bool `json:"subRemote,omitempty"`
 }
 
 // SubscriptionInfo is parsed from the "subscription-userinfo" response header.
@@ -199,6 +219,9 @@ type Settings struct {
 
 	RouteMode string `json:"routeMode"` // global | rule | direct
 	BlockAds  bool   `json:"blockAds"`  // in every mode
+	// AdBlockSource is the list ads are blocked by (config.AdBlockSources):
+	// "" for the built-in one
+	AdBlockSource string `json:"adBlockSource,omitempty"`
 	// Rules and Scenes only apply in rule mode. Rules are checked in order;
 	// ad blocking and each scene have a place among them (KindAds,
 	// KindScene), so that the user decides what is checked first.
@@ -221,11 +244,14 @@ type Settings struct {
 	// switched off (scenes, ad blocking). Display only.
 	RouteView    string `json:"routeView,omitempty"`
 	RouteHideOff bool   `json:"routeHideOff,omitempty"`
-	// ResolveDNS is the DNS server that resolves domain names for the steps
-	// matching IP addresses (IP ranges, IP regions, "bypass mainland
-	// China"): ResolveRemote (the default, "" too) or ResolveDirect. Known foreign sites
-	// are never resolved for this (see config.ForeignSites).
-	ResolveDNS string `json:"bypassDns,omitempty"`
+	// ResolveDNS is how domain names are resolved for the steps matching IP
+	// addresses (IP ranges, IP regions, "bypass mainland China"):
+	// ResolveSmart (the default), ResolveRemote or ResolveDirect. Known
+	// foreign sites are never resolved for this (see config.ForeignSites).
+	ResolveDNS string `json:"bypassResolve,omitempty"`
+	// LegacyResolveDNS is the choice as saved before 2.6 ("bypassDns":
+	// remote or direct), read once by Normalize.
+	LegacyResolveDNS string `json:"bypassDns,omitempty"`
 
 	RemoteDNS string `json:"remoteDns"`
 	DirectDNS string `json:"directDns"`
@@ -269,9 +295,18 @@ type Settings struct {
 
 	SubUserAgent     string `json:"subUserAgent"`
 	SubUpdateByProxy bool   `json:"subUpdateByProxy"`
-	SubAutoUpdate    bool   `json:"subAutoUpdate"`  // refresh subscriptions in the background
-	SubUpdateHours   int    `json:"subUpdateHours"` // ... once they are older than this
-	AutoCheckUpdate  bool   `json:"autoCheckUpdate"`
+	SubAutoUpdate    bool   `json:"subAutoUpdate"`   // refresh subscriptions in the background
+	SubUpdateHours   int    `json:"subUpdateHours"`  // ... once they are older than this
+	AutoCheckUpdate  bool   `json:"autoCheckUpdate"` // before 2.6.0; see UpdateMode
+	// UpdateMode: "" checks GitHub once a day and asks whether to download a
+	// new version (2.6.0, on for everyone); UpdateOff does not check.
+	UpdateMode string `json:"updateMode,omitempty"`
+	// UpdateIgnored is a version the user chose to skip: it is not offered again.
+	UpdateIgnored string `json:"updateIgnored,omitempty"`
+	// The tray menu (Windows): groups left out of it, and its node list
+	// folded away.
+	TrayHiddenGroups []int64 `json:"trayHiddenGroups,omitempty"`
+	TrayNodesFolded  bool    `json:"trayNodesFolded,omitempty"`
 
 	CountrySource      string `json:"countrySource"`      // CountryExit or CountryServer
 	CountryNoticeShown bool   `json:"countryNoticeShown"` // the choice was explained once
@@ -316,6 +351,11 @@ const (
 const (
 	ResolveDirect = "direct" // the direct DNS: answers as the site is reached from here
 	ResolveRemote = "remote" // the remote DNS, through the proxy: never tampered with
+	// ResolveSmart asks the direct DNS first and keeps its answer when it is
+	// an address in mainland China (the CDN node nearest to here); any other
+	// answer (a foreign site, or a tampered one) is dropped and the remote
+	// DNS asked instead
+	ResolveSmart = "smart"
 )
 
 func DefaultSettings() Settings {
@@ -340,7 +380,7 @@ func DefaultSettings() Settings {
 		ThemeScale:       ThemeScale,
 		AutoStartConnect: true,
 		RuleSetMirror:    LocalRuleSetMirror,
-		ResolveDNS:       ResolveRemote,
+		ResolveDNS:       ResolveSmart,
 		RemoteDNS:        "https://1.1.1.1/dns-query",
 		DirectDNS:        "223.5.5.5",
 		Sniff:            true,
@@ -410,10 +450,15 @@ func (s *Settings) fillDefaults() {
 	if s.RuleSetMirror == "" {
 		s.RuleSetMirror = d.RuleSetMirror
 	}
-	// the remote DNS unless the direct one was chosen (it can answer blocked
-	// sites with wrong addresses, see config.ForeignSites)
-	if s.ResolveDNS != ResolveDirect {
-		s.ResolveDNS = ResolveRemote
+	// before 2.6 the choice was remote (the default) or direct: the direct
+	// one stays, the remote one becomes the smart one, which asks it for
+	// every site outside mainland China anyway
+	if s.ResolveDNS == "" && s.LegacyResolveDNS == ResolveDirect {
+		s.ResolveDNS = ResolveDirect
+	}
+	s.LegacyResolveDNS = ""
+	if s.ResolveDNS != ResolveDirect && s.ResolveDNS != ResolveRemote {
+		s.ResolveDNS = ResolveSmart
 	}
 	if s.RemoteDNS == "" {
 		s.RemoteDNS = d.RemoteDNS
@@ -461,3 +506,6 @@ func (s *Settings) fillDefaults() {
 		s.LogViewLimit = d.LogViewLimit
 	}
 }
+
+// UpdateOff is the UpdateMode that does not look for new versions.
+const UpdateOff = "off"

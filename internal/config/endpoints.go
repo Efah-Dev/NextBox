@@ -1,0 +1,33 @@
+package config
+
+// Since sing-box 1.13 WireGuard is an endpoint, not an outbound: it lives in
+// "endpoints", and rules, selectors and detours name it by its tag as they
+// would an outbound. Nodes are kept as one outbound map whatever their type
+// (WARP nodes are WireGuard ones); withEndpoints moves them when the config
+// is built.
+
+// endpointTypes are the node types that are endpoints.
+var endpointTypes = map[string]bool{"wireguard": true}
+
+// withEndpoints moves the endpoint nodes from cfg's outbounds to its endpoints.
+func withEndpoints(cfg map[string]any) {
+	outbounds, _ := cfg["outbounds"].([]any)
+	var keep, eps []any
+	for _, ob := range outbounds {
+		if m, ok := ob.(map[string]any); ok && endpointTypes[str(m["type"])] {
+			eps = append(eps, m)
+			continue
+		}
+		keep = append(keep, ob)
+	}
+	if len(eps) == 0 {
+		return
+	}
+	cfg["outbounds"] = keep
+	cfg["endpoints"] = eps
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
+}

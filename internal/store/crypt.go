@@ -194,26 +194,30 @@ func SummarizeData(raw []byte) (DataSummary, error) {
 // ImportData adds the node list of a backup. With replace the current list
 // is dropped first and the backup's IDs are kept; otherwise everything gets
 // new IDs, and a subscription that is already there is not added twice (its
-// nodes are matched by name). It returns how policy group IDs were mapped,
-// for the rules of the backup's settings.
-func (s *Store) ImportData(raw []byte, replace bool) (map[int64]int64, error) {
+// nodes are matched by name). It returns how policy group and node IDs were
+// mapped, for the rules of the backup's settings.
+func (s *Store) ImportData(raw []byte, replace bool) (IDMap, error) {
 	var in data
 	if err := json.Unmarshal(raw, &in); err != nil {
-		return nil, err
+		return IDMap{}, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.locked {
-		return nil, errors.New(i18n.T("配置已锁定"))
+		return IDMap{}, errors.New(i18n.T("配置已锁定"))
 	}
 	policyMap := map[int64]int64{}
+	profileMap := map[int64]int64{}
+	groupMap := map[int64]int64{}
 	if replace {
 		maxID := in.NextID
 		for _, g := range in.Groups {
 			maxID = max(maxID, g.ID)
+			groupMap[g.ID] = g.ID
 		}
 		for _, p := range in.Profiles {
 			maxID = max(maxID, p.ID)
+			profileMap[p.ID] = p.ID
 		}
 		for _, p := range in.Policies {
 			maxID = max(maxID, p.ID)
@@ -222,11 +226,9 @@ func (s *Store) ImportData(raw []byte, replace bool) (map[int64]int64, error) {
 		in.NextID = maxID
 		s.data = in
 		s.ensureGroupLocked()
-		return policyMap, s.saveDataLocked()
+		return IDMap{policyMap, profileMap, groupMap}, s.saveDataLocked()
 	}
 
-	groupMap := map[int64]int64{}
-	profileMap := map[int64]int64{}
 	existing := map[string]*Group{} // subscriptions by URL
 	for _, g := range s.data.Groups {
 		if g.URL != "" {
@@ -303,7 +305,15 @@ func (s *Store) ImportData(raw []byte, replace bool) (map[int64]int64, error) {
 	}
 	s.dropEmptyDefaultLocked()
 	s.ensureGroupLocked()
-	return policyMap, s.saveDataLocked()
+	return IDMap{policyMap, profileMap, groupMap}, s.saveDataLocked()
+}
+
+// IDMap says how the IDs of an imported backup were mapped: rules point at
+// policy groups and nodes by ID.
+type IDMap struct {
+	Policies map[int64]int64
+	Nodes    map[int64]int64
+	Groups   map[int64]int64
 }
 
 func groupKey(group int64, typ, name string) string {

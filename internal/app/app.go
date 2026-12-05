@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"nextbox/internal/autotest"
 	"nextbox/internal/clash"
+	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
 	"os"
 	"os/exec"
@@ -32,6 +33,8 @@ type App struct {
 	baseDir string
 	store   *store.Store
 	logs    *logBuffer
+	lookups config.LookupWatch // node names the core could not look up (nodedns.go)
+	upd     selfUpdate         // updating NextBox itself (selfupdate.go)
 
 	opMu      sync.Mutex // serialises connect / disconnect / restart
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory
@@ -102,6 +105,14 @@ func (a *App) startup(ctx context.Context) {
 		st, _ = store.Open(filepath.Join(os.TempDir(), "NextBox"))
 	}
 	a.store = st
+	a.afterUpdate()
+	// sorting by region: the detected country, else the one the name says
+	st.SetRegionFunc(func(p store.Profile) string {
+		if p.Country != "" {
+			return p.Country
+		}
+		return geo.Guess(p.Name)
+	})
 	s := st.Settings()
 	i18n.SetLang(s.Language)
 	a.logs.sink = func(line string) {
@@ -190,7 +201,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	quitting := a.quitting
 	a.mu.Unlock()
 	if !quitting && a.store != nil && a.store.Settings().CloseToTray && a.trayReady() {
-		wruntime.WindowHide(a.ctx)
+		a.hideWindow()
 		return true
 	}
 	return false
@@ -336,7 +347,14 @@ func (a *App) SaveSettings(s store.Settings) error {
 		go a.locateServers(nil, false)
 	}
 	if !sameJSON(config.RequiredRuleSets(old), config.RequiredRuleSets(s)) {
-		go a.ensureRuleSets() // for the rule tester, and a faster connect
+		go func() {
+			a.ensureRuleSets() // for the rule tester, and a faster connect
+			// a new ad-blocking list: the core started with the built-in one
+			// until the list was downloaded
+			if old.AdBlockSource != s.AdBlockSource && s.AdBlockSource != "" {
+				a.restartIfRunning()
+			}
+		}()
 	}
 	defer a.emitState()
 	if !a.isRunning() {
@@ -414,14 +432,22 @@ func (a *App) Quit() {
 // CloseWindow is the title bar close button.
 func (a *App) CloseWindow() {
 	if a.store.Settings().CloseToTray && a.trayReady() {
-		wruntime.WindowHide(a.ctx)
+		a.hideWindow()
 		return
 	}
 	a.Quit()
 }
 
+// hideWindow hides the window to the tray; the pages stop polling the core
+// until it is shown again (B6).
+func (a *App) hideWindow() {
+	wruntime.WindowHide(a.ctx)
+	wruntime.EventsEmit(a.ctx, "window-visible", false)
+}
+
 // ShowWindow brings the window back from the tray.
 func (a *App) ShowWindow() {
+	wruntime.EventsEmit(a.ctx, "window-visible", true)
 	wruntime.WindowShow(a.ctx)
 	wruntime.WindowUnminimise(a.ctx)
 	wruntime.WindowSetAlwaysOnTop(a.ctx, true)

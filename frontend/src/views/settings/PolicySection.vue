@@ -76,7 +76,7 @@ async function deletePicked() {
       <button class="btn small" @click="edit(null)"><Icon name="plus" :size="13" /> {{ t('新建分组') }}</button>
     </template>
     <p class="intro faint">
-      {{ t('把节点分成组，再在分流规则里指定某个网站走哪一组，例如 YouTube 走日本、Google 走美国。按地区或关键词建的组，订阅更新后会自动包含新节点。') }}
+      {{ t('把节点分成组，在分流规则里指定网站走哪一组；按地区或关键词建的组会自动包含新节点。') }}
     </p>
     <p v-if="usedHint && policies.list.length" class="warn-line"><Icon name="info" :size="13" /> {{ t('分组代理只在「规则分流」模式下生效。') }}</p>
 

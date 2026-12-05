@@ -10,6 +10,8 @@ const c = (cx: number, cy: number, r: number) => `<circle cx="${cx}" cy="${cy}" 
 const icons: Record<string, string> = {
   home: p('M3 11.5 12 4l9 7.5') + p('M5.5 10v10h5v-6h3v6h5V10'),
   nodes: c(12, 12, 9) + p('M3 12h18') + p('M12 3c3 3.5 3 14.5 0 18') + p('M12 3c-3 3.5-3 14.5 0 18'),
+  // services reachable through a node (the unlock check): a screen with a play mark
+  globe: p('M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 15.5z') + p('M10 8.5v5l4-2.5z') + p('M8 20h8'),
   connections: p('M4 8h14l-3.5-3.5') + p('M20 16H6l3.5 3.5'),
   logs: p('M6 3h9l4 4v14H6z') + p('M14 3v5h5') + p('M9 12.5h7') + p('M9 16.5h5'),
   settings: p('M4 7h9') + p('M18 7h2') + c(15.5, 7, 2.5) + p('M4 17h3') + p('M12 17h8') + c(9.5, 17, 2.5),
@@ -45,6 +47,7 @@ const icons: Record<string, string> = {
   tray: '<rect x="7" y="3.5" width="11" height="8" rx="1.5"/><rect x="3" y="15" width="18" height="5.5" rx="1.5"/>' + p('M15 17.75h.01') + p('M18 17.75h.01') + p('M12.5 11.5v3.5'),
   send: p('M21 3 3 10.2l7 2.8 2.8 7z') + p('M21 3 10 13'),
   grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+  pause: p('M9 5v14') + p('M15 5v14'),
   copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/>' + p('M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8'),
   info: c(12, 12, 9) + p('M12 11v6') + p('M12 7.5h.01'),
   warn: p('M12 4 2.5 20h19z') + p('M12 10v4.5') + p('M12 17.5h.01'),

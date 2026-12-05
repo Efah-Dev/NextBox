@@ -127,9 +127,9 @@ func TestMergeSettings(t *testing.T) {
 	}
 
 	s := store.DefaultSettings()
-	s.Rules = []store.Rule{{Kind: "suffix", Values: []string{"a.com"}, Target: store.PolicyTarget(7)}, {Kind: "suffix", Values: []string{"b.com"}, Target: store.PolicyTarget(8)}}
-	remapPolicies(&s, map[int64]int64{7: 42})
-	if s.Rules[0].Target != store.PolicyTarget(42) || s.Rules[1].Target != store.TargetProxy {
+	s.Rules = []store.Rule{{Kind: "suffix", Values: []string{"a.com"}, Target: store.PolicyTarget(7)}, {Kind: "suffix", Values: []string{"b.com"}, Target: store.PolicyTarget(8)}, {Kind: "suffix", Values: []string{"c.com"}, Target: store.NodeTarget(3)}, {Kind: "suffix", Values: []string{"d.com"}, Target: store.NodeTarget(4)}}
+	s.RemapTargets(store.IDMap{Policies: map[int64]int64{7: 42}, Nodes: map[int64]int64{3: 99}})
+	if s.Rules[0].Target != store.PolicyTarget(42) || s.Rules[1].Target != store.TargetProxy || s.Rules[2].Target != store.NodeTarget(99) || s.Rules[3].Target != store.TargetProxy {
 		t.Errorf("remap: %+v", s.Rules)
 	}
 }

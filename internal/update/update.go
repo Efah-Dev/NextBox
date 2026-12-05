@@ -15,8 +15,27 @@ import (
 var API = "https://api.github.com"
 
 type Release struct {
-	Version string // tag without the leading "v"
-	URL     string // release page
+	Version string  // tag without the leading "v"
+	URL     string  // release page
+	Notes   string  // the release notes (Markdown)
+	Assets  []Asset // the files of the release
+}
+
+// Asset is a file of a release.
+type Asset struct {
+	Name string
+	URL  string // the download address
+	Size int64
+}
+
+// Asset returns the release's file called name.
+func (r Release) Asset(name string) (Asset, bool) {
+	for _, a := range r.Assets {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return Asset{}, false
 }
 
 // Latest returns the newest published (non-draft, non-prerelease) release of
@@ -44,6 +63,12 @@ func Latest(ctx context.Context, client *http.Client, repo string) (Release, err
 	var v struct {
 		TagName string `json:"tag_name"`
 		HTMLURL string `json:"html_url"`
+		Body    string `json:"body"`
+		Assets  []struct {
+			Name string `json:"name"`
+			URL  string `json:"browser_download_url"`
+			Size int64  `json:"size"`
+		} `json:"assets"`
 	}
 	if err := json.Unmarshal(body, &v); err != nil {
 		return Release{}, err
@@ -51,7 +76,11 @@ func Latest(ctx context.Context, client *http.Client, repo string) (Release, err
 	if v.TagName == "" {
 		return Release{}, fmt.Errorf("GitHub: no release found for %s", repo)
 	}
-	return Release{Version: strings.TrimPrefix(v.TagName, "v"), URL: v.HTMLURL}, nil
+	rel := Release{Version: strings.TrimPrefix(v.TagName, "v"), URL: v.HTMLURL, Notes: v.Body}
+	for _, a := range v.Assets {
+		rel.Assets = append(rel.Assets, Asset{Name: a.Name, URL: a.URL, Size: a.Size})
+	}
+	return rel, nil
 }
 
 // Newer reports whether version latest is newer than current. Versions look

@@ -12,16 +12,18 @@
 
 ### Nodes and subscriptions
 
-- **Protocols**: Shadowsocks (incl. ShadowTLS and Clash.Meta's gost-plugin), VMess, VLESS (incl. Reality / Vision), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, SOCKS, HTTP
+- **Protocols**: Shadowsocks (incl. ShadowTLS and Clash.Meta's gost-plugin), VMess, VLESS (incl. Reality / Vision), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell (v4, v5, v6), WireGuard, SOCKS, HTTP; a Cloudflare WARP node can be created with one click
 - **Subscriptions**: Base64 link lists, Clash / Clash.Meta YAML, sing-box JSON; a Clash subscription's proxy-providers are downloaded too; used traffic and expiry date; optional automatic updates. Updates keep your order and add new nodes at the end
 - **Clash conversion**: the groups of a subscription become policy groups, its rules become rule sets (one per target), its DNS settings DNS overrides; you tick what to take the first time (rules are off by default), and it follows every update. *Clash subscription content* in the group menu chooses again
 - **Subscription DNS**: when a subscription names its provider's own DNS servers, the import offers them; they are used only for that subscription's nodes, without touching other subscriptions or the global DNS. Switch them per subscription in *Settings → DNS → Subscription DNS*
 - **Import**: Ctrl+V, the Import button or a file dropped on the window; NextBox tells subscription links, node links, Clash / sing-box configs and NextBox backups apart, and names a subscription from its link or server (it asks only when neither has a name)
-- **Nodes**: edit common fields in a form or the full sing-box outbound JSON; list or grid view, right-click a node for its actions; drag to reorder, or sort by name, protocol, server or latency from the column headers (the grid view: the toolbar); select several to test, copy share links or delete; search; remove duplicates; export share links
-- **Flags and search by country**: a flag in front of every node, from the exit IP by default or the server IP; searching "Hong Kong" finds HK, 🇭🇰 and 香港
+- **Nodes**: edit common fields in a form or the full sing-box outbound JSON; list or grid view, right-click a node for its actions; drag to reorder, or sort by name, protocol, region, latency or download speed (a second click turns it around, a third turns it off; right-click a column header for the sort menu); select several to test, copy share links or delete; search; remove duplicates; export share links
+- **Flags and search by region**: a flag in front of every node, from the exit IP by default or the server IP; searching "Hong Kong" finds HK, 🇭🇰 and 香港
 - **Chain proxies**: traffic through 2 to 8 nodes in turn, members from any group, the whole chain can be tested before saving
 - **Switching without dropping**: the nodes of a group are loaded at once, so switching does not restart the core or break open connections
 - **Latency tests**: one click tests the way the settings say, by URL (the default for new installs) or TCP; UDP protocols and chains always use the URL test. After testing a whole group the nodes go back to the order of the subscription, are sorted by latency or stay as they are, asked once on the first test and changed later in *Settings → Subscriptions & tests*
+- **Info entries**: usage and expiry entries of a subscription are marked "Info"; they cannot be selected and are left out of tests
+- **Unlock check**: whether a node can use Netflix, Disney+, YouTube Premium, ChatGPT, Gemini and TikTok; the results are kept on the node, and the home page shows those of the node in use
 - **Download speed test**: downloads a test file through one node after another; the time and data per node can be set (10 s / 50 MB by default), and so can the file. Latency and speed results are kept on the nodes and can be cleared from the test menu
 
 ### Routing
@@ -34,25 +36,27 @@
 - **Rules**: by site category, domain, IP region, IP range or program, or in a text mode; rules can be named
 - **Rule sets**: domains, IPs, programs, site categories, IP regions and online sing-box rule-sets or Clash rule providers (YAML / text) in one named set with one target; bulk paste
 - **Right click on a connection**: add it to a rule set or make a new rule, by the site with its subdomains, the full name or the program; undo right away
-- **Bypass mainland China**: built-in Chinese domain and IP rules, no download. Known foreign sites and sites on the mainland China list are not resolved; the rest are resolved with the remote DNS through the proxy (default, never poisoned) or the direct DNS
-- **Policy groups**: group nodes by region, name keywords or by hand, use the fastest or a chosen one, and send different sites through different groups; you can also connect through a policy group (traffic is still counted per node), and an automatic group has its own test interval and is tested again right after a network change
-- **Ad blocking**: in every route mode
+- **Bypass mainland China**: built-in Chinese domain and IP rules, no download. Known foreign sites and sites on the mainland China list are not resolved; the rest are resolved smartly (default: the direct DNS first, its answer kept when it is in mainland China, else the remote DNS through the proxy), with the remote DNS through the proxy (never poisoned) or with the direct DNS
+- **Policy groups**: group nodes by region, name keywords or by hand, use the fastest or a chosen one, and send different sites through different groups; you can also connect through a policy group (traffic is still counted per node), and an automatic group has its own test interval and is tested again right after a network change; a policy group card on the node page tests and sorts its own nodes by latency and download speed
+- **Ad blocking**: in every route mode; the list can be the built-in one, anti-AD, AdRules, 217heidai (full or lite) or AWAvenue; a third-party list downloads in the background after connecting and updates once a day
+- **A single node**: rules, rule sets and route steps can send their traffic to one node, besides direct, proxy, block and the policy groups
 
 ### Connection and system
 
 - **System proxy**: set on connect (also for PPPoE and VPN connections); restored on disconnect, quit, a core crash, logoff or shutdown
 - **TUN mode**: captures all traffic. The optional service mode needs administrator approval once, then TUN works without running NextBox elevated; *TUN exclusions* keep Tailscale, ZeroTier and similar networks out of TUN; optional FakeIP
-- **DNS**: remote DNS through the proxy, direct DNS locally; UDP / TCP / DoT / DoQ / DoH / DoH3. **DNS overrides** send chosen domains to another DNS server or give them fixed IPs
-- **Exit info**: the home page shows the exit IP (masked), country, network (ASN) and a status light; the check goes straight through the node in use, whatever the rules say; when the test URL does not open a fallback URL is tried: yellow means the node works but the test URL does not open, red that the node does not answer; a failure is retried after 3 seconds, then every 30 seconds
+- **DNS**: remote DNS through the proxy, direct DNS locally; UDP / TCP / DoT / DoQ / DoH / DoH3. **DNS overrides** send chosen domains to another DNS server or give them fixed IPs; the **DNS query path** at the bottom of the page shows, in the order the core uses, which DNS answers which domains
+- **Exit info**: the home page shows the exit IP (masked), region, network (ASN) and a status light; the check goes straight through the node in use, whatever the rules say; when the test URL does not open a fallback URL is tried: yellow means the node works but the test URL does not open, red that the node does not answer; a failure is retried after 3 seconds, then every 30 seconds
+- **Home page**: its lower half shows the exit with its unlock results and how the traffic of this connection was routed (through the proxy or direct, and the routing steps used most)
 - **Start with Windows**: shows whether it really works, with the reason and a fix when it does not; with service mode the service starts NextBox at logon
-- **Tray**: stays in the tray when closed; the right-click menu connects and disconnects, switches the system proxy, TUN and the route mode, and picks a node per subscription (each with a latency test button) or a policy group; it follows the dark theme, and what it shows can be chosen in Settings
+- **Tray**: stays in the tray when closed; the right-click menu connects and disconnects, switches the system proxy, TUN and the route mode, and picks a node per subscription (each with a latency test button) or a policy group; it follows the dark theme, and what it shows can be chosen in Settings; its node list can be folded, and you choose which groups it shows
 - **Hotkeys**: system-wide keys for connect, system proxy, TUN, route mode, show window and latency test; none are set by default
-- **Connections and logs**: live connections with the matched rule and exit node; log filter; optional log files
+- **Connections and logs**: live connections with the matched rule and exit node; log filter; logs can be selected and copied (the list stands still meanwhile), and a right click copies the line, the selection or everything; optional log files
 
 ### Data and look
 
 - **Backups and encryption**: export / import nodes and subscriptions, routing rules, appearance and other settings (each optional), AES-256 with a password, the same format as Android; nodes and subscriptions can also be stored encrypted
-- **Updates**: check NextBox and the sing-box core in *Settings → About*; optional automatic check (off by default), only a notice
+- **Updates**: check for a new version in *Settings → About*; optional automatic check (off by default). A new version is downloaded after you agree (through the proxy while connected), with progress and cancel; it is checked, NextBox restarts to replace its files, and the service is updated too when installed
 - **Appearance**: light / dark / system, adjustable levels, custom accent colour; one- or two-colour themes; a Mica background on Windows 11; Noto Sans SC
 - **Settings search**: top left of the settings page (Ctrl+F)
 - **Languages**: Simplified Chinese, Traditional Chinese, English
@@ -63,7 +67,7 @@
 
 | | |
 |---|---|
-| Version | **sing-box 1.14.6**, `stable` branch (tag [`v1.14.6`](https://github.com/SagerNet/sing-box/tree/v1.14.6)) |
+| Version | **sing-box 1.14.7**, `stable` branch (tag [`v1.14.7`](https://github.com/SagerNet/sing-box/tree/v1.14.7)) |
 | Toolchain | Go 1.27.3, `windows/amd64`, CGO off |
 | Build tags | `with_gvisor, with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
 
@@ -96,7 +100,7 @@ Encrypted "with the Windows account", `profiles.json` opens only in this account
 **Does the service need updating after updating NextBox?** Yes. *Settings → TUN mode* shows *Update service* when the versions differ.
 
 **A Chinese site still goes through the proxy with the bypass on?** Sites on the mainland China list go direct; others are resolved first and judged by the region of their IP.
-The default remote DNS is never poisoned, but a few Chinese sites on foreign CDNs may look foreign. Add a "domain → direct" rule, or switch the resolving to the direct DNS on the home page (it warns first).
+The default smart resolve asks the direct DNS first, so Chinese sites get the address nearest to you; if one still looks foreign, add a "domain → direct" rule.
 
 **What is subscription DNS?** Some providers name their own DNS servers in Clash or sing-box subscriptions. NextBox offers them on import (ticked by default);
 while one of that subscription's nodes is connected they replace the remote DNS, and they look up its nodes' addresses. Other subscriptions are not affected. *Settings → DNS* switches it off or sets it by hand.
@@ -131,11 +135,12 @@ Switching to another group, editing a node or changing settings such as the rout
 
 ## What each version added
 
+- **2.6.0**: smart resolve, the DNS query path, tests and sorting on policy group cards, copying logs, in-app updates, unlock check, WARP nodes, Snell, rules to a single node, ad-blocking lists, home page cards, node domain DNS, sing-box 1.14.7
 - **2.5.0**: tray menu, hotkeys, drag-and-drop import, grid view, download speed test, connecting through a policy group, sing-box 1.14.5
 - **2.4.0**: Clash conversion, subscription DNS, DNS overrides, rules from the connections page, sorting by latency after a test, updates keep the order, appearance in backups
 - **2.3.0**: rule sets, service mode, matched rules on the connections page, picking programs, settings search
 - **2.2.0**: service catalog, several site categories at once, removing duplicates, ASN of the exit IP
 - **2.1.0**: NaiveProxy, route path, TUN exclusions
 - **2.0.0**: policy groups, new routing rules, backups and encryption, FakeIP, autostart check
-- **1.2.0**: chain proxies, drag to reorder, flags and search by country
+- **1.2.0**: chain proxies, drag to reorder, flags and search by region
 - **1.1.0**: switching without dropping, automatic subscription updates, update check

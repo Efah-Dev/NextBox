@@ -12,7 +12,10 @@ const (
 	SortByName   = "name"
 	SortByType   = "type"
 	SortByServer = "server"
-	SortByRegion = "region" // needs SetRegionFunc (NextBox for Android)
+	SortByRegion = "region" // needs SetRegionFunc
+	// SortBySpeed is the saved download speed; untested and failed nodes stay
+	// last in both directions, as with latency
+	SortBySpeed = "speed"
 )
 
 // Directions of a sort (Group.SortDir); "" is the group's normal order: the
@@ -102,6 +105,20 @@ func (s *Store) sortLocked(g *Group, items []*Profile, by, dir string) {
 				ka, kb = -ka, -kb
 			}
 			return ka - kb
+		}
+		desc = false
+	case SortBySpeed:
+		// reversed here: nodes without a speed stay last
+		fastFirst := desc
+		cmp = func(a, b *Profile) int {
+			ka, kb := speedKey(a), speedKey(b)
+			if ka < 0 || kb < 0 {
+				return int(kb>>63) - int(ka>>63) // -1 (none) sorts after any speed
+			}
+			if fastFirst {
+				return cmpInt64(kb, ka)
+			}
+			return cmpInt64(ka, kb)
 		}
 		desc = false
 	case SortByType:
@@ -223,4 +240,22 @@ func (s *Store) SortAfterTest(groupID int64, choice string) error {
 		return s.SortGroup(groupID, "", "")
 	}
 	return nil
+}
+
+// speedKey is a node's measured download speed, -1 when it has none.
+func speedKey(p *Profile) int64 {
+	if p.SpeedAt == 0 || p.SpeedError != "" || p.Speed <= 0 {
+		return -1
+	}
+	return p.Speed
+}
+
+func cmpInt64(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }

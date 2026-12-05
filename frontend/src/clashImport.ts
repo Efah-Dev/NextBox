@@ -17,7 +17,7 @@ export const clashDialog = reactive({
   name: '',
   info: null as ClashInfo | null,
   // rules are not taken by default: they would change the user's own routing
-  opt: { groups: true, rules: false, dns: true, subDns: true } as ClashImport,
+  opt: { groups: true, rules: false, dns: true, subDns: true, subRemote: false } as ClashImport,
 })
 
 /**
@@ -46,11 +46,12 @@ export async function askClash(groupId: number, fetch = false, onlyNew = false) 
     groupId,
     name: g?.name ?? '',
     info,
-    // the subscription's own DNS is taken by default: it is only offered
-    // when the config names a server that is not a public one
+    // the server the subscription names for its nodes is taken by default
+    // (only offered when it is not a public one); its remote DNS is not: an
+    // airport's DNS may not answer every site
     opt: info.current
       ? { ...info.current }
-      : { groups: !!info.preview.groups?.length, rules: false, dns: info.preview.dns > 0, subDns: !!info.preview.subDns },
+      : { groups: !!info.preview.groups?.length, rules: false, dns: info.preview.dns > 0, subDns: !!info.preview.subDns?.resolver, subRemote: false },
   })
 }
 

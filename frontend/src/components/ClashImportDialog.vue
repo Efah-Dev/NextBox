@@ -17,9 +17,6 @@ const showSkipped = ref(false)
 // a sing-box subscription brings only its DNS servers
 const isClash = computed(() => !!(groups.value.length || p.value?.ruleTotal || p.value?.dns))
 const subDns = computed(() => p.value?.subDns)
-const subDnsLines = computed(() =>
-  [subDns.value?.remote && t('远程 DNS：{0}', subDns.value.remote), subDns.value?.resolver && t('节点域名：{0}', subDns.value.resolver)].filter(Boolean) as string[],
-)
 
 const groupNames = computed(() => {
   const g = groups.value
@@ -61,13 +58,21 @@ const groupNames = computed(() => {
         </span>
       </label>
       </template>
-      <label v-if="subDns" class="row" :class="{ on: clashDialog.opt.subDns }">
+      <label v-if="subDns?.resolver" class="row" :class="{ on: clashDialog.opt.subDns }">
         <input v-model="clashDialog.opt.subDns" type="checkbox" />
         <span class="what">
-          <b>{{ t('订阅自带的 DNS → 这个订阅的专属 DNS') }}</b>
-          <span v-for="l in subDnsLines" :key="l" class="faint mono ellipsis" :title="l">{{ l }}</span>
+          <b>{{ t('订阅自带的 DNS → 解析这个订阅的节点地址') }}</b>
+          <span class="faint mono ellipsis" :title="subDns.resolver">{{ subDns.resolver }}</span>
         </span>
         <span class="faint note">{{ t('只用于这个订阅的节点') }}</span>
+      </label>
+      <label v-if="subDns?.remote" class="row" :class="{ on: clashDialog.opt.subRemote }">
+        <input v-model="clashDialog.opt.subRemote" type="checkbox" />
+        <span class="what">
+          <b>{{ t('订阅自带的远程 DNS → 连接它的节点时代替远程 DNS') }}</b>
+          <span class="faint mono ellipsis" :title="subDns.remote">{{ subDns.remote }}</span>
+          <span class="faint">{{ t('机场的 DNS 可能不回答部分网站，一般不用打开') }}</span>
+        </span>
       </label>
     </div>
     <div v-if="skipped.length" class="skipped">
@@ -82,7 +87,7 @@ const groupNames = computed(() => {
       </Reveal>
     </div>
     <template #footer>
-      <button class="btn" @click="applyClash({ groups: false, rules: false, dns: false, subDns: false })">{{ t('只导入节点') }}</button>
+      <button class="btn" @click="applyClash({ groups: false, rules: false, dns: false, subDns: false, subRemote: false })">{{ t('只导入节点') }}</button>
       <button class="btn primary" @click="applyClash({ ...clashDialog.opt })">{{ t('导入') }}</button>
     </template>
   </Modal>

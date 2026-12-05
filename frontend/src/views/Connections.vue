@@ -2,14 +2,13 @@
 import { t } from '../i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import ContextMenu, { type CtxItem } from '../components/ContextMenu.vue'
-import { addNewSet, addRule, addToSet, connMatches, type ConnMatch } from '../connRules'
+import { addNewSet, addRule, addToSet, connMatches, exitOf, matchLabel, ruleText, type ConnMatch } from '../connRules'
 import Icon from '../components/Icon.vue'
 import { api, rt, type Connection } from '../api'
-import { state } from '../state'
+import { onScreen, state } from '../state'
 import { formatBytes, formatDuration, formatSpeed, run, toast } from '../util'
 import Flag from '../components/Flag.vue'
-import { bareName, guessCountry } from '../country'
-import { policies, refreshPolicies, ruleTitle, sceneInfo, targetLabel, targetOptions } from '../policies'
+import { policies, refreshPolicies, targetLabel, targetOptions } from '../policies'
 
 interface Row extends Connection {
   upSpeed: number
@@ -60,37 +59,6 @@ const filtered = computed(() => {
 const target = (c: Connection) =>
   (c.metadata.host || c.metadata.destinationIP) + ':' + c.metadata.destinationPort
 const processName = (p: string) => p.split(/[\\/]/).pop()?.replace(/ \(.*\)$/, '') ?? ''
-const ruleText = (r: string) => r.replace(/ => .*$/, '')
-
-/** The routing step the connection took, the way the rules page names it. */
-function matchLabel(c: Connection): { text: string; tag?: string } {
-  const m = c.match
-  switch (m?.source) {
-    case 'rule':
-      return { text: ruleTitle({ kind: m.kind ?? '', values: m.values, name: m.name, app: m.app, count: m.count }), tag: m.kind === 'set' ? t('规则集') : undefined }
-    case 'scene':
-      return { text: sceneInfo(m.scene ?? '').label, tag: t('场景') }
-    case 'private':
-      return { text: t('局域网和本机地址') }
-    case 'excluded':
-      return { text: t('TUN 排除网段') }
-    case 'dns':
-      return { text: t('DNS 查询') }
-    case 'final':
-      return { text: t('其余流量') }
-  }
-  return { text: ruleText(c.rule) || '—' }
-}
-
-/** Where the connection leaves: the node (through a policy group: "group → node"), or direct. */
-function exitOf(c: Connection): { text: string; code: string; direct: boolean } {
-  const hops = [...(c.chains ?? [])].reverse().filter((h) => !h.startsWith('nb-step:') && h !== 'proxy')
-  const last = hops[hops.length - 1] ?? ''
-  if (last === 'direct' || !hops.length) return { text: t('直连'), code: '', direct: true }
-  // node names often start with a flag emoji: the flag in front shows it
-  return { text: hops.map(bareName).join(' → '), code: guessCountry(last), direct: false }
-}
-
 // ---- right click: make a rule from a connection
 const menu = ref<{ x: number; y: number; c: Connection; matches: ConnMatch[] } | null>(null)
 const pickedMatch = ref(0)
@@ -157,7 +125,7 @@ const menuItems = computed<CtxItem[]>(() => {
 let timer = 0
 onMounted(() => {
   refresh()
-  timer = window.setInterval(refresh, 1000)
+  timer = window.setInterval(() => onScreen.value && refresh(), 1000)
 })
 onUnmounted(() => clearInterval(timer))
 </script>

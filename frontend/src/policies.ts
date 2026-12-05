@@ -5,12 +5,24 @@ import { currentLang, t } from './i18n'
 import { countryName, countryTerms } from './country'
 import { pinyinInitials } from './pinyin'
 import type { PickOption } from './components/MultiPick.vue'
-import { api, type ItemKind, type PolicyView, type RuleItem, type RuleKind, type StepKind, type Target } from './api'
+import { api, type ItemKind, type PolicyView, type Profile, type RuleItem, type RuleKind, type StepKind, type Target } from './api'
 import { services } from './services'
 import { confirmDialog, run } from './util'
 import { testMode } from './state'
 
 export const policies = reactive({ list: [] as PolicyView[], loaded: false })
+
+/** The ad-blocking lists (B11), from NextBox: id "" is the built-in one. */
+export const adSources = reactive({ list: [{ id: '', name: '', url: '', note: '' }] as { id: string; name: string; url: string; note: string }[] })
+export async function loadAdSources() {
+  if (adSources.list.length > 1) return
+  adSources.list = await api.adBlockSources().catch(() => adSources.list)
+}
+/** What the chosen ad-blocking list is, for the step's second line. */
+export function adSourceNote(id?: string) {
+  const s = adSources.list.find((x) => x.id === (id ?? ''))
+  return s?.id ? t(s.note) : t('常见的广告和跟踪域名')
+}
 
 export async function refreshPolicies() {
   policies.list = await api.getPolicies().catch(() => [])
@@ -41,6 +53,33 @@ export function testPolicies(ids: number[]) {
 
 export const policyId = (target: Target) => (target.startsWith('policy:') ? Number(target.slice(7)) : 0)
 
+/** The node a target sends traffic to by itself ("node:12"), or 0. */
+export const nodeId = (target: Target) => (target.startsWith('node:') ? Number(target.slice(5)) : 0)
+export const nodeTarget = (id: number): Target => 'node:' + id
+
+/** The names of all nodes, for the targets that name one (loaded on demand). */
+export const nodeNames = reactive(new Map<number, string>())
+/** the nodes by ID (for a node target's flag), loaded with nodeNames */
+export const nodeById = reactive(new Map<number, Profile>())
+const names = reactive({ loaded: false })
+let namesLoading: Promise<void> | null = null
+export function loadNodeNames(force = false) {
+  if (namesLoading && !force) return namesLoading
+  namesLoading = api
+    .getProfiles(0)
+    .then((ps) => {
+      nodeNames.clear()
+      nodeById.clear()
+      for (const p of ps) {
+        nodeNames.set(p.id, p.name)
+        nodeById.set(p.id, p)
+      }
+      names.loaded = true
+    })
+    .catch(() => {})
+  return namesLoading
+}
+
 /** The choices for where traffic goes. */
 export function targetOptions(withBlock = true) {
   return [
@@ -60,11 +99,18 @@ export function targetLabel(target: Target): string {
     case 'block':
       return t('拦截')
   }
+  const n = nodeId(target)
+  if (n) {
+    loadNodeNames()
+    const name = nodeNames.get(n)
+    return name ?? (names.loaded ? t('已删除的节点') : '…')
+  }
   const p = policies.list.find((x) => x.id === policyId(target))
   return p ? p.name : t('已删除的分组代理')
 }
 
-export const targetClass = (target: Target) => (target === 'direct' ? 'to-direct' : target === 'block' ? 'to-block' : 'to-proxy')
+export const targetClass = (target: Target) =>
+  target === 'direct' ? 'to-direct' : target === 'block' ? 'to-block' : nodeId(target) ? 'to-proxy to-node' : 'to-proxy'
 
 // ---- rules ----
 

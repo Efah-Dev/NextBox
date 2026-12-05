@@ -66,6 +66,14 @@ func Open(dir string) (*Store, error) {
 		if g.Usage != nil && g.UsageAt == 0 {
 			g.UsageAt = g.UpdatedAt
 		}
+		// sorting by server was dropped in 2.6.0: back to the normal order
+		if g.SortBy == SortByServer {
+			g.SortBy, g.SortDir = "", ""
+		}
+		// the subscription's remote DNS taken before SubRemote existed stays in use
+		if g.Clash != nil && g.Clash.SubDNS && !g.Clash.SubRemote && g.DNS != nil && g.DNS.Remote != "" {
+			g.Clash.SubRemote = true
+		}
 	}
 	return s, nil
 }
@@ -291,7 +299,7 @@ func (s *Store) Profiles(groupID int64) []Profile {
 	out := []Profile{}
 	for _, p := range s.data.Profiles {
 		if groupID == 0 || p.GroupID == groupID {
-			out = append(out, *p)
+			out = append(out, handOut(p))
 		}
 	}
 	return out
@@ -301,7 +309,7 @@ func (s *Store) Profile(id int64) (Profile, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if p := s.profileLocked(id); p != nil {
-		return *p, true
+		return handOut(p), true
 	}
 	return Profile{}, false
 }
@@ -312,14 +320,22 @@ func (s *Store) ProfilesByIDs(ids []int64) []Profile {
 	out := []Profile{}
 	for _, id := range ids {
 		if p := s.profileLocked(id); p != nil {
-			out = append(out, *p)
+			out = append(out, handOut(p))
 		}
 	}
 	return out
 }
 
+// handOut is the copy of a node the store gives out, with Info set.
+func handOut(p *Profile) Profile {
+	c := *p
+	c.Info = c.IsInfo()
+	return c
+}
+
 // SaveProfile inserts the profile when ID is 0, otherwise replaces it.
 func (s *Store) SaveProfile(p Profile) (Profile, error) {
+	p.Info = false
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.groupLocked(p.GroupID) == nil {
@@ -568,6 +584,15 @@ func (s *Store) SetSpeed(id int64, speed int64, errMsg string, at int64) {
 	}
 }
 
+// SetUnlock records an unlock check; call Flush afterwards to persist it.
+func (s *Store) SetUnlock(id int64, results []UnlockResult, at int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.profileLocked(id); p != nil {
+		p.Unlock, p.UnlockAt = results, at
+	}
+}
+
 // ClearResults forgets the latency and / or download speed results of the
 // given nodes and saves; it returns how many nodes had a result to clear.
 func (s *Store) ClearResults(ids []int64, latency, speed bool) (int, error) {
@@ -623,8 +648,12 @@ func (s *Store) SelectedID() int64 {
 func (s *Store) SetSelected(id int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if id != 0 && s.profileLocked(id) == nil {
+	p := s.profileLocked(id)
+	if id != 0 && p == nil {
 		return errors.New(i18n.T("节点不存在"))
+	}
+	if p != nil && p.IsInfo() {
+		return errors.New(i18n.T("这是订阅里的信息条目，不是节点"))
 	}
 	s.data.SelectedID = id
 	s.data.SelectedPolicy = 0 // picking a node stops using a policy group
@@ -759,7 +788,7 @@ func (s *Store) SetGroupDNS(id int64, d *GroupDNS) error {
 	}
 	g.DNS = d
 	if g.Clash != nil {
-		g.Clash.SubDNS = false
+		g.Clash.SubDNS, g.Clash.SubRemote = false, false
 	}
 	return s.saveDataLocked()
 }
@@ -776,7 +805,9 @@ func (s *Store) UseSubscriptionDNS(id int64, on bool) error {
 	if g.Clash == nil {
 		g.Clash = &ClashImport{}
 	}
+	// the switch in Settings → DNS takes all of it
 	g.Clash.SubDNS = on && !g.SuggestedDNS.Empty()
+	g.Clash.SubRemote = g.Clash.SubDNS
 	g.DNS = nil
 	if g.Clash.SubDNS {
 		d := *g.SuggestedDNS

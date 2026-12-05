@@ -16,7 +16,12 @@ const filled = (d?: GroupDNS | null) => !!(d && (d.remote || d.resolver))
 const addrs = (d: GroupDNS) => [d.remote && t('远程 {0}', d.remote), d.resolver && t('节点域名 {0}', d.resolver)].filter(Boolean) as string[]
 
 function status(g: Group): { text: string; lines: string[] } {
-  if (filled(g.dns)) return { text: g.clash?.subDns ? t('使用订阅自带的 DNS') : t('手动设置'), lines: addrs(g.dns!) }
+  if (filled(g.dns)) {
+    const lines = addrs(g.dns!)
+    // the subscription's remote DNS is only taken when asked for
+    if (g.suggestedDns?.remote && !g.dns?.remote) lines.push(t('订阅提供的远程 {0} 未使用', g.suggestedDns.remote))
+    return { text: g.clash?.subDns || g.clash?.subRemote ? t('使用订阅自带的 DNS') : t('手动设置'), lines }
+  }
   if (filled(g.suggestedDns)) return { text: t('订阅提供了 DNS，未使用'), lines: addrs(g.suggestedDns!) }
   return { text: t('订阅没有提供，使用全局 DNS'), lines: [] }
 }
@@ -40,7 +45,7 @@ async function edit(g: Group) {
 </script>
 
 <template>
-  <div class="form-row top">
+  <div class="form-row">
     <div class="label">
       <span>{{ t('订阅专属 DNS') }}<HelpTip :text="t('部分订阅在配置中指定了自己的 DNS 服务器。添加或更新订阅时自动读取，只用于解析该订阅的节点地址，不影响其他域名。')" /></span>
       <span class="hint">{{ t('订阅自带的 DNS，仅用于其节点') }}</span>

@@ -9,6 +9,7 @@ import Switch from '../../components/Switch.vue'
 import PawLogo from '../../components/PawLogo.vue'
 import { api, type CoreInfo, type Settings } from '../../api'
 import { state } from '../../state'
+import { appUpdate, openUpdate } from '../../appUpdate'
 import { toast } from '../../util'
 
 const props = defineProps<{ form: Settings }>()
@@ -22,6 +23,8 @@ async function checkUpdate() {
   checking.value = true
   try {
     state.update = await api.checkUpdate()
+    appUpdate.info = state.update
+    if (state.update.app.hasUpdate) openUpdate()
   } catch (e) {
     toast((e as Error).message, 'error')
   } finally {
@@ -70,7 +73,7 @@ const parts = [
   { name: 'Vue', what: t('界面'), license: 'MIT', url: 'https://github.com/vuejs/core' },
   { name: 'sing-geosite / sing-geoip', what: t('规则集'), license: t('见上游仓库'), url: 'https://github.com/SagerNet/sing-geosite' },
   { name: 'Noto Sans SC', what: t('界面字体'), license: 'OFL-1.1', url: 'https://github.com/notofonts/noto-cjk' },
-  { name: 'Twemoji Country Flags', what: t('国旗字体'), license: 'CC-BY-4.0', url: 'https://github.com/talkjs/country-flag-emoji-polyfill' },
+  { name: 'Twemoji Country Flags', what: t('地区旗帜字体'), license: 'CC-BY-4.0', url: 'https://github.com/talkjs/country-flag-emoji-polyfill' },
   { name: 'fyne systray', what: t('托盘图标'), license: 'Apache-2.0', url: 'https://github.com/fyne-io/systray' },
 ]
 </script>
@@ -92,8 +95,8 @@ const parts = [
         </button>
       </div>
       <div class="auto">
-        <span>{{ t('自动检查更新') }}<span class="faint">{{ t('每天检查一次是否有新版本') }}</span></span>
-        <Switch v-model="form.autoCheckUpdate" />
+        <span>{{ t('自动检查更新') }}<span class="faint">{{ t('每天检查一次，有新版本时询问是否下载') }}</span></span>
+        <Switch :model-value="form.updateMode !== 'off'" @update:model-value="(v: boolean) => (form.updateMode = v ? '' : 'off')" />
       </div>
     </Card>
 
@@ -107,7 +110,8 @@ const parts = [
           <div class="v">
             <span class="mono cur">{{ v.current || t('未找到') }}</span>
             <span v-if="v.channel" class="chan" :class="{ testing: v.channel === 'testing' }">{{ v.channel }}</span>
-            <a v-if="v.status === 'new'" class="new" @click="api.openURL(v.url)">{{ t('发现新版本 {0}', v.latest) }} <Icon name="chevron" :size="11" /></a>
+            <a v-if="v.status === 'new' && v.name === 'NextBox'" class="new" @click="openUpdate">{{ t('发现新版本 {0}', v.latest) }} <Icon name="chevron" :size="11" /></a>
+            <a v-else-if="v.status === 'new'" class="new" @click="api.openURL(v.url)">{{ t('发现新版本 {0}', v.latest) }} <Icon name="chevron" :size="11" /></a>
             <span v-else-if="v.status === 'latest'" class="ok"><Icon name="check" :size="12" :stroke="2.6" />{{ t('已是最新版本') }}</span>
             <span v-else-if="v.status === 'failed'" class="warn">{{ t('未能获取最新版本') }}</span>
             <span v-else class="faint">{{ v.current ? t('尚未检查') : '' }}</span>

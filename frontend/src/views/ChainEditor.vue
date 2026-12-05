@@ -4,13 +4,13 @@
 // a member edited later is used as it is then.
 import { t } from '../i18n'
 import { computed, ref, watch } from 'vue'
-import TickBox from '../components/TickBox.vue'
+import NodePicker from '../components/NodePicker.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import Flag from '../components/Flag.vue'
 import { api, type LatencyResult, type Profile } from '../api'
 import { settings, state } from '../state'
-import { bareName, countryMatches, countryTitle, nodeCountry } from '../country'
+import { bareName, countryTitle, nodeCountry } from '../country'
 import { moveItem, useDragSort } from '../drag'
 import { groupName, latencyClass, latencyText, run, serverOf, toast, typeName } from '../util'
 
@@ -141,60 +141,27 @@ async function save() {
   if (saved) open.value = false
 }
 
-// ---- node picker ----
+// ---- node picker (NodePicker.vue) ----
 
 const pickerOpen = ref(false)
 const replaceAt = ref(-1) // >= 0: replace that hop instead of appending
-const pickGroup = ref(0)
-const pickQuery = ref('')
-const picked = ref<number[]>([])
+const pickStart = ref(0)
 
 function openPicker(replace = -1) {
   replaceAt.value = replace
-  picked.value = []
-  pickQuery.value = ''
   const last = byId.value.get(hops.value[hops.value.length - 1])
-  pickGroup.value = last?.groupId ?? props.profile?.groupId ?? props.groupId ?? state.app?.groups[0]?.id ?? 0
-  if (!state.app?.groups.some((g) => g.id === pickGroup.value)) pickGroup.value = state.app?.groups[0]?.id ?? 0
+  pickStart.value = last?.groupId ?? props.profile?.groupId ?? props.groupId ?? 0
   pickerOpen.value = true
 }
-
-const candidates = computed(() => all.value.filter((p) => p.type !== 'chain'))
-const groupCounts = computed(() => {
-  const m = new Map<number, number>()
-  for (const p of candidates.value) m.set(p.groupId, (m.get(p.groupId) ?? 0) + 1)
-  return m
-})
-const pickList = computed(() => {
-  const q = pickQuery.value.trim().toLowerCase()
-  if (!q) return candidates.value.filter((p) => p.groupId === pickGroup.value)
-  // a search looks through every group
-  return candidates.value.filter(
-    (p) => p.name.toLowerCase().includes(q) || countryMatches(nodeCountry(p, settings.value).code, q),
-  )
-})
 
 const inChain = (id: number) => hops.value.includes(id) && hops.value[replaceAt.value] !== id
 const room = computed(() => (replaceAt.value >= 0 ? 1 : MAX - hops.value.length))
 
-function togglePick(p: Profile) {
-  if (inChain(p.id)) return
-  const i = picked.value.indexOf(p.id)
-  if (i >= 0) picked.value.splice(i, 1)
-  else if (replaceAt.value >= 0) picked.value = [p.id]
-  else if (picked.value.length < room.value) picked.value.push(p.id)
-  else toast(t('链式代理最多 {0} 个节点', MAX), 'error')
-}
-
-function confirmPick() {
-  if (!picked.value.length) return
-  if (replaceAt.value >= 0) hops.value.splice(replaceAt.value, 1, picked.value[0])
-  else hops.value.push(...picked.value)
+function onPick(ids: number[]) {
+  if (replaceAt.value >= 0) hops.value.splice(replaceAt.value, 1, ids[0])
+  else hops.value.push(...ids)
   result.value = null
-  pickerOpen.value = false
 }
-
-const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id === id))
 </script>
 
 <template>
@@ -295,59 +262,16 @@ const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id 
     </template>
   </Modal>
 
-  <Modal v-model="pickerOpen" :title="replaceAt >= 0 ? t('替换第 {0} 跳', replaceAt + 1) : t('添加节点到链路')" :width="640">
-    <div class="search wide">
-      <Icon name="search" :size="14" />
-      <input v-model="pickQuery" class="input" :placeholder="t('搜索所有分组的节点，也可以搜国家，例如“香港”')" />
-    </div>
-    <div class="picker">
-      <div class="nav-list pick-groups" :class="{ dim: pickQuery.trim() }">
-        <div
-          v-for="g in state.app?.groups"
-          :key="g.id"
-          class="nav-item"
-          :class="{ active: g.id === pickGroup && !pickQuery.trim() }"
-          @click="(pickGroup = g.id), (pickQuery = '')"
-        >
-          <Icon :name="g.url ? 'rss' : 'folder'" :size="15" />
-          <span class="ellipsis">{{ groupName(g) }}</span>
-          <span class="count">{{ groupCounts.get(g.id) ?? 0 }}</span>
-        </div>
-      </div>
-      <div class="pick-list scroll">
-        <div
-          v-for="p in pickList"
-          :key="p.id"
-          class="pick"
-          :class="{ on: picked.includes(p.id), off: inChain(p.id) }"
-          @click="togglePick(p)"
-        >
-          <TickBox :on="picked.includes(p.id)" />
-          <Flag :code="nodeCountry(p, settings).code" :title="countryTitle(nodeCountry(p, settings), settings)" />
-          <span class="pick-name ellipsis">
-            {{ bareName(p.name) }}
-            <small v-if="inChain(p.id)" class="faint">{{ t('已在链路中') }}</small>
-            <small v-else-if="pickQuery.trim()" class="faint">{{ groupLabel(p.groupId) }}</small>
-          </span>
-          <span class="badge">{{ typeName(p.type) }}</span>
-          <span class="lat mono" :class="latencyClass(p.latency)">{{ latencyText(p.latency) }}</span>
-          <span v-if="picked.includes(p.id) && replaceAt < 0" class="order mono">{{ picked.indexOf(p.id) + 1 }}</span>
-          <span v-else />
-        </div>
-        <div v-if="!pickList.length" class="empty small-empty">
-          <Icon name="nodes" :size="32" :stroke="1.5" />
-          <div>{{ pickQuery.trim() ? t('没有匹配“{0}”的节点', pickQuery) : t('这个分组还没有节点') }}</div>
-        </div>
-      </div>
-    </div>
-    <template #footer>
-      <span class="foot-note">{{ replaceAt >= 0 ? t('选一个节点替换这一跳') : t('按勾选顺序加到链路末尾') }}</span>
-      <button class="btn" @click="pickerOpen = false">{{ t('取消') }}</button>
-      <button class="btn primary" :disabled="!picked.length" @click="confirmPick">
-        {{ replaceAt >= 0 ? t('替换') : picked.length ? t('添加 {0} 个节点', picked.length) : t('添加') }}
-      </button>
-    </template>
-  </Modal>
+  <NodePicker
+    v-model="pickerOpen"
+    :title="replaceAt >= 0 ? t('替换第 {0} 跳', replaceAt + 1) : t('添加节点到链路')"
+    :limit="room"
+    :start-group="pickStart"
+    :blocked="(p) => (inChain(p.id) ? t('已在链路中') : '')"
+    :note="replaceAt >= 0 ? t('选一个节点替换这一跳') : t('按勾选顺序加到链路末尾')"
+    :confirm-label="(n) => (n ? t('添加 {0} 个节点', n) : t('添加'))"
+    @pick="onPick"
+  />
 </template>
 
 <style scoped>
@@ -588,87 +512,4 @@ const groupLabel = (id: number) => groupName(state.app?.groups.find((g) => g.id 
   color: var(--bad);
 }
 
-/* ---- picker ---- */
-.search.wide {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  position: relative;
-}
-.search.wide .icon {
-  position: absolute;
-  left: 10px;
-  color: var(--text-3);
-}
-.search.wide .input {
-  width: 100%;
-  padding-left: 30px;
-}
-.picker {
-  margin-top: 12px;
-  display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
-  gap: 12px;
-  height: 340px;
-}
-.pick-groups {
-  overflow-y: auto;
-  padding-right: 10px;
-  border-right: 1px solid var(--line);
-  transition: opacity 0.15s;
-}
-.pick-groups.dim {
-  opacity: 0.55;
-}
-.pick-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-right: 4px;
-}
-.pick {
-  flex-shrink: 0;
-  display: grid;
-  grid-template-columns: 16px 20px minmax(0, 1fr) auto 58px 18px;
-  align-items: center;
-  gap: 9px;
-  height: 40px;
-  padding: 0 10px;
-  border-radius: var(--radius);
-  border: 1px solid var(--card-border);
-  cursor: default;
-  transition: border-color 0.15s, background 0.15s;
-}
-.pick:hover {
-  border-color: var(--accent-line);
-}
-.pick.on {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-}
-.pick.off {
-  opacity: 0.5;
-  cursor: default;
-}
-.pick-name {
-  font-weight: 600;
-}
-.pick-name small {
-  margin-left: 6px;
-  font-weight: 400;
-  font-size: 11px;
-}
-.order {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  font-size: 11px;
-  display: grid;
-  place-items: center;
-}
-.small-empty {
-  padding: 40px 0;
-}
 </style>

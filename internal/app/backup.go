@@ -57,13 +57,13 @@ var portableSettings = []string{
 	"remoteDns", "directDns", "dnsOverrides", "enableIpv6", "sniff",
 	"testUrl", "testTimeout", "testConcurrency", "testMode",
 	"subUserAgent", "subUpdateByProxy", "subAutoUpdate", "subUpdateHours",
-	"countrySource", "autoCheckUpdate", "sortAfterTest",
+	"countrySource", "autoCheckUpdate", "updateMode", "sortAfterTest",
 	"speedTestUrl", "speedTestSeconds", "speedTestMb",
 }
 
 // Settings that make up the routing rules (分流规则).
 var ruleSettings = []string{
-	"routeMode", "blockAds", "rules", "scenes", "finalTarget", "ruleSetMirror", "bypassDns",
+	"routeMode", "blockAds", "adBlockSource", "rules", "scenes", "finalTarget", "ruleSetMirror", "bypassResolve", "bypassDns",
 	"routeView", "routeHideOff", // how the page looks
 	"directRules", "proxyRules", "blockRules", // v1.2 and Android
 }
@@ -271,13 +271,13 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 		return "", errors.New(i18n.T("请输入备份密码"))
 	}
 	var done []string
-	policyMap := map[int64]int64{}
+	var ids store.IDMap
 	if o.Nodes && len(doc.Profiles) > 0 {
 		m, err := a.store.ImportData(doc.Profiles, o.Replace)
 		if err != nil {
 			return "", fmt.Errorf(i18n.T("导入节点失败: %w"), err)
 		}
-		policyMap = m
+		ids = m
 		sum, _ := store.SummarizeData(doc.Profiles)
 		done = append(done, fmt.Sprintf(i18n.T("%d 个节点"), sum.Nodes+sum.Chains))
 	}
@@ -290,7 +290,8 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		remapPolicies(&next, policyMap)
+		next.RemapTargets(ids)
+		next.RemapGroups(ids)
 		if o.Settings {
 			legacyTestMode(&next, doc)
 		}
@@ -338,6 +339,14 @@ func mergeSettings(cur store.Settings, imported json.RawMessage, keys []string, 
 		}
 		out[k] = v
 	}
+	// a backup from before 2.6 has the resolve choice under its old key
+	if _, old := out["bypassDns"]; old {
+		if _, cur := in["bypassResolve"]; !cur {
+			if _, took := in["bypassDns"]; took {
+				delete(out, "bypassResolve")
+			}
+		}
+	}
 	// levels of a backup made before the v2.1 scales are converted (see
 	// store.Settings.ThemeScale)
 	_, light := in["lightLevel"]
@@ -379,21 +388,6 @@ func legacyTestMode(s *store.Settings, doc backupDoc) {
 	}
 }
 
-// remapPolicies points imported rules at the policy groups as they were
-// imported; rules naming a group that did not come along use the node.
-func remapPolicies(s *store.Settings, m map[int64]int64) {
-	fix := func(t string) string {
-		id := store.TargetPolicy(t)
-		if id == 0 {
-			return t
-		}
-		if n, ok := m[id]; ok {
-			return store.PolicyTarget(n)
-		}
-		return store.TargetProxy
-	}
-	s.MapTargets(fix)
-}
 
 // ---------------------------------------------------------------- at rest
 

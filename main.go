@@ -16,6 +16,7 @@ import (
 	"nextbox/internal/app"
 	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
+	"nextbox/internal/selfupdate"
 	"nextbox/internal/sys"
 )
 
@@ -43,6 +44,22 @@ func main() {
 		if arg == "--service-install" || arg == "--service-uninstall" {
 			os.Exit(app.ServiceHelper(os.Args[1:]))
 		}
+	}
+	// a copy of NextBox outside its folder, replacing its files (selfupdate)
+	if zipPath, ok := argValue("--apply-update="); ok {
+		dir, _ := argValue("--install-dir=")
+		old, _ := argValue("--old-version=")
+		wait := func() {
+			if v, ok := argValue("--wait-parent="); ok {
+				if pid, err := strconv.Atoi(v); err == nil {
+					sys.WaitPid(pid)
+				}
+			}
+		}
+		if selfupdate.Apply(zipPath, dir, old, wait, selfupdate.Start) != nil {
+			os.Exit(1)
+		}
+		return
 	}
 	startMinimised, reconnect := false, false
 	for _, arg := range os.Args[1:] {
@@ -84,4 +101,14 @@ func restoreProxy(addr string) {
 		return
 	}
 	sys.ClearSystemProxy(addr)
+}
+
+// argValue returns the value of the command-line option prefix ("--name=").
+func argValue(prefix string) (string, bool) {
+	for _, arg := range os.Args[1:] {
+		if v, ok := strings.CutPrefix(arg, prefix); ok {
+			return v, true
+		}
+	}
+	return "", false
 }

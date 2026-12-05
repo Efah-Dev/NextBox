@@ -3,7 +3,8 @@
 import { t } from './i18n'
 import { api, type Connection, type Rule, type RuleKind, type Target } from './api'
 import { patchSettings, state } from './state'
-import { targetLabel } from './policies'
+import { ruleTitle, sceneInfo, targetLabel } from './policies'
+import { bareName, guessCountry } from './country'
 import { toast } from './util'
 
 export interface ConnMatch {
@@ -78,4 +79,37 @@ export async function addNewSet(m: ConnMatch) {
   const next = copy(prev)
   next.splice(insertAt(next), 0, { kind: 'set', name: m.value, values: [], items: [{ kind: m.kind, values: [m.value] }], target: 'proxy' })
   await save(prev, next, t('已新建规则集「{0}」，去向是当前节点，可在设置 → 分流规则里修改', m.value))
+}
+
+// ---- how a connection is shown (the connections page, the home page)
+
+export const ruleText = (r: string) => r.replace(/ => .*$/, '')
+
+/** The routing step the connection took, the way the rules page names it. */
+export function matchLabel(c: Connection): { text: string; tag?: string } {
+  const m = c.match
+  switch (m?.source) {
+    case 'rule':
+      return { text: ruleTitle({ kind: m.kind ?? '', values: m.values, name: m.name, app: m.app, count: m.count }), tag: m.kind === 'set' ? t('规则集') : undefined }
+    case 'scene':
+      return { text: sceneInfo(m.scene ?? '').label, tag: t('场景') }
+    case 'private':
+      return { text: t('局域网和本机地址') }
+    case 'excluded':
+      return { text: t('TUN 排除网段') }
+    case 'dns':
+      return { text: t('DNS 查询') }
+    case 'final':
+      return { text: t('其余流量') }
+  }
+  return { text: ruleText(c.rule) || '—' }
+}
+
+/** Where the connection leaves: the node (through a policy group: "group → node"), or direct. */
+export function exitOf(c: Connection): { text: string; code: string; direct: boolean } {
+  const hops = [...(c.chains ?? [])].reverse().filter((h) => !h.startsWith('nb-step:') && h !== 'proxy')
+  const last = hops[hops.length - 1] ?? ''
+  if (last === 'direct' || !hops.length) return { text: t('直连'), code: '', direct: true }
+  // node names often start with a flag emoji: the flag in front shows it
+  return { text: hops.map(bareName).join(' → '), code: guessCountry(last), direct: false }
 }

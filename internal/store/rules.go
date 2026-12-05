@@ -95,6 +95,19 @@ const (
 // PolicyTarget is the rule target that sends traffic to a policy group.
 func PolicyTarget(id int64) string { return "policy:" + strconv.FormatInt(id, 10) }
 
+// NodeTarget is the rule target that sends traffic to one node, whatever
+// node is selected (2.6.0).
+func NodeTarget(id int64) string { return "node:" + strconv.FormatInt(id, 10) }
+
+// TargetNode returns the node a target names, or 0.
+func TargetNode(target string) int64 {
+	if v, ok := strings.CutPrefix(target, "node:"); ok {
+		id, _ := strconv.ParseInt(v, 10, 64)
+		return id
+	}
+	return 0
+}
+
 // TargetPolicy returns the policy group a target names, or 0.
 func TargetPolicy(target string) int64 {
 	if v, ok := strings.CutPrefix(target, "policy:"); ok {
@@ -141,9 +154,9 @@ func (s *Settings) DropPolicy(id int64) bool {
 }
 
 // Final is where the last step ("everything else") sends traffic in rule
-// mode: TargetProxy, TargetDirect or a policy group.
+// mode: TargetProxy, TargetDirect, a policy group or a node.
 func (s Settings) Final() string {
-	if s.FinalTarget == TargetDirect || TargetPolicy(s.FinalTarget) != 0 {
+	if s.FinalTarget == TargetDirect || TargetPolicy(s.FinalTarget) != 0 || TargetNode(s.FinalTarget) != 0 {
 		return s.FinalTarget
 	}
 	return TargetProxy
@@ -548,4 +561,37 @@ func (p Policy) Keywords() []string {
 		}
 	}
 	return out
+}
+
+// RemapGroups points the group lists of imported settings (the tray's
+// hidden groups) at the groups as they were imported; others are dropped.
+func (s *Settings) RemapGroups(m IDMap) {
+	var out []int64
+	for _, id := range s.TrayHiddenGroups {
+		if n, ok := m.Groups[id]; ok {
+			out = append(out, n)
+		}
+	}
+	s.TrayHiddenGroups = out
+}
+
+// RemapTargets points the routing of an imported backup at the policy groups
+// and nodes as they were imported (m); a target whose group or node did not
+// come along goes to the selected node.
+func (s *Settings) RemapTargets(m IDMap) {
+	s.MapTargets(func(t string) string {
+		if id := TargetPolicy(t); id != 0 {
+			if n, ok := m.Policies[id]; ok {
+				return PolicyTarget(n)
+			}
+			return TargetProxy
+		}
+		if id := TargetNode(t); id != 0 {
+			if n, ok := m.Nodes[id]; ok && n != 0 {
+				return NodeTarget(n)
+			}
+			return TargetProxy
+		}
+		return t
+	})
 }

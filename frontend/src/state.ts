@@ -34,6 +34,9 @@ export function nodesAdded() {
 }
 
 /** The download speed test: its progress and the results of this session. */
+/** Nodes whose results are being cleared: their figures fade out first (Nodes.vue). */
+export const clearing = reactive(new Set<number>())
+
 export const speedTest = reactive({
   running: false,
   total: 0,
@@ -49,7 +52,7 @@ export const speedTest = reactive({
 
 /** Progress of the running latency test (mode '' = none). */
 /** The start of a test (TestBegin in nodes.go). */
-interface TestBegin {
+export interface TestBegin {
   ids: number[]
   mode: TestMode
   names?: Record<string, string>
@@ -96,6 +99,16 @@ export async function clearResults(ids: number[], latency: boolean, speed: boole
   const n = await run(() => api.clearResults(ids, latency, speed))
   if (n) toast(latency ? t('已清除 {0} 个节点的延迟结果', n) : t('已清除 {0} 个节点的测速结果', n), 'success')
 }
+
+/**
+ * The window is on screen: not hidden to the tray, not minimised. Pages that
+ * poll the core skip their rounds while it is not (B6).
+ */
+const windowShown = ref(true)
+const docShown = ref(!document.hidden)
+document.addEventListener('visibilitychange', () => (docShown.value = !document.hidden))
+rt.on('window-visible', (v: boolean) => (windowShown.value = v))
+export const onScreen = computed(() => windowShown.value && docShown.value)
 
 export const settings = computed(() => state.app?.settings)
 
@@ -232,11 +245,8 @@ export async function init() {
   })
   rt.on('navigate', (page: Page) => (state.page = page))
   // automatic update check (off by default): only reported when there is news
-  rt.on('update', (u: UpdateInfo) => {
-    state.update = u
-    const name = u.app.hasUpdate ? `NextBox ${u.app.latest}` : `sing-box ${u.core.latest}`
-    toast(t('发现新版本 {0}，详见「设置 → 关于」', name))
-  })
+  // a new version is offered by appUpdate.ts (UpdateDialog); this keeps 关于 up to date
+  rt.on('update', (u: UpdateInfo) => (state.update = u))
   rt.on('traffic', (t: { up: number; down: number }) => {
     state.traffic.up = t.up
     state.traffic.down = t.down
@@ -276,11 +286,16 @@ export async function init() {
     for (const id of b.ids) speedTest.results.delete(id)
   })
   rt.on('results-cleared', (c: { ids: number[]; latency: boolean; speed: boolean }) => {
-    for (const id of c.ids) {
-      if (c.speed) speedTest.results.delete(id)
-      const p = c.latency ? state.profiles.find((x) => x.id === id) : undefined
-      if (p) Object.assign(p, { latency: 0, latencyError: undefined, latencyKind: undefined })
-    }
+    // the figures fade out, change, and fade back in (as "未测试")
+    for (const id of c.ids) clearing.add(id)
+    setTimeout(() => {
+      for (const id of c.ids) {
+        if (c.speed) speedTest.results.delete(id)
+        const p = c.latency ? state.profiles.find((x) => x.id === id) : undefined
+        if (p) Object.assign(p, { latency: 0, latencyError: undefined, latencyKind: undefined })
+        clearing.delete(id)
+      }
+    }, 160)
   })
   rt.on('speed-start', (id: number) => {
     speedTest.waiting.delete(id)

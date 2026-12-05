@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.6-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.7-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -33,31 +33,54 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
-## What's new in 2.5.4
+## What's new in 2.6.0
 
 **New**
 
-- Speed results are kept: download speeds are saved on the nodes like latencies, survive a restart and change only when tested again or cleared; hovering over a speed shows how long ago it was measured
-- The test menu has "Clear latency results" and "Clear speed results" for the current group (the selected nodes when selecting several); the latency and speed tests describe the current settings
-- Creating or editing a policy group, the node list shows download speeds ("No data" when not tested), can test them and sort by speed (high to low on the first click)
+- "Bypass mainland China" has a smart resolve, now the default: a site on neither list is looked up with the direct DNS first and its answer kept when it is in mainland China (the CDN node nearest to you), else the remote DNS answers through the proxy
+- Logs can be selected and copied: the list stands still while you select, and a right click copies the selection, the line or every line shown
+- Update NextBox from the app: it asks before downloading (through the proxy while connected), shows the progress and can be cancelled; the download is checked, NextBox restarts to replace its files (the service too when it is installed) and then shows what changed
+- Unlock check: whether a node can use Netflix, Disney+, YouTube Premium, ChatGPT, Gemini and TikTok, from the node menu or for several nodes at once
+- Create a Cloudflare WARP node with one click (Nodes → Add)
+- Snell nodes (v4, v5 and v6), also from the Snell lines of a Surge config; a single sing-box outbound pasted as JSON is imported as a node
+- A rule, rule set or routing step (all but the last one, "the rest") can send its traffic to one node; the node picker shows the download speed and latency, and can test and sort them
+- Settings → DNS shows the DNS query path at the bottom: step by step in the order the core goes through them, which DNS answers which domains, following the settings as you change them
+- Each policy group card on the node page tests the latency and download speed of its own nodes and sorts them; its nodes show their download speed too
+- "Block ads" can use other lists: anti-AD, AdRules, 217heidai (full or lite) and AWAvenue; a third-party list downloads in the background after connecting and updates once a day, and the built-in list blocks ads until it is there
+- The lower half of the home page has two cards instead of the recent log: the exit with its unlock results, and how the traffic of this connection was routed (through the proxy or direct, and the routing steps used most, which open the routing rules)
+- The node list of the tray menu folds away smoothly, and Settings chooses which groups it shows
+- Sorting nodes by region and by download speed
+- Usage and expiry entries of a subscription are marked "Info": they cannot be selected and are left out of tests
+- "Edit subscription" has a node domain DNS: the DNS that looks up only this subscription's node addresses, for providers that require their own DNS; other subscriptions and sites keep the direct DNS
+- When a node address cannot be looked up with the direct DNS, a hint says so and opens the subscription's settings
+- The DNS override list shows how many nodes each override also resolves ("12 nodes"), and the editor shows it as you type
 
 **Improved**
 
-- In the grid view, the download speed sits between the protocol and the latency
-- The progress bars of the speed and latency tests name the group and node being tested, also while another group is shown; tests go on in the background whatever group is shown
-- Subscription updates keep the latency and speed of nodes that did not change
-- When the last update of a subscription brought no usage, the usage shown says how old it is
-- "After a latency test" is now "Order after a latency test", and "Keep" is "Current order"
-- The theme colour row centres its title on the swatches
-- Starting and stopping tests, progress bars, hiding steps that are off, the routing mode note, the node source of the policy group editor and settings that open further options now animate
-- The test buttons line up their icon, words and progress, and keep their width while testing
+- sing-box 1.14.7
+- Sorting: a click on the current sort turns it around, a second one turns it off; right-click a column header for the sort menu. Sorting by server is gone
+- With many nodes, the cards of the grid view have one height and line up
+- The test buttons of the policy group editor are in the order Test speed · Sort by speed · Test latency · Sort by latency, and the policy group description is shorter
+- The target lists of the route path are drawn by NextBox itself and always open downwards; a node shows with its flag and a shortened name, and is changed with "Change" on its row
+- The tray menu sits right against the taskbar
+- The list of "Block ads" sits in the column of the targets, centred on its row, and opens downwards like them; the Add button of DNS overrides lines up with its fields
+- Clearing speed results fades them out, and updating the service animates
+- A new version shows as a button in the title bar, which goes away once updated
+- While the window is hidden to the tray, the pages stop polling the core (less CPU)
+- "Country" is now "Region" everywhere
+- The restart hint of the tray settings says that a connection that was on reconnects by itself
+- Backups keep the rules that point to policy groups or single nodes, and the tray groups, pointing to the right ones after an import
+- DNS overrides now also resolve node addresses, before the subscription's own DNS; a node address is always looked up directly, even when the override goes through the proxy
+- The latency and speed tests resolve node addresses the same way as the connection; nodes with their own DNS get a URL test instead of a TCP test
+- Each hop of a chain proxy uses the DNS of its own subscription
+- Adding a Clash subscription takes only its DNS for node addresses by default; its remote DNS is a separate choice, off by default. Subscriptions already using it are unchanged
 
 **Fixed**
 
-- With many nodes, the download speeds of the grid view were drawn outside the cards, over other cards
-- Switching groups during a speed test left the node name of the progress bar blank
+- WireGuard nodes could not start with the current core (sing-box 1.13 and later need them as endpoints)
+- With a subscription's own remote DNS and "resolve with the remote DNS", sites that DNS did not know (NXDOMAIN) could not be opened at all: the lookup before routing now uses the global remote DNS
 
-2.5.3 brought the live speed and "Restart NextBox" in the tray menu, two-colour themes, multi-select of policy groups and DNS overrides, and new buttons and transitions. See [Releases](https://github.com/Efah-Dev/NextBox/releases) for the full history.
+2.5.4 kept download speed results, added clearing test results and sorting by speed in the policy group editor. See [Releases](https://github.com/Efah-Dev/NextBox/releases) for the full history.
 
 Every release is on the [Releases](https://github.com/Efah-Dev/NextBox/releases) page.
 
@@ -74,20 +97,22 @@ Every release is on the [Releases](https://github.com/Efah-Dev/NextBox/releases)
 **Subscriptions and nodes**
 
 - Base64, Clash and sing-box subscriptions; a Clash subscription's groups, rules and DNS can come along and update with it
-- Shadowsocks, VMess, VLESS (Reality), Trojan, Hysteria2, TUIC, AnyTLS, NaiveProxy and more, plus proxy chains
-- Latency and download speed tests; flags in front of nodes, search by country
+- Shadowsocks, VMess, VLESS (Reality), Trojan, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell, WireGuard and more, plus proxy chains; WARP nodes with one click
+- Latency and download speed tests; flags in front of nodes, search by region; check whether a node unlocks Netflix, ChatGPT and more
 - A subscription's own DNS server is used for its nodes only
+- When a provider requires its own DNS for its nodes, set the node domain DNS in "Edit subscription"; other subscriptions and sites are not affected. DNS overrides also apply to node addresses and show how many nodes they cover
 
 **Connecting**
 
 - System proxy and TUN; with service mode installed, TUN no longer needs administrator rights
 - Switching nodes within a group keeps open connections alive
-- The home page shows the exit IP, country and network (ASN)
+- The home page shows the exit IP, region and network (ASN), what the node unlocks and how traffic was routed
 - The connections page shows the rule and exit node of every connection; right-click to turn it into a rule
 
 **More**
 
 - Password-protected backups that move between Windows and Android
+- In-app updates: download, check, replace the files, and update the service too
 - Light and dark themes, your own accent color; Simplified Chinese, Traditional Chinese, English
 
 The full list and an FAQ are in [Features and FAQ](FEATURES_EN.md).
@@ -99,7 +124,7 @@ You need 64-bit Windows 10 / 11 and the WebView2 runtime (built into Windows 11)
 
 1. Extract it to a folder you can write to, such as `D:\Apps\NextBox`. NextBox is portable and keeps its data next to the program, so not `C:\Program Files`.
 2. Run `NextBox.exe`. It is not code-signed: if SmartScreen stops it, choose *More info → Run anyway*.
-3. To upgrade, replace the files and keep the `config` folder.
+3. To upgrade, replace the files and keep the `config` folder; from 2.6.0 on, *Settings → About* can also update NextBox.
 
 ## Getting started
 
@@ -115,7 +140,7 @@ You need 64-bit Windows 10 / 11 and the WebView2 runtime (built into Windows 11)
 
 ## sing-box core
 
-`core/sing-box.exe` in the release is built from the official sing-box 1.14.6 source without changes, with only the features NextBox uses,
+`core/sing-box.exe` in the release is built from the official sing-box 1.14.7 source without changes, with only the features NextBox uses,
 about half the size of the official build. `libcronet.dll` is the network library NaiveProxy needs. NextBox writes sing-box 1.12+ configs,
 so a newer official core works too; see [Features and FAQ](FEATURES_EN.md#sing-box-core).
 

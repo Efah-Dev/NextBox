@@ -21,6 +21,8 @@ import Icon from '../../components/Icon.vue'
 import Switch from '../../components/Switch.vue'
 import Segmented from '../../components/Segmented.vue'
 import RuleFields from './RuleFields.vue'
+import TargetSelect from '../../components/TargetSelect.vue'
+import AdSourceSelect from '../../components/AdSourceSelect.vue'
 import RuleSetEditor from './RuleSetEditor.vue'
 import { api, type Rule, type RouteMatch, type RouteView, type Settings } from '../../api'
 import { serviceOf } from '../../services'
@@ -28,7 +30,7 @@ import { useDragSort } from '../../drag'
 import { useCloseUp } from '../../motion/closeup'
 import {
   defaultRoute, finalLabel as finalOf, finalTarget, isStep, keepLabels, refreshPolicies, ruleFilled, rulesToText, ruleTitle,
-  sceneCards, sceneInfo, targetClass, targetLabel, targetOptions, textToRules,
+  sceneCards, sceneInfo, targetClass, targetLabel, textToRules, adSourceNote,
 } from '../../policies'
 import { confirmDialog, run, toast } from '../../util'
 import { state } from '../../state'
@@ -46,7 +48,9 @@ const mirrors = [
 const sceneOf = (id: string) => form.scenes.find((s) => s.id === id)
 const ruleMode = computed(() => form.routeMode === 'rule')
 // how "bypass mainland China" resolves names (see ResolveDns.vue)
-const resolveLabel = computed(() => (form.bypassDns === 'direct' ? t('直连 DNS 解析') : t('接管 DNS 解析')))
+const resolveLabel = computed(() =>
+  form.bypassResolve === 'direct' ? t('直连 DNS 解析') : form.bypassResolve === 'remote' ? t('接管 DNS 解析') : t('智能解析'),
+)
 
 // cards for new installs; settings from before 2.5 without a choice showed the path
 const view = computed<RouteView>({
@@ -387,7 +391,10 @@ const verdict = computed(() => {
     </div>
     <div v-if="view !== 'path'" class="form-row">
       <div class="label">{{ t('屏蔽广告') }}<span class="hint">{{ t('拦截广告与跟踪域名，各模式均生效') }}</span></div>
-      <div class="control"><Switch v-model="form.blockAds" /></div>
+      <div class="control">
+        <Transition name="nb-swap"><AdSourceSelect v-if="form.blockAds" v-model="form.adBlockSource" class="small" /></Transition>
+        <Switch v-model="form.blockAds" />
+      </div>
     </div>
 
     <div class="mode-note" :class="{ off: !ruleMode }">
@@ -473,9 +480,13 @@ const verdict = computed(() => {
               <template v-if="x.r.kind === 'ads'">
                 <div class="what">
                   <b><span class="tag">{{ t('内置') }}</span>{{ t('屏蔽广告') }}</b>
-                  <span class="sub">{{ skipNote(x.r) || t('常见的广告和跟踪域名') }}</span>
+                  <span class="sub">{{ skipNote(x.r) || adSourceNote(form.adBlockSource) }}</span>
                 </div>
-                <span class="to to-block">{{ t('拦截') }}</span>
+                <!-- the list in the column of the other steps' targets, centred on the row -->
+                <div class="ads-to">
+                  <AdSourceSelect v-model="form.adBlockSource" class="mini src" :disabled="!form.blockAds" @pointerdown.stop />
+                  <span class="to to-block">{{ t('拦截') }}</span>
+                </div>
                 <Switch v-model="form.blockAds" />
                 <span />
               </template>
@@ -486,11 +497,9 @@ const verdict = computed(() => {
                   <span class="sub">{{ skipNote(x.r) || sceneInfo(x.r.values[0]).desc }}<template v-if="x.r.values[0] === 'cn' && sceneOf('cn')?.enabled && !skipNote(x.r)"> · {{ resolveLabel }}</template></span>
                 </div>
                 <span v-if="x.r.values[0] === 'cn'" class="to to-direct">{{ t('直连') }}</span>
-                <select v-else-if="sceneOf(x.r.values[0])" v-model="sceneOf(x.r.values[0])!.target" class="select mini target" :class="targetClass(sceneOf(x.r.values[0])!.target)">
-                  <option v-for="o in targetOptions(false)" :key="o.value" :value="o.value">{{ o.label }}</option>
-                </select>
+                <TargetSelect v-else-if="sceneOf(x.r.values[0])" v-model="sceneOf(x.r.values[0])!.target" class="mini" :with-block="false" />
                 <Switch v-if="sceneOf(x.r.values[0])" v-model="sceneOf(x.r.values[0])!.enabled" />
-                <ResolveDns v-if="x.r.values[0] === 'cn' && sceneOf('cn')?.enabled" v-model="form.bypassDns" />
+                <ResolveDns v-if="x.r.values[0] === 'cn' && sceneOf('cn')?.enabled" v-model="form.bypassResolve" />
                 <span v-else />
               </template>
 
@@ -509,9 +518,7 @@ const verdict = computed(() => {
               <b>{{ t('其余流量') }}</b>
               <span class="sub">{{ t('上面都没有命中的') }}</span>
             </div>
-            <select v-if="ruleMode" v-model="finalChoice" class="select mini target" :class="targetClass(finalChoice)" :title="t('其余流量走哪里')">
-              <option v-for="o in targetOptions(false)" :key="o.value" :value="o.value">{{ o.label }}</option>
-            </select>
+            <TargetSelect v-if="ruleMode" v-model="finalChoice" class="mini" :with-block="false" no-pick :title="t('其余流量走哪里')" />
             <span v-else class="to" :class="targetClass(finalChoice)">{{ finalLabel }}</span>
           </div>
         </div>
@@ -535,10 +542,8 @@ const verdict = computed(() => {
             <div class="scene-to">
               <span class="faint">→</span>
               <span v-if="sc.id === 'cn'" class="to to-direct">{{ t('直连') }}</span>
-              <select v-else-if="sceneOf(sc.id)" v-model="sceneOf(sc.id)!.target" class="select mini" :class="targetClass(sceneOf(sc.id)!.target)">
-                <option v-for="o in targetOptions(false)" :key="o.value" :value="o.value">{{ o.label }}</option>
-              </select>
-              <ResolveDns v-if="sc.id === 'cn' && sceneOf('cn')?.enabled" v-model="form.bypassDns" class="end" />
+              <TargetSelect v-else-if="sceneOf(sc.id)" v-model="sceneOf(sc.id)!.target" class="mini" :with-block="false" />
+              <ResolveDns v-if="sc.id === 'cn' && sceneOf('cn')?.enabled" v-model="form.bypassResolve" class="end" />
             </div>
           </div>
         </div>
@@ -849,6 +854,19 @@ select.to-proxy {
 .select.mini.target {
   width: 100%;
   min-width: 0;
+}
+/* the ad-blocking list and its target, in the targets' column */
+.ads-to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.select.mini.src {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  font-weight: 600;
 }
 
 /* skipped, passed and hit while testing; the result fades out slowly */

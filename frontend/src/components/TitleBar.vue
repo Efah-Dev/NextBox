@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
 import PawLogo from './PawLogo.vue'
 import { state, type Page } from '../state'
+import { appUpdate, offered, openUpdate, pillShown } from '../appUpdate'
 import { api, rt } from '../api'
 
 const tabs: { id: Page; label: string; icon: string }[] = [
@@ -100,8 +101,14 @@ onMounted(() => {
 })
 onUnmounted(() => navObserver.disconnect())
 
-const hasUpdate = computed(() => !!(state.update?.app.hasUpdate || state.update?.core.hasUpdate))
-const updateTitle = t('有新版本')
+// W16: a pill that shows while a version is new to the user, downloading or ready (appUpdate.ts)
+const updPill = computed(() => {
+  if (!pillShown()) return null
+  const s = appUpdate.state
+  if (s.phase === 'downloading') return { text: s.total ? Math.round(((s.done ?? 0) / s.total) * 100) + '%' : t('下载中'), icon: 'download' }
+  if (s.phase === 'ready') return { text: t('重启更新'), icon: 'refresh' }
+  return { text: t('新版本 {0}', offered()), icon: 'download' }
+})
 
 const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已连接') }
 </script>
@@ -129,10 +136,15 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
       >
         <Icon :name="t.icon" :size="16" />
         <span>{{ t.label }}</span>
-        <i v-if="t.id === 'settings' && hasUpdate" class="update-dot" :title="updateTitle" />
+
       </button>
     </nav>
 
+    <Transition name="nb-swap">
+      <button v-if="updPill" class="upd-pill" style="--wails-draggable: no-drag" :title="t('更新 NextBox')" @click="openUpdate">
+        <Icon :name="updPill.icon" :size="13" /> {{ updPill.text }}
+      </button>
+    </Transition>
     <div class="win" style="--wails-draggable: no-drag">
       <button class="win-btn" :title="t('最小化')" @click="rt.minimise()"><Icon name="minus" :size="16" /></button>
       <button class="win-btn" :title="t('最大化')" @click="rt.toggleMaximise()"><Icon name="maximize" :size="14" /></button>
@@ -238,18 +250,6 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
     color var(--t-base),
     transform var(--t-spring) var(--ease-bounce);
 }
-.update-dot {
-  width: 7px;
-  height: 7px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: #ffd84d;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 70%, #fff);
-}
-.tab.active .update-dot {
-  background: var(--bad);
-  box-shadow: none;
-}
 .tab:hover:not(.active) {
   background: rgba(255, 255, 255, 0.16);
 }
@@ -282,5 +282,26 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
 }
 .win-btn.close:hover {
   background: #e5484d;
+}
+.upd-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  margin-right: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+.upd-pill:hover {
+  filter: brightness(0.97);
 }
 </style>

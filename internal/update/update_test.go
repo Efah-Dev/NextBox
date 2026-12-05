@@ -2,8 +2,13 @@ package update
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +60,42 @@ func TestLatest(t *testing.T) {
 		if _, err := Latest(context.Background(), srv.Client(), repo); err == nil {
 			t.Errorf("Latest(%s) did not fail", repo)
 		}
+	}
+}
+
+func TestDownload(t *testing.T) {
+	payload := strings.Repeat("nextbox", 50000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/broken" {
+			w.Header().Set("Content-Length", "999999")
+			w.Write([]byte("short"))
+			return
+		}
+		w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "a.zip")
+	calls := 0
+	if err := Download(context.Background(), srv.Client(), srv.URL+"/ok", dest, func(d, n int64) { calls++ }); err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256([]byte(payload))
+	if err := VerifySHA256(dest, hex.EncodeToString(h[:])+"  a.zip\n"); err != nil || calls == 0 {
+		t.Errorf("verify %v, progress calls %d", err, calls)
+	}
+	if VerifySHA256(dest, strings.Repeat("0", 64)) == nil {
+		t.Error("a wrong hash passed")
+	}
+	// a broken or cancelled download leaves nothing
+	bad := filepath.Join(dir, "b.zip")
+	if Download(context.Background(), srv.Client(), srv.URL+"/broken", bad, nil) == nil {
+		t.Error("broken download passed")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	Download(ctx, srv.Client(), srv.URL+"/ok", bad, nil)
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("left behind: %v", entries)
 	}
 }

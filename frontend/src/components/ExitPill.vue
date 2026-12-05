@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// Where the connected node's traffic leaves (日志卡片右下角): flag, node, the
-// network (ASN) and exit IP, a button to copy the IP and a status light.
-// Click to check again.
+// Where the connected node's traffic leaves (落地与解锁 card): flag, node and
+// exit IP, a button to copy the IP and a status light. Click to check again.
+// The network (ASN) is on the card's last line (HomeModules).
 import { t } from '../i18n'
 import { computed, ref } from 'vue'
 import Flag from './Flag.vue'
@@ -55,20 +55,6 @@ const title = computed(() => {
   return base
 })
 
-/** "Cloudflare, Inc." → "Cloudflare": the company forms are left out. */
-function shortOrg(org: string) {
-  return org
-    .replace(/[,.]?\s+(inc|llc|ltd|limited|co|corp|corporation|gmbh|s\.?a|b\.?v|pte|plc|ag|oy|ab|srl|sas|kk)\b\.?/gi, '')
-    .replace(/[,.\s]+$/, '')
-    .trim()
-}
-const network = computed(() => {
-  const e = exit.value
-  if (!e?.asn || e.checking) return null
-  const org = shortOrg(e.org ?? '')
-  return { text: org ? `AS${e.asn} ${org}` : `AS${e.asn}`, full: `AS${e.asn} ${e.org ?? ''}`.trim() }
-})
-
 const copied = ref(false)
 let copiedTimer = 0
 async function copyIP() {
@@ -91,7 +77,6 @@ function refresh() {
     <span class="txt">
       <Flag :code="exit?.country ?? ''" :size="14" inline />
       <span class="name ellipsis">{{ selectedProfile ? bareName(selectedProfile.name) : '' }}</span>
-      <span v-if="network" class="asn ellipsis" :title="t('落地 IP 所属网络：{0}', network.full)">{{ network.text }}</span>
       <span class="ip mono">{{ ipText }}</span>
     </span>
     <span
@@ -159,13 +144,6 @@ function refresh() {
 }
 .eye.done {
   color: var(--good);
-}
-.asn {
-  font-size: 11.5px;
-  color: var(--text-3);
-  min-width: 0;
-  max-width: 150px;
-  line-height: 1.25;
 }
 .eye:hover {
   color: var(--accent);

@@ -11,19 +11,21 @@ import { flip } from '../motion/flip'
 import { useSelection } from '../selection'
 import NavIndicator from '../components/NavIndicator.vue'
 import { direction, swapIn } from '../motion/swap'
-import { cycleSort, dirOf, sortIcon, sortKeys } from '../sorting'
+import { activeKey, dirOf, flipSort, headerSort, sortIcon, sortMenu } from '../sorting'
 import NodeEditor from './NodeEditor.vue'
 import ChainEditor from './ChainEditor.vue'
 import DupDialog from './DupDialog.vue'
 import { api, rt, type Profile, type TestMode } from '../api'
 import { askClash, askNewClash, clashReading } from '../clashImport'
+import { editGroupDialog } from '../groupEdit'
 import { importText } from '../importer'
+import { checkUnlock, unlockDialog, unlockTest } from '../unlock'
 import PolicyPanel from './PolicyPanel.vue'
 import ContextMenu, { type CtxItem } from '../components/ContextMenu.vue'
 import PolicyEditor from './settings/PolicyEditor.vue'
 import { policies, refreshPolicies } from '../policies'
 import Reveal from '../motion/Reveal.vue'
-import { clearResults, startSpeedTest, currentGroup, latencyTest, nodesAdded, testingText, patchSettings, settings, sortChosen, speedTest, state, testMode, testNodes } from '../state'
+import { clearing, clearResults, startSpeedTest, currentGroup, latencyTest, nodesAdded, testingText, patchSettings, settings, sortChosen, speedTest, state, testMode, testNodes } from '../state'
 import { bareName, countryMatches, countryTitle, nodeCountry } from '../country'
 import { moveItem, useDragSort } from '../drag'
 import {
@@ -142,13 +144,8 @@ async function updateSubscription() {
   if (ok !== undefined) askNewClash([groupId.value])
 }
 
-async function editGroup() {
-  const g = currentGroup.value
-  if (!g) return
-  const fields: { label: string; value: string; warn?: (v: string) => string }[] = [{ label: t('分组名称'), value: groupName(g) }]
-  if (g.url) fields.push({ label: t('订阅地址'), value: g.url, warn: httpWarning }, { label: t('User-Agent（留空用默认）'), value: g.userAgent ?? '' })
-  const r = await promptDialog(t('编辑分组'), fields)
-  if (r) run(() => api.editGroup({ ...g, name: r[0], url: r[1] ?? '', userAgent: r[2] ?? '' }), t('已保存'))
+function editGroup() {
+  if (currentGroup.value) editGroupDialog(currentGroup.value)
 }
 
 async function deleteGroup() {
@@ -197,7 +194,18 @@ function editProfile(p: Profile) {
 const addItems = computed<MenuItem[]>(() => [
   { label: t('新建节点'), hint: t('手动填写一个节点'), icon: 'edit', action: newProfile },
   { label: t('新建链式代理'), hint: t('让流量依次经过多个节点'), icon: 'route', action: newChain },
+  { label: t('生成 WARP 节点'), hint: t('Cloudflare 免费的 WireGuard 落地节点'), icon: 'nodes', sep: true, action: addWarp },
 ])
+
+// B7: a Cloudflare WARP device as a WireGuard node, in the WARP group
+const warping = ref(false)
+async function addWarp() {
+  if (warping.value) return
+  warping.value = true
+  const p = await run(() => api.addWarp(), (n) => t('已生成 WARP 节点：{0}', n.name))
+  warping.value = false
+  if (p) selectGroup(p.groupId)
+}
 
 async function shareProfile(p: Profile) {
   const link = await run(() => api.exportLinks([p.id]))
@@ -212,8 +220,12 @@ async function deleteProfile(p: Profile) {
   if (await confirmDialog(t('删除节点'), msg, true)) run(() => api.deleteProfiles([p.id]))
 }
 
-/** Explains why a chain proxy cannot be used; true when it can. */
+/** Explains why a node cannot be used (a broken chain, an information entry); true when it can. */
 function usable(p: Profile) {
+  if (p.info) {
+    toast(t('“{0}”是订阅里的信息条目，不是节点', p.name), 'error')
+    return false
+  }
   const gone = brokenHops(p)
   if (gone.length) toast(t('链式代理“{0}”的第 {1} 跳已不存在，请编辑后再使用', p.name, gone.join('、')), 'error')
   return !gone.length
@@ -268,14 +280,19 @@ async function deletePicked(ids = pickedIds.value) {
   }
 }
 
-// ---- sorting: the list's column headers, the grid's sort menu (sorting.ts)
-const sortItems = computed<MenuItem[]>(() =>
-  sortKeys.map((k) => ({ label: k.label(), icon: sortIcon(dirOf(currentGroup.value, k.key)), action: () => cycleSort(currentGroup.value, k.key) })),
-)
-const activeSort = computed(() => {
-  const g = currentGroup.value
-  return g?.sortDir ? sortKeys.find((k) => k.key === g.sortBy) : undefined
-})
+// ---- sorting: the list's column headers and the sort button (sorting.ts)
+const sortItems = computed<MenuItem[]>(() => sortMenu(currentGroup.value))
+const activeSort = computed(() => activeKey(currentGroup.value))
+// the list header's columns; the server is shown, not sorted by
+const headCols = computed(() => [
+  { key: 'name' as const, label: t('名称') },
+  { key: 'type' as const, label: t('协议') },
+  { key: null, label: t('服务器') },
+  { key: 'latency' as const, label: t('延迟') },
+])
+// a right click on the header: the sort menu where the pointer is
+const sortCtx = ref<{ x: number; y: number } | null>(null)
+const sortCtxItems = computed<CtxItem[]>(() => sortItems.value.map((m) => ({ label: m.label, icon: m.icon, hint: m.hint, action: m.action })))
 
 function select(p: Profile) {
   if (sorter.wasDragged() || !usable(p)) return
@@ -335,10 +352,12 @@ const testItems = computed<MenuItem[]>(() => {
     ? [
         { label: t('测选中节点的延迟'), hint: latencyHint, icon: 'zap', action: () => testPicked() },
         { label: t('测选中节点的下载速度'), hint: speedHint, icon: 'download', action: () => testSpeed(speedTestable(filtered.value.filter((p) => picked.value?.has(p.id)))) },
+        { label: t('检测选中节点的解锁'), hint: t('Netflix、ChatGPT 等能不能用'), icon: 'globe', disabled: busy, action: () => checkUnlock(filtered.value.filter((p) => picked.value?.has(p.id)).map((p) => p.id)) },
       ]
     : [
         { label: t('测延迟'), hint: latencyHint, icon: 'zap', action: testAll },
         { label: t('测下载速度'), hint: speedHint, icon: 'download', action: () => testSpeed(speedTestable(filtered.value)) },
+        { label: t('检测解锁'), hint: t('Netflix、ChatGPT 等能不能用'), icon: 'globe', disabled: busy, action: () => checkUnlock(filtered.value.filter((p) => !p.info).map((p) => p.id)) },
       ]
   return [...tests, ...clear, { label: t('测试设置…'), icon: 'settings', sep: true, action: openTestSettings }]
 })
@@ -477,6 +496,7 @@ const nodeMenuItems = computed<CtxItem[]>(() => {
     { label: t('使用这个节点'), icon: 'check', disabled: p.id === state.app?.selectedId && !state.app?.selectedPolicy, action: () => select(p) },
     { label: t('测延迟'), icon: 'zap', disabled: !!latencyTest.mode || speedTest.running, action: () => run(() => testNodes([p.id], urlOnly(p) ? 'url' : testMode())) },
     { label: t('测下载速度'), icon: 'download', disabled: !!latencyTest.mode || speedTest.running, action: () => testSpeed([p.id]) },
+    { label: p.unlockAt ? t('解锁结果…') : t('检测解锁'), icon: 'globe', disabled: unlockTest.running && !p.unlockAt, action: () => (p.unlockAt ? (unlockDialog.node = p.id) : checkUnlock([p.id], p.id)) },
     { sep: true },
     { label: t('编辑'), icon: 'edit', action: () => editProfile(p) },
     { label: t('复制分享链接'), icon: 'link', disabled: chain, action: () => shareProfile(p) },
@@ -617,12 +637,13 @@ function boltTitle(p: Profile) {
         </div>
         </Transition>
         <Menu
-          v-if="view === 'grid'"
           :items="sortItems"
           :icon="sortIcon(activeSort ? (currentGroup?.sortDir ?? '') : '')"
-          :label="squeeze ? undefined : activeSort?.label()"
+          :label="squeeze ? undefined : (activeSort?.label() ?? t('排序'))"
           :btn-class="activeSort ? 'sort-on' : ''"
-          :title="t('排序')"
+          :click-opens="!activeSort"
+          :title="activeSort ? t('点击切换升降序，右键换排序方式') : t('排序')"
+          @click="flipSort(currentGroup)"
         />
         <Segmented v-model="view" :options="viewOptions" :aria-label="t('视图')" />
         <button v-if="picked" class="btn icon" :title="t('退出多选（Esc）')" @click="stopPicking"><Icon name="close" /></button>
@@ -655,6 +676,17 @@ function boltTitle(p: Profile) {
       </TaskBar>
       </Reveal>
 
+      <Reveal :open="unlockTest.running">
+      <TaskBar
+        icon="globe"
+        :title="t('解锁检测')"
+        :count="unlockTest.done + ' / ' + unlockTest.total"
+        :now="unlockTest.current ? (unlockTest.names.get(unlockTest.current) ?? '') : ''"
+        :note="t('Netflix、Disney+、YouTube Premium、ChatGPT、Gemini、TikTok')"
+        :percent="unlockTest.total ? (unlockTest.done / unlockTest.total) * 100 : 0"
+      />
+      </Reveal>
+
       <TaskBar
         v-if="clashReading.groupId && clashReading.groupId === groupId"
         icon="layers"
@@ -664,12 +696,12 @@ function boltTitle(p: Profile) {
       />
 
       <div v-if="filtered.length && view === 'list'" class="list-head-wrap">
-        <div class="list-head sort-reveal">
+        <div class="list-head sort-reveal" @contextmenu.prevent="sortCtx = { x: $event.clientX, y: $event.clientY }">
           <button v-if="picked" class="radio pick" :class="{ on: allPicked, some: !allPicked && pickedIds.length > 0 }" :title="allPicked ? t('取消全选') : t('全选')" @click="pickAll" />
           <span v-else />
-          <span v-for="(k, n) in sortKeys" :key="k.key" class="head-col" :class="{ center: n === 1 || n === 3 }">
-            <span class="head-label" @click="cycleSort(currentGroup, k.key)">{{ k.label() }}</span>
-            <SortButton :dir="dirOf(currentGroup, k.key)" :label="k.label()" @click="cycleSort(currentGroup, k.key)" />
+          <span v-for="(k, n) in headCols" :key="n" class="head-col" :class="{ center: n === 1 || n === 3 }">
+            <span class="head-label" :class="{ plain: !k.key }" @click="k.key && headerSort(currentGroup, k.key)">{{ k.label }}</span>
+            <SortButton v-if="k.key" :dir="dirOf(currentGroup, k.key)" :label="k.label" @click="headerSort(currentGroup, k.key)" />
           </span>
           <span />
         </div>
@@ -685,6 +717,8 @@ function boltTitle(p: Profile) {
             probing: latencyTest.running.has(p.id),
             broken: brokenHops(p).length > 0,
             'has-speed': !!speedOf(p.id) || speedTest.waiting.has(p.id),
+            clearing: clearing.has(p.id),
+            info: !!p.info,
             picked: picked?.has(p.id),
           }, sorter.classes(i)]"
           :style="[{ '--i': Math.min(i, 12) }, sorter.style(i)]"
@@ -702,6 +736,7 @@ function boltTitle(p: Profile) {
           </div>
           <span class="node-type">
             <span v-if="brokenHops(p).length" class="badge bad"><Icon name="warn" :size="11" />{{ t('失效') }}</span>
+            <span v-else-if="p.info" class="badge plain" :title="t('订阅里的信息条目，不是节点')">{{ t('信息') }}</span>
             <span v-else-if="p.type === 'chain'" class="badge chain"><Icon name="route" :size="11" />{{ t('链式') }}</span>
             <span v-else class="badge">{{ typeName(p.type) }}</span>
           </span>
@@ -758,6 +793,7 @@ function boltTitle(p: Profile) {
     <ChainEditor v-model="chainOpen" :profile="editingChain" :group-id="groupId" />
     <DupDialog v-model="dupOpen" />
     <ContextMenu v-if="nodeMenu" :items="nodeMenuItems" :x="nodeMenu.x" :y="nodeMenu.y" @close="nodeMenu = null" />
+    <ContextMenu v-if="sortCtx" :items="sortCtxItems" :x="sortCtx.x" :y="sortCtx.y" @close="sortCtx = null" />
     <PolicyEditor v-model="policyEditorOpen" :policy="null" />
   </div>
 </template>
@@ -1141,11 +1177,14 @@ button.radio.pick {
   gap: 8px;
 }
 .list.grid .node {
-  height: auto;
-  min-height: 70px;
-  /* the bottom row: protocol · download speed · latency */
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-auto-rows: auto;
+  /* one height for every card, whatever it shows and however many there are */
+  height: 86px;
+  min-height: 86px;
+  flex-shrink: 0;
+  /* the bottom row: protocol · download speed · latency, the speed in the
+     middle of the card (equal side columns: it lines up from card to card) */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: 20px 16px 20px;
   gap: 6px 8px;
   padding: 10px 12px;
   align-content: center;
@@ -1318,5 +1357,24 @@ button.radio.pick {
     transform: scale(0.75);
     opacity: 0.5;
   }
+}
+/* clearing results: the figures fade out before they change (state.clearing) */
+.node .lat,
+.node .speed {
+  transition: opacity var(--t-fast) ease, transform var(--t-fast) ease;
+}
+.node.clearing .lat,
+.node.clearing .speed {
+  opacity: 0;
+  transform: scale(0.9);
+}
+/* an information entry of the subscription ("剩余流量…"): shown, not usable */
+/* (its contents: the card's entrance animation owns its own opacity) */
+.node.info > * {
+  opacity: 0.5;
+}
+.node.info .lat,
+.node.info .node-actions {
+  visibility: hidden;
 }
 </style>

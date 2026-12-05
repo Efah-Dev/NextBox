@@ -46,6 +46,11 @@
 html, body { margin: 0; background: transparent; overflow: hidden; height: 100%; }
 body { display: flex; flex-direction: column; padding: 12px; /* popupMargin */ }
 body.edge-bottom { justify-content: flex-end; }
+/* against the taskbar on that side (flushAt in traypopup_windows.go) */
+body.flush-bottom { padding-bottom: 0; }
+body.flush-top { padding-top: 0; }
+body.flush-left { padding-left: 0; }
+body.flush-right { padding-right: 0; }
 body {
   font: 500 12.5px/1.45 'Twemoji Country Flags', 'Noto Sans SC Variable', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
   color: var(--text);
@@ -102,6 +107,11 @@ body {
 .seg span.on { background: var(--card); color: var(--accent); font-weight: 700; box-shadow: 0 1px 3px rgba(17, 52, 110, .12); }
 .hr { height: 1px; background: var(--line); margin: 4px 6px; }
 .title { font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; color: var(--text-3); padding: 6px 9px 2px; }
+.title.fold { display: flex; align-items: center; gap: 4px; cursor: default; border-radius: 6px; padding: 5px 9px 4px 5px; }
+.title.fold:hover { background: var(--hover); color: var(--text-2); }
+.title.fold .tw { display: inline-flex; width: 12px; height: 12px; transform: rotate(90deg); transition: transform 0.16s ease; }
+.title.fold .tw svg { width: 12px; height: 12px; }
+.title.fold.folded .tw { transform: none; }
 .item { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 7px; cursor: pointer; min-width: 0; transition: background 0.15s; }
 .item:active { background: var(--soft); }
 .item:hover, .item.kb { background: var(--hover); }
@@ -134,6 +144,10 @@ body {
 .list { max-height: 360px; overflow-y: auto; margin: 0 -2px; padding: 0 2px; }
 /* the groups on the first page: room for about seven, then they scroll */
 .list.groups { max-height: 214px; }
+/* the node list folding away: its height eases to nothing and back */
+.fold-body { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 0.28s var(--move), opacity 0.2s ease-out; }
+.fold-body.shut { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+.fold-in { min-height: 0; overflow: hidden; }
 .list::-webkit-scrollbar { width: 6px; }
 .list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-3) 45%, transparent); border-radius: 3px; }
 .empty { padding: 14px 9px; color: var(--text-3); text-align: center; }
@@ -225,7 +239,14 @@ body {
     const policies = S.parts.policies ? S.policies || [] : []
     if (groups.length || policies.length) {
       // the groups scroll, so restart and quit below always fit in the window
-      h += `<div class="hr"></div><div class="title">${L('节点')}</div><div class="list groups">`
+      // the list can be folded away (remembered): many subscriptions make a tall menu
+      const n = groups.length + (policies.length ? 1 : 0)
+      h += `<div class="hr"></div><div class="title fold ${S.folded ? 'folded' : ''}" data-a="fold" title="${S.folded ? L('展开') : L('收起')}"><span class="tw">${icons.chev}</span>${L('节点')}${S.folded ? ` · ${L('{0} 个分组').replace('{0}', n)}` : ''}</div>`
+    }
+    if (groups.length || policies.length) {
+      // folded, the list stays and shrinks away (.fold-body), so that folding
+      // and unfolding ease the card's height instead of jumping
+      h += `<div class="fold-body ${S.folded ? 'shut' : ''}"><div class="fold-in"><div class="list groups">`
       for (const g of groups) {
         const here = !S.policyId && g.id === S.groupId
         h += `<div class="item ${here ? 'sel' : ''}" data-go="group:${g.id}"><span class="ic">${icons.folder}</span><span class="name">${esc(g.name)}</span>
@@ -236,7 +257,7 @@ body {
         h += `<div class="item ${used ? 'sel' : ''}" data-go="policies"><span class="ic">${icons.layers}</span><span class="name">${L('分组代理')}</span>
           <span class="r">${used ? `<span class="tag">${L('当前')}</span>` : ''}${policies.length}${icons.chev}</span></div>`
       }
-      h += '</div>'
+      h += '</div></div></div>'
     }
     h += '<div class="hr"></div>'
     if (S.parts.restart) h += `<div class="item" data-a="restart"><span class="ic">${icons.restart}</span><span class="name">${L('重启 NextBox')}</span></div>`
@@ -371,7 +392,8 @@ body {
     if (m.a === 'node') Object.assign(S, { selectedId: m.id, policyId: 0 })
     if (m.a === 'policy') S.policyId = m.id
     if (m.a === 'testGroup') S.testing = !S.testing
-    if (['toggle', 'sysProxy', 'mode', 'node', 'policy', 'testGroup'].includes(m.a)) {
+    if (m.a === 'fold') S.folded = !S.folded
+    if (['toggle', 'sysProxy', 'mode', 'node', 'policy', 'testGroup', 'fold'].includes(m.a)) {
       last = '' // whatever NextBox sends next is drawn
       draw()
     }
@@ -407,7 +429,7 @@ body {
       const el = document.getElementById('live')
       if (el) el.innerHTML = live()
     },
-    render(state, first, edge) {
+    render(state, first, edge, flush) {
       const js = JSON.stringify(state)
       if (!first && js === last) return // nothing changed: no redraw, no flicker
       last = js
@@ -420,6 +442,7 @@ body {
         stage.style.height = ''
         stage.replaceChildren()
         document.body.classList.toggle('edge-bottom', edge === 'bottom')
+        for (const side of ['top', 'bottom', 'left', 'right']) document.body.classList.toggle('flush-' + side, (flush || '').split(' ').includes(side))
         root.classList.remove('gone')
         root.classList.add('pre') // until the window is shown: see opened
       }

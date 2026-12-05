@@ -6,16 +6,16 @@
 import { t } from '../i18n'
 import { computed, onMounted, onUnmounted } from 'vue'
 import Icon from '../components/Icon.vue'
-import Flag from '../components/Flag.vue'
 import ListMotion from '../motion/ListMotion.vue'
 import { api, rt, type PolicyView } from '../api'
-import { bareName, countryName } from '../country'
+import { countryName } from '../country'
 import { deletePolicies, policies, refreshPolicies, testPolicies } from '../policies'
 import { useSelection } from '../selection'
 import SelectionBar from '../components/SelectionBar.vue'
 import TickBox from '../components/TickBox.vue'
+import PolicyMembers from '../components/PolicyMembers.vue'
 import { state } from '../state'
-import { groupName, latencyClass, latencyText, run } from '../util'
+import { groupName, run } from '../util'
 
 const emit = defineEmits<{ edit: [] }>()
 
@@ -91,21 +91,7 @@ function manage() {
         <span v-else-if="used === p.id" class="badge">{{ t('正在使用') }}</span>
         <span v-else class="use">{{ t('用它连接') }}</span>
       </div>
-      <div class="members">
-        <button
-          v-for="n in p.nodes.slice(0, 24)"
-          :key="n.id"
-          class="member"
-          :class="{ now: inUse(p)?.id === n.id, pickable: p.mode === 'select' }"
-          :title="p.mode === 'select' ? t('使用这个节点') : n.name"
-          @click="pick(p, n.id)"
-        >
-          <Flag :code="n.country" :size="13" />
-          <span class="ellipsis">{{ bareName(n.name) }}</span>
-          <span class="lat mono" :class="latencyClass(n.latency)">{{ latencyText(n.latency) }}</span>
-        </button>
-        <span v-if="p.nodes.length > 24" class="faint more">{{ t('等 {0} 个', p.nodes.length) }}</span>
-      </div>
+      <PolicyMembers v-if="p.nodes.length" :p="p" :now="inUse(p)?.id" @pick="(id) => pick(p, id)" />
     </div>
     <div v-if="!policies.list.length" key="empty" class="empty">
       <Icon name="layers" :size="40" :stroke="1.5" />
@@ -208,56 +194,6 @@ function manage() {
 .badge.bad {
   background: color-mix(in srgb, var(--bad) 12%, var(--card));
   color: var(--bad);
-}
-/* members in columns: flag | name | latency, the latencies right-aligned
-   and on the same line as the names */
-.members {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 6px;
-  padding: 0 14px 12px 42px;
-}
-.member {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 7px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1;
-  text-align: left;
-  cursor: default;
-  transition: border-color var(--t-fast), background var(--t-fast), color var(--t-fast);
-}
-.member.pickable {
-  cursor: default;
-}
-.member.pickable:hover {
-  border-color: var(--accent-line);
-  color: var(--text);
-}
-.member.now {
-  border-color: var(--accent);
-  background: var(--accent-soft-2);
-  color: var(--text);
-  font-weight: 700;
-}
-.member .lat {
-  font-size: 11px;
-  line-height: 1;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.more {
-  align-self: center;
-  font-size: 12px;
-  padding-left: 4px;
 }
 .back-note {
   margin: 0;

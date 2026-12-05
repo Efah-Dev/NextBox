@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.6-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.7-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -33,31 +33,54 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 > NextBox 是独立项目，与 SagerNet / sing-box 以及 MatsuriDayo / nekoray 没有隶属或背书关系。
 
-## 2.5.4 更新
+## 2.6.0 更新
 
 **新增**
 
-- 测速结果长期保存：下载测速的结果和延迟一样保存在节点上，重启后还在，只有重新测或手动清除才会变；鼠标放到测速结果上可以看到是多久以前测的
-- 测试菜单新增「清除延迟结果」「清除测速结果」，清除当前分组的结果（多选时清除选中的节点）；测延迟和测下载速度的说明显示当前的设置
-- 新建或编辑分组代理时，节点列表显示下载测速结果（没测过的显示「无数据」），可以直接测下载速度，并按速度排序（第一次点击从高到低）
+- 「绕过中国大陆」新增「智能解析」并设为默认：不在名单里的网站先用直连 DNS 解析，结果是国内地址就直接用（连到离你最近的 CDN 节点），否则改用远程 DNS 经代理解析
+- 日志可以框选复制：选择时暂停刷新，右键可以复制选中内容、这一行或显示的全部日志
+- 应用内更新：先询问再下载（连接时经代理），显示进度、可以取消；下载后校验，重启 NextBox 替换文件（装了服务的一起更新服务），更新完成后显示新版本说明
+- 解锁检测：检测节点能否使用 Netflix、Disney+、YouTube Premium、ChatGPT、Gemini 和 TikTok，可以在节点菜单里检测，也可以多选一起检测
+- 一键生成 Cloudflare WARP 节点（节点 → 添加）
+- 支持 Snell 节点（v4、v5、v6），也能导入 Surge 配置里的 Snell 行；粘贴单个 sing-box 出站 JSON 也能导入为节点
+- 规则、规则集和路由步骤（最后一步「其余流量」除外）的去向可以选单个节点；选节点窗口显示下载速度和延迟，可以测试和排序
+- 「设置 → DNS」最下面新增「DNS 查询路径」：按内核实际的顺序逐步列出哪些域名由哪台 DNS 解析，随设置实时变化
+- 节点页的每张分组代理卡片可以单独测这一组节点的延迟和下载速度，并按它们排序；节点旁也显示下载速度
+- 「屏蔽广告」可以换规则来源：anti-AD、AdRules、217heidai（完整或精简版）、秋风广告规则；第三方列表连接后在后台下载、每天更新，下载好之前由内置列表顶上
+- 启动页下半部分改为两张卡片：落地和解锁情况，以及分流去向（本次连接多少走代理、多少直连，以及用得最多的分流步骤，点一下打开分流规则），代替原来的最近日志
+- 托盘菜单的节点列表可以折叠（有过渡动画），设置里可以选择托盘显示哪些分组
+- 节点可以按地区和下载速度排序
+- 订阅里的剩余流量、到期时间等条目标为「信息」，不能选中，也不参与测试
+- 「编辑订阅」新增「节点域名 DNS」：只用来解析这个订阅的节点地址，适合要求用自己 DNS 的机场；其他订阅和网站仍用直连 DNS
+- 节点地址用直连 DNS 解析失败时会提示原因，点「设置」直接打开这个订阅的编辑窗口
+- DNS 复写列表显示每条覆写命中多少个节点（「含 12 个节点」），编辑时实时显示
 
 **改进**
 
-- 网格视图里，测速结果放在协议和延迟中间
-- 下载测速和测延迟的进度条显示正在测的分组和节点，切换到别的分组也能看到；测试在后台继续，不受切换影响
-- 订阅更新时，没有变化的节点保留延迟和测速结果
-- 订阅最近一次更新没有带流量信息时，流量旁注明这是多久以前的数据
-- 「测延迟后」改名为「测延迟后的排序」，选项「不动」改为「当前顺序」
-- 主题色一行的标题和色块上下居中
-- 开始和停止测试、进度条出现和收起、隐藏未开启的步骤、路由模式说明、分组代理编辑框切换节点来源、自动连接等设置项展开收起时，都有过渡动画
-- 测试按钮的图标、文字和进度对齐，测试中按钮宽度不再跳动
+- sing-box 内核更新到 1.14.7
+- 排序：再点一次当前排序会反向，再点一次取消；右键表头打开排序菜单。去掉了按服务器排序
+- 节点很多时，网格视图的卡片高度一致、排列整齐
+- 分组代理编辑框的测试按钮顺序改为：测下载 · 测下载排序 · 测延迟 · 测延迟排序；分组代理的说明更简短
+- 路由路径的去向下拉列表改为 NextBox 自己的样式，总是向下展开；选了节点时显示国旗和名称（过长省略），在同一行点「更换」换节点
+- 托盘菜单紧贴任务栏弹出
+- 「屏蔽广告」的规则来源选择框移到去向一栏，上下居中，和去向一样向下展开；DNS 复写的「添加」按钮和输入框对齐
+- 清除测速结果时淡出；更新服务时有过渡动画
+- 有新版本时标题栏显示更新按钮，更新后自动消失
+- 窗口隐藏到托盘时，界面停止刷新，CPU 占用更低
+- 界面里的「国家」统一改为「地区」
+- 托盘设置的重启提示改为「如果当前连接未断开，则自动重新连接」
+- 导入备份后，指向分组代理或单个节点的规则、托盘显示的分组都对应正确
+- DNS 复写现在也用来解析节点地址，优先于订阅专属 DNS；解析节点地址时总是直接查询，即使这条覆写设了经代理
+- 测延迟和测下载速度解析节点地址的方式和连接时一致；有专属 DNS 的节点改用 URL 测试，不用 TCP 测试
+- 链式代理的每一跳使用它所在订阅的 DNS
+- 导入 Clash 订阅时默认只使用它解析节点地址的 DNS；它的远程 DNS 改为单独的选项，默认不勾选。已经在用的订阅不变
 
 **修复**
 
-- 节点很多时测下载速度，网格视图里测速结果跑到卡片外面，叠在其他卡片上
-- 测速时切换到别的分组，进度条上正在测的节点名变成空白
+- WireGuard 节点在当前内核上无法启动（sing-box 1.13 起需要写成 endpoint）
+- 使用订阅专属远程 DNS 且选择「接管 DNS 解析」时，那个 DNS 不认识的网站（NXDOMAIN）完全打不开；分流前的查询现在改用全局远程 DNS
 
-2.5.3 加入了托盘菜单的实时速度和「重启 NextBox」、双色主题、分组代理和 DNS 复写多选，以及新的按钮和过渡动画。完整记录见 [Releases](https://github.com/Efah-Dev/NextBox/releases)。
+2.5.4 让下载测速结果长期保存，加入了清除测试结果，分组代理编辑框可以按速度排序。完整记录见 [Releases](https://github.com/Efah-Dev/NextBox/releases)。
 
 ## 功能
 
@@ -72,20 +95,22 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 **订阅与节点**
 
 - 支持 Base64、Clash、sing-box 格式的订阅；Clash 订阅的分组、规则和 DNS 可以一起转换，随订阅更新
-- 支持 Shadowsocks、VMess、VLESS（Reality）、Trojan、Hysteria2、TUIC、AnyTLS、NaiveProxy 等协议，以及链式代理
-- 延迟测试和下载测速；节点前显示国旗，可以按国家搜索
+- 支持 Shadowsocks、VMess、VLESS（Reality）、Trojan、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、WireGuard 等协议，以及链式代理；一键生成 WARP 节点
+- 延迟测试和下载测速；节点前显示国旗，可以按地区搜索；检测节点能否解锁 Netflix、ChatGPT 等服务
 - 订阅自带的专属 DNS 只用于它自己的节点
+- 机场要求用自己的 DNS 解析节点时，在「编辑订阅」里填「节点域名 DNS」即可，不影响其他订阅和网站；DNS 复写也对节点地址生效，并显示命中几个节点
 
 **连接**
 
 - 系统代理和 TUN；装上服务模式后，开 TUN 不再需要管理员身份
 - 同一分组内切换节点不断开已有连接
-- 启动页显示落地 IP、国家和所属网络（ASN）
+- 启动页显示落地 IP、地区和所属网络（ASN），以及解锁情况和分流去向
 - 连接页列出每个连接命中的规则和出口节点，右键就能把它加入规则
 
 **其他**
 
 - 密码加密的备份，和 Android 版互相导入
+- 应用内更新：下载、校验、替换文件，服务模式一起更新
 - 浅色 / 深色主题、自定义主题色；简体中文、繁體中文、English
 
 所有功能和常见问题见 [功能与常见问题](FEATURES.md)。
@@ -97,7 +122,7 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 1. 解压到一个有写入权限的文件夹，比如 `D:\Apps\NextBox`。NextBox 是便携版，数据就放在程序旁边，所以别放进 `C:\Program Files`。
 2. 运行 `NextBox.exe`。程序没有代码签名，SmartScreen 拦下时点「更多信息 → 仍要运行」。
-3. 升级时覆盖旧文件，保留 `config` 文件夹。
+3. 升级时覆盖旧文件，保留 `config` 文件夹；2.6.0 起也可以在「设置 → 关于」里直接更新。
 
 ## 上手
 
@@ -113,7 +138,7 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 ## sing-box 内核
 
-发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.6 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
+发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.7 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
 `libcronet.dll` 是 NaiveProxy 需要的网络库。NextBox 生成的是 sing-box 1.12 及以上的配置格式，也可以换成更新的官方内核，
 详见 [功能与常见问题](FEATURES.md#sing-box-内核)。
 

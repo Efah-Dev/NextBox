@@ -12,7 +12,8 @@ import MultiPick from '../../components/MultiPick.vue'
 import ProcessPicker from './ProcessPicker.vue'
 import RuleSetEditor from './RuleSetEditor.vue'
 import type { Rule } from '../../api'
-import { androidKind, geoipOptions, geosites, itemsSummary, ruleKinds, targetClass, targetOptions } from '../../policies'
+import { androidKind, geoipOptions, geosites, itemsSummary, ruleKinds } from '../../policies'
+import TargetSelect from '../../components/TargetSelect.vue'
 import { promptDialog } from '../../util'
 
 const props = defineProps<{ rule: Rule; note?: string }>()
@@ -79,9 +80,7 @@ async function rename() {
     <button v-if="rule.kind === 'process'" class="btn ghost small icon" :title="t('从正在运行的程序里选择')" @click="picking = true"><Icon name="search" :size="13" /></button>
     <button v-if="!rule.name && !android()" class="btn ghost small icon" :title="t('起个名称（连接页会显示）')" @click="rename"><Icon name="edit" :size="13" /></button>
   </div>
-  <select v-model="rule.target" class="select mini target" :class="targetClass(rule.target)" :disabled="android()">
-    <option v-for="o in targetOptions()" :key="o.value" :value="o.value">{{ o.label }}</option>
-  </select>
+  <TargetSelect v-model="rule.target" class="mini" :disabled="android()" />
   <Switch v-if="!android()" :model-value="!rule.disabled" :title="rule.disabled ? t('已停用') : t('启用中')" @update:model-value="rule.disabled = !$event" />
   <span v-else class="android-tag" :title="t('安卓应用，只在 Android 版生效')">Android</span>
   <button class="btn ghost small icon danger" :title="t('删除')" @click="$emit('remove')"><Icon name="trash" :size="13" /></button>

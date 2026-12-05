@@ -12,7 +12,8 @@ import Icon from '../../components/Icon.vue'
 import MultiPick from '../../components/MultiPick.vue'
 import ProcessPicker from './ProcessPicker.vue'
 import { api, type ItemKind, type Rule, type RuleItem, type Target } from '../../api'
-import { addToItems, geoipOptions, geosites, itemKinds, parseItem, targetClass, targetOptions } from '../../policies'
+import { addToItems, geoipOptions, geosites, itemKinds, parseItem } from '../../policies'
+import TargetSelect from '../../components/TargetSelect.vue'
 import Menu from '../../components/Menu.vue'
 import { toast, type MenuItem } from '../../util'
 
@@ -153,9 +154,7 @@ function showCheck(u: string) {
       </label>
       <label class="field to">
         <span>{{ t('去向') }}</span>
-        <select v-model="draft.target" class="select" :class="targetClass(draft.target)">
-          <option v-for="o in targetOptions()" :key="o.value" :value="o.value">{{ o.label }}</option>
-        </select>
+        <TargetSelect v-model="draft.target" />
       </label>
     </div>
 

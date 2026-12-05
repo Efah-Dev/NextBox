@@ -89,7 +89,8 @@ func TestImportMerge(t *testing.T) {
 	dst, _ := Open(t.TempDir())
 	have, _ := dst.AddGroup(Group{Name: "airport (here)", URL: "https://sub.example/x"})
 	here, _ := dst.AddProfiles(have.ID, []Profile{{Name: "JP 1", Type: "vless"}, {Name: "US 2", Type: "trojan"}})
-	policyMap, err := dst.ImportData(raw, false)
+	ids, err := dst.ImportData(raw, false)
+	policyMap := ids.Policies
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,6 +19,7 @@ import AutoStartRow from './settings/AutoStartRow.vue'
 import RouteSection from './settings/RouteSection.vue'
 import DnsOverrides from './settings/DnsOverrides.vue'
 import SubscriptionDns from './settings/SubscriptionDns.vue'
+import DnsPath from './settings/DnsPath.vue'
 import TunExcludeRow from './settings/TunExcludeRow.vue'
 import TunServiceRow from './settings/TunServiceRow.vue'
 import PolicySection from './settings/PolicySection.vue'
@@ -26,9 +27,10 @@ import BackupSection from './settings/BackupSection.vue'
 import AboutSection from './settings/AboutSection.vue'
 import HotkeySection from './settings/HotkeySection.vue'
 import TraySection from './settings/TraySection.vue'
+import MultiPick from '../components/MultiPick.vue'
 import { api, type Settings } from '../api'
 import { state } from '../state'
-import { confirmDialog, formatBytes, run, toast } from '../util'
+import { confirmDialog, formatBytes, groupName, run, toast } from '../util'
 import { isStep, ruleFilled } from '../policies'
 import { DARK_DEFAULT, LIGHT_DEFAULT } from '../theme'
 
@@ -153,6 +155,18 @@ const keepOptions = [
   { value: 0, label: t('永久保留') },
 ]
 
+// W6: the groups the tray menu lists (stored as the ones left out, so new groups show)
+const trayGroupOptions = computed(() => (state.app?.groups ?? []).map((g) => ({ value: String(g.id), label: groupName(g) })))
+const trayGroups = computed<string[]>({
+  get: () => {
+    const hidden = new Set(form.trayHiddenGroups ?? [])
+    return trayGroupOptions.value.filter((o) => !hidden.has(Number(o.value))).map((o) => o.value)
+  },
+  set: (shown) => {
+    const keep = new Set(shown.map(Number))
+    form.trayHiddenGroups = (state.app?.groups ?? []).filter((g) => !keep.has(g.id)).map((g) => g.id)
+  },
+})
 const updateHours = [
   { value: 1, label: t('每 {0} 小时', 1) },
   { value: 6, label: t('每 {0} 小时', 6) },
@@ -476,7 +490,7 @@ onMounted(() => {
           <div class="control"><input v-model.lazy="form.remoteDns" class="input mono" placeholder="https://1.1.1.1/dns-query" /></div>
         </div>
         <div class="form-row">
-          <div class="label">{{ t('直连 DNS') }}<span class="hint">{{ t('也用于解析节点域名') }}</span></div>
+          <div class="label">{{ t('直连 DNS') }}<span class="hint">{{ t('节点域名没有单独设置时也用它') }}</span></div>
           <div class="control"><input v-model.lazy="form.directDns" class="input mono" placeholder="223.5.5.5 / local" /></div>
         </div>
         <div class="form-row">
@@ -489,6 +503,7 @@ onMounted(() => {
           {{ t('支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址，以及 local（系统 DNS）。') }}
         </p>
       </Card>
+      <DnsPath v-if="active === 'dns'" :form="form" />
 
       <Card v-show="active === 'test'" id="sec-test" :title="t('订阅与测试')">
         <div class="form-row">
@@ -505,6 +520,10 @@ onMounted(() => {
         <div class="form-row">
           <div class="label">{{ t('通过代理更新订阅') }}<span class="hint">{{ t('仅在已连接时生效') }}</span></div>
           <div class="control"><Switch v-model="form.subUpdateByProxy" /></div>
+        </div>
+        <div class="form-row">
+          <div class="label">{{ t('托盘菜单显示的分组') }}<span class="hint">{{ t('不勾的分组不出现在托盘菜单里') }}</span></div>
+          <div class="control"><MultiPick v-model="trayGroups" :options="trayGroupOptions" :placeholder="t('全部分组')" style="width: 260px" /></div>
         </div>
         <div class="form-row">
           <div class="label">{{ t('订阅 User-Agent') }}</div>

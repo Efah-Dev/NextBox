@@ -18,7 +18,7 @@ const parts = [
   { id: 'nodes', label: t('订阅与节点'), hint: t('每个分组一行，点开后选择节点') },
   { id: 'policies', label: t('分组代理'), hint: t('选择用哪个分组代理连接') },
   { id: 'latency', label: t('显示延迟') },
-  { id: 'restart', label: t('重启 NextBox'), hint: t('原来连着的，重启后自动连回') },
+  { id: 'restart', label: t('重启 NextBox'), hint: t('如果当前连接未断开，则自动重新连接') },
 ]
 
 const shown = (id: string) => !props.form.trayItems || props.form.trayItems.includes(id)

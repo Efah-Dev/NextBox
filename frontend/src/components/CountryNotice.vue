@@ -36,9 +36,9 @@ const options = [
 </script>
 
 <template>
-  <Modal v-model="open" :title="t('节点前的国旗是怎么来的')" :width="520">
+  <Modal v-model="open" :title="t('节点前的地区旗帜是怎么来的')" :width="520">
     <p class="lead">
-      {{ t('NextBox 会在每个节点名称前显示国旗，并支持按国家搜索，例如搜“香港”。检测出结果之前，先根据节点名称推测。请选择以哪个 IP 为准：') }}
+      {{ t('NextBox 会在每个节点名称前显示地区旗帜，并支持按地区搜索，例如搜“香港”。检测出结果之前，先根据节点名称推测。请选择以哪个 IP 为准：') }}
     </p>
     <div class="options">
       <button

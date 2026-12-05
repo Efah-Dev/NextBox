@@ -82,3 +82,29 @@ func TestSortDirections(t *testing.T) {
 		t.Errorf("after a test: %q %q", gr.SortBy, gr.SortDir)
 	}
 }
+
+// Download speed: fastest first or slowest first, nodes without a speed last.
+func TestSortBySpeed(t *testing.T) {
+	s := open(t, t.TempDir())
+	g, _ := s.AddGroup(Group{Name: "sub", URL: "https://example.com/sub"})
+	s.ReplaceGroupProfiles(g.ID, []Profile{node("a"), node("b"), node("c"), node("d")}, true)
+	ps := s.Profiles(g.ID)
+	s.SetSpeed(ps[0].ID, 2<<20, "", 1)
+	s.SetSpeed(ps[1].ID, 0, "timeout", 1) // failed
+	s.SetSpeed(ps[3].ID, 9<<20, "", 1)    // c never tested
+	order := func() string {
+		var b strings.Builder
+		for _, p := range s.Profiles(g.ID) {
+			b.WriteString(p.Name)
+		}
+		return b.String()
+	}
+	for dir, want := range map[string]string{SortDesc: "dabc", SortAsc: "adbc"} {
+		if err := s.SortGroup(g.ID, SortBySpeed, dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := order(); got != want {
+			t.Errorf("%s: %s, want %s", dir, got, want)
+		}
+	}
+}

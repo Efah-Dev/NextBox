@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { t } from '../../i18n'
 import Icon from '../../components/Icon.vue'
 import HelpTip from '../../components/HelpTip.vue'
+import Reveal from '../../motion/Reveal.vue'
 import { api, type ServiceInfo } from '../../api'
 import { state } from '../../state'
 import { confirmDialog, run } from '../../util'
@@ -76,19 +77,28 @@ async function uninstall() {
       <span class="hint">{{ state.app?.elevated ? t('当前以管理员身份运行，不经过服务') : t('无需管理员即可使用 TUN') }}</span>
     </div>
     <div class="control">
-      <span class="chip" :class="status.cls">{{ status.text }}</span>
+      <!-- the status and the buttons change with a short swap, not at once -->
+      <Transition name="nb-swap" mode="out-in">
+        <span :key="status.text" class="chip" :class="status.cls">{{ status.text }}</span>
+      </Transition>
       <button class="btn ghost small icon" :title="t('刷新')" @click="refresh"><Icon name="refresh" :size="13" /></button>
-      <button v-if="info?.installed" class="btn small danger" :disabled="!!busy" @click="uninstall">
-        {{ busy === 'uninstall' ? t('请在弹出的窗口中授权…') : t('卸载') }}
-      </button>
-      <button v-if="!info?.installed || info?.problem" class="btn small primary" :disabled="!!busy || !info?.canInstall" @click="install">
-        <Icon name="admin" :size="13" /> {{ busy === 'install' ? t('请在弹出的窗口中授权…') : installLabel }}
-      </button>
+      <Transition name="nb-swap">
+        <button v-if="info?.installed" class="btn small danger" :disabled="!!busy" @click="uninstall">
+          <Icon v-if="busy === 'uninstall'" name="refresh" :size="13" class="spin" />
+          <Transition name="nb-swap" mode="out-in"><span :key="busy">{{ busy === 'uninstall' ? t('请在弹出的窗口中授权…') : t('卸载') }}</span></Transition>
+        </button>
+      </Transition>
+      <Transition name="nb-swap">
+        <button v-if="!info?.installed || info?.problem" class="btn small primary" :disabled="!!busy || !info?.canInstall" @click="install">
+          <Icon :name="busy === 'install' ? 'refresh' : 'admin'" :size="13" :class="{ spin: busy === 'install' }" />
+          <Transition name="nb-swap" mode="out-in"><span :key="busy + installLabel">{{ busy === 'install' ? t('请在弹出的窗口中授权…') : installLabel }}</span></Transition>
+        </button>
+      </Transition>
     </div>
   </div>
-  <p v-if="info && !info.canInstall" class="warn-line"><Icon name="warn" :size="13" /> {{ t('程序目录的 core 文件夹里缺少 NextBoxService.exe，请重新下载完整的 NextBox。') }}</p>
-  <p v-if="info?.problem === 'outdated'" class="warn-line mid"><Icon name="info" :size="13" /> {{ t('服务来自另一个版本的 NextBox，或使用的内核和程序目录里的不同。点「更新服务」同步。') }}</p>
-  <p v-if="info?.problem === 'error' && info.detail" class="warn-line"><Icon name="warn" :size="13" /> {{ info.detail }}</p>
+  <Reveal :open="!!info && !info.canInstall"><p class="warn-line"><Icon name="warn" :size="13" /> {{ t('程序目录的 core 文件夹里缺少 NextBoxService.exe，请重新下载完整的 NextBox。') }}</p></Reveal>
+  <Reveal :open="info?.problem === 'outdated'"><p class="warn-line mid"><Icon name="info" :size="13" /> {{ t('服务来自另一个版本的 NextBox，或使用的内核和程序目录里的不同。点「更新服务」同步。') }}</p></Reveal>
+  <Reveal :open="info?.problem === 'error' && !!info?.detail"><p class="warn-line"><Icon name="warn" :size="13" /> {{ info?.detail }}</p></Reveal>
 </template>
 
 <style scoped>

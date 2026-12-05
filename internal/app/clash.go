@@ -76,7 +76,7 @@ func (a *App) ApplyClash(groupID int64, opt store.ClashImport) (string, error) {
 		return "", err
 	}
 	// unticking the subscription's DNS stops using it
-	if g.Clash != nil && g.Clash.SubDNS && !opt.SubDNS {
+	if g.Clash != nil && (g.Clash.SubDNS || g.Clash.SubRemote) && !opt.SubDNS && !opt.SubRemote {
 		g.DNS = nil
 	}
 	g.Clash = &opt

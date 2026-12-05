@@ -2,9 +2,9 @@
 // DNS 复写 (Settings.dnsOverrides): some domains get their addresses from a
 // DNS server of their own (an airport's DNS that unlocks streaming sites) or
 // fixed addresses (like a hosts file), before the remote and direct DNS.
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { t } from '../../i18n'
-import type { DnsOverride } from '../../api'
+import { api, type DnsOverride, type OverrideHits } from '../../api'
 import Icon from '../../components/Icon.vue'
 import HelpTip from '../../components/HelpTip.vue'
 import Modal from '../../components/Modal.vue'
@@ -14,6 +14,7 @@ import ContextMenu, { type CtxItem } from '../../components/ContextMenu.vue'
 import SelectionBar from '../../components/SelectionBar.vue'
 import TickBox from '../../components/TickBox.vue'
 import ListMotion from '../../motion/ListMotion.vue'
+import Reveal from '../../motion/Reveal.vue'
 import { useSelection } from '../../selection'
 import { confirmDialog } from '../../util'
 
@@ -62,6 +63,30 @@ function save() {
   open.value = false
 }
 
+// ---- the nodes each override also looks up the server name of
+const hits = ref<OverrideHits[]>([])
+watch(
+  () => JSON.stringify(list.value ?? []),
+  async () => (hits.value = await api.dnsOverrideHits(list.value ?? []).catch(() => [])),
+  { immediate: true },
+)
+const draft = computed<DnsOverride | null>(() => {
+  if (!open.value || !split(domains.value).length) return null
+  return kind.value === 'server'
+    ? { domains: split(domains.value), server: server.value.trim() || '-' }
+    : { domains: split(domains.value), ips: split(ips.value) }
+})
+const draftHits = ref<OverrideHits | null>(null)
+let draftTimer = 0
+watch(draft, (d) => {
+  clearTimeout(draftTimer)
+  if (!d) return void (draftHits.value = null)
+  draftTimer = window.setTimeout(async () => {
+    draftHits.value = (await api.dnsOverrideHits([d]).catch(() => []))[0] ?? null
+  }, 250)
+})
+const hitNames = (h: OverrideHits) => (h.names ?? []).join(' · ') + (h.count > (h.names?.length ?? 0) ? ' · …' : '')
+
 // ---- the ⋯ menu of a row
 const menu = ref<{ x: number; y: number; i: number } | null>(null)
 const menuItems = computed<CtxItem[]>(() => {
@@ -109,7 +134,7 @@ async function deletePicked() {
 </script>
 
 <template>
-  <div class="form-row top">
+  <div class="form-row">
     <div class="label">
       <span>{{ t('DNS 复写') }}<HelpTip :text="t('指定的域名改用这里填写的 DNS 服务器解析，或直接返回填写的 IP。优先于远程 DNS 和直连 DNS。')" /></span>
       <span class="hint">{{ t('按域名指定 DNS 服务器或 IP') }}</span>
@@ -144,6 +169,7 @@ async function deletePicked() {
         <span class="mono ellipsis">{{ o.ips?.length ? o.ips.join(', ') : o.server }}</span>
         <span v-if="!o.ips?.length" class="faint small">{{ o.viaProxy ? t('经代理') : t('直连') }}</span>
         <span v-if="o.disabled" class="faint small">{{ t('已停用') }}</span>
+        <span v-else-if="hits[i]?.count" class="chip hit" :title="t('也用来解析这些节点的服务器地址：') + ' ' + hitNames(hits[i])">{{ t('含 {0} 个节点', hits[i].count) }}</span>
       </span>
       <button v-if="!sel.active.value" class="btn ghost small icon" :title="t('更多')" @click="openMenu($event, i)"><Icon name="more" :size="14" :stroke="3" /></button>
     </div>
@@ -178,6 +204,13 @@ async function deletePicked() {
         <span>IP</span>
         <textarea v-model="ips" class="input mono" rows="2" spellcheck="false" placeholder="192.168.1.20" />
       </label>
+      <Reveal :open="!!draftHits?.count">
+        <div class="uses">
+          <b>{{ t('也用于 {0} 个节点的服务器地址', draftHits?.count ?? 0) }}</b>
+          <span class="mono faint ellipsis">{{ draftHits ? hitNames(draftHits) : '' }}</span>
+          <span v-if="kind === 'server' && viaProxy" class="faint">{{ t('解析节点地址时直接查询，不经代理：这时节点还没连上。') }}</span>
+        </div>
+      </Reveal>
     </div>
     <template #footer>
       <span class="warn small">{{ problem }}</span>
@@ -236,6 +269,20 @@ async function deletePicked() {
   font-weight: 700;
   background: var(--accent-soft);
   color: var(--accent);
+}
+.chip.hit {
+  background: color-mix(in srgb, var(--good) 14%, var(--card));
+  color: color-mix(in srgb, var(--good) 80%, var(--text));
+}
+.uses {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--good) 8%, var(--card));
+  font-size: 12px;
+  min-width: 0;
 }
 .chip.plain {
   background: var(--hover);

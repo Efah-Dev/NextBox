@@ -3,7 +3,19 @@ import { onBeforeUnmount, ref } from 'vue'
 import Icon from './Icon.vue'
 import type { MenuItem } from '../util'
 
-defineProps<{ items: MenuItem[]; icon?: string; label?: string; btnClass?: string; title?: string }>()
+const props = withDefaults(
+  defineProps<{
+    items: MenuItem[]
+    icon?: string
+    label?: string
+    btnClass?: string
+    title?: string
+    /** false: a left click is the button's own (the "click" event); the menu opens on a right click */
+    clickOpens?: boolean
+  }>(),
+  { icon: undefined, label: undefined, btnClass: undefined, title: undefined, clickOpens: true },
+)
+const emit = defineEmits<{ click: [] }>()
 
 const open = ref(false)
 const root = ref<HTMLElement>()
@@ -16,6 +28,10 @@ function toggle() {
   if (open.value) document.addEventListener('mousedown', onDoc)
   else document.removeEventListener('mousedown', onDoc)
 }
+function onClick() {
+  if (props.clickOpens) toggle()
+  else emit('click')
+}
 function pick(item: MenuItem) {
   if (item.disabled) return
   toggle()
@@ -26,7 +42,7 @@ onBeforeUnmount(() => document.removeEventListener('mousedown', onDoc))
 
 <template>
   <div ref="root" class="menu-wrap">
-    <button class="btn" :class="[{ icon: !label }, btnClass]" :title="title" @click="toggle">
+    <button class="btn" :class="[{ icon: !label }, btnClass]" :title="title" @click="onClick" @contextmenu.prevent="toggle">
       <Icon :name="icon ?? 'more'" :size="16" :stroke="label ? 2 : 3" />
       <span v-if="label">{{ label }}</span>
     </button>
