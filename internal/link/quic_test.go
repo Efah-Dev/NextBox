@@ -65,3 +65,25 @@ func TestForCoreCopies(t *testing.T) {
 		t.Error("the original was changed")
 	}
 }
+
+// A sing-box config names its own DNS servers in its nodes' domain_resolver;
+// NextBox's config does not have them, so the core would not load it.
+func TestForeignDomainResolver(t *testing.T) {
+	cfg := `{"dns":{"servers":[{"tag":"local","type":"local"}]},"outbounds":[
+{"type":"vless","tag":"a","server":"a.example","server_port":443,"uuid":"11111111-1111-1111-1111-111111111111","flow":"xtls-rprx-vision","domain_resolver":"local","tls":{"enabled":true,"server_name":"a.example"},"transport":{}},
+{"type":"trojan","tag":"b","server":"b.example","server_port":443,"password":"p","domain_resolver":{"server":"local","strategy":"ipv4_only"},"tls":{"enabled":true}},
+{"type":"direct","tag":"DIRECT","domain_resolver":{"server":"local"}}]}`
+	nodes, _, err := ParseContent(cfg)
+	if err != nil || len(nodes) != 2 {
+		t.Fatalf("%d nodes, %v", len(nodes), err)
+	}
+	for _, n := range nodes {
+		if _, ok := n.Outbound["domain_resolver"]; ok {
+			t.Errorf("%s keeps domain_resolver", n.Name)
+		}
+	}
+	saved := map[string]any{"type": "vless", "server": "a.example", "domain_resolver": "local"}
+	if _, ok := ForCore(saved)["domain_resolver"]; ok || saved["domain_resolver"] != "local" {
+		t.Error("saved node: domain_resolver kept, or the node was changed")
+	}
+}

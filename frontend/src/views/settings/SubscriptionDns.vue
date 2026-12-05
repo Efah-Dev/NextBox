@@ -3,14 +3,30 @@
 // updated) is used for its own nodes. Each subscription has a switch; a DNS
 // of one's own can be typed in with 编辑, which few people need.
 import HelpTip from '../../components/HelpTip.vue'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { t } from '../../i18n'
 import { api, type Group, type GroupDNS } from '../../api'
 import { state } from '../../state'
 import { groupName, promptDialog, run } from '../../util'
 import Switch from '../../components/Switch.vue'
+import Icon from '../../components/Icon.vue'
+import Reveal from '../../motion/Reveal.vue'
 
 const subs = computed(() => (state.app?.groups ?? []).filter((g) => g.url))
+
+// those with a DNS first: in use from the subscription, offered but unused,
+// set by hand; then those without one, folded into one line (most people
+// never give them a DNS of their own). Same rank: the subscriptions' order.
+function rank(g: Group): number {
+  if (filled(g.dns)) return g.clash?.subDns || g.clash?.subRemote ? 0 : 2
+  return filled(g.suggestedDns) ? 1 : 3
+}
+const sorted = computed(() => subs.value.map((g, i) => ({ g, i })).sort((a, b) => rank(a.g) - rank(b.g) || a.i - b.i).map((x) => x.g))
+const withDns = computed(() => sorted.value.filter((g) => rank(g) < 3))
+const without = computed(() => sorted.value.filter((g) => rank(g) === 3))
+// a single one is shown as it is: a fold for one row saves nothing
+const folds = computed(() => without.value.length > 1)
+const unfolded = ref(false)
 
 const filled = (d?: GroupDNS | null) => !!(d && (d.remote || d.resolver))
 const addrs = (d: GroupDNS) => [d.remote && t('远程 {0}', d.remote), d.resolver && t('节点域名 {0}', d.resolver)].filter(Boolean) as string[]
@@ -55,7 +71,9 @@ async function edit(g: Group) {
     </div>
   </div>
   <div v-if="subs.length" class="sd-list">
-    <div v-for="g in subs" :key="g.id" class="sd">
+    <template v-for="(list, part) in [withDns, without]" :key="part">
+    <Reveal v-if="list.length" :open="part === 0 || !folds || unfolded">
+    <div v-for="g in list" :key="g.id" class="sd">
       <span class="sd-name ellipsis" :title="groupName(g)">{{ groupName(g) }}</span>
       <span class="sd-info">
         <span :class="filled(g.dns) ? 'on' : 'faint'">{{ status(g).text }}</span>
@@ -65,6 +83,13 @@ async function edit(g: Group) {
       <Switch v-if="filled(g.dns) || filled(g.suggestedDns)" :model-value="filled(g.dns)" @update:model-value="(v: boolean) => toggle(g, v)" />
       <span v-else />
     </div>
+    </Reveal>
+    </template>
+    <button v-if="folds" class="sd-fold" @click="unfolded = !unfolded">
+      <span class="faint">{{ withDns.length ? t('其余 {0} 个订阅没有提供 DNS，使用全局 DNS', without.length) : t('{0} 个订阅都没有提供 DNS，使用全局 DNS', without.length) }}</span>
+      <span class="grow" />
+      <span class="sd-more">{{ unfolded ? t('收起') : t('展开') }}<Icon name="chevron" :size="13" :class="{ up: unfolded }" /></span>
+    </button>
   </div>
 </template>
 
@@ -81,10 +106,48 @@ async function edit(g: Group) {
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
 }
-.sd:last-child {
-  border-bottom: 0;
+.sd-list > :first-child .sd:first-child {
+  border-top: 0;
+}
+.sd-fold {
+  border-top: 1px solid var(--line) !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: default;
+}
+.sd-list > .sd-fold:first-child {
+  border-top: 0 !important;
+}
+.sd-fold:hover {
+  background: var(--hover);
+}
+.sd-fold .grow {
+  flex: 1;
+}
+.sd-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sd-more :deep(svg) {
+  transform: rotate(90deg);
+  transition: transform var(--t-base);
+}
+.sd-more .up {
+  transform: rotate(-90deg);
 }
 .sd-name {
   font-weight: 700;

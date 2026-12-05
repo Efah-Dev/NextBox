@@ -11,7 +11,7 @@ import HomeModules from './HomeModules.vue'
 import { bareName, countryTitle, nodeCountry } from '../country'
 import { api, rt } from '../api'
 import { askNewClash } from '../clashImport'
-import { policies, refreshPolicies } from '../policies'
+import { policies, policyMode, refreshPolicies } from '../policies'
 import { currentGroup, nodesAdded, onScreen, patchSettings, selectedProfile, settings, sortChosen, state, testNodes } from '../state'
 import { formatBytes, formatDuration, formatSpeed, groupName, latencyClass, latencyText, run, serverOf, toast, typeName } from '../util'
 
@@ -152,7 +152,7 @@ onUnmounted(() => {
           <template v-if="policyInUse">
             <div class="row">
               <span class="badge"><Icon name="layers" :size="11" />{{ t('分组代理') }}</span>
-              <span class="faint small">{{ policyInUse.mode === 'auto' ? t('自动选最快') : t('手动选择') }}</span>
+              <span class="faint small">{{ policyMode(policyInUse) }}</span>
             </div>
             <div class="hero-name">
               <span class="ellipsis" :title="policyInUse.name">{{ policyInUse.name }}</span>

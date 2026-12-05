@@ -123,7 +123,7 @@ func parseSingBoxJSON(text string) ([]*Node, []string, error) {
 		}
 		delete(ob, "tag")
 		delete(ob, "detour")
-		nodes = append(nodes, &Node{Name: name, Outbound: ob})
+		nodes = append(nodes, &Node{Name: name, Outbound: ForCore(ob)})
 	}
 	if len(nodes) == 0 {
 		return nil, skipped, errors.New(i18n.T("JSON 中没有代理出站"))

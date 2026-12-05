@@ -9,6 +9,10 @@ import "strings"
 // password, an unknown VLESS flow or Shadowsocks method). ForCore puts such
 // an outbound right; NextBox runs every node through it when importing and
 // again when making a config, so nodes saved by an older version work too.
+// A uTLS fingerprint the core does not know by that name ("hellochrome_120")
+// stops the config from loading too; utls.go gives it the core's name.
+// So does a domain_resolver naming a DNS server of the sing-box config the
+// node was taken from.
 
 // noUTLS are the outbound types without uTLS: those running over QUIC and
 // NaiveProxy (Chromium's own TLS).
@@ -64,6 +68,12 @@ func ForCore(ob map[string]any) map[string]any {
 		}
 		return out
 	}
+	// The DNS server of a sing-box config the node came from ("local"): not
+	// in NextBox's config, so the core would not load it. NextBox picks the
+	// resolver itself (config/nodedns.go).
+	if _, ok := ob["domain_resolver"]; ok {
+		delete(edit(), "domain_resolver")
+	}
 	// TLS: no uTLS where it does not exist; NaiveProxy keeps only its own
 	if t, _ := ob["tls"].(map[string]any); t != nil {
 		drop := func(k string) bool {
@@ -76,11 +86,20 @@ func ForCore(ob map[string]any) map[string]any {
 				break
 			}
 		}
-		if changed {
+		// a fingerprint name the core does not know (utls.go)
+		u, fixed := utlsForCore(t)
+		if changed || fixed {
 			tls := make(map[string]any, len(t))
 			for k, v := range t {
 				if !drop(k) {
 					tls[k] = v
+				}
+			}
+			if _, ok := tls["utls"]; ok {
+				if u != nil {
+					tls["utls"] = u
+				} else {
+					delete(tls, "utls")
 				}
 			}
 			edit()["tls"] = tls

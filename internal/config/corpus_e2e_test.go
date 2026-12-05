@@ -39,6 +39,8 @@ var corpusLinks = []string{
 	"trojan://pass@a.example:443?sni=a.example&alpn=h2%2Chttp%2F1.1&fp=chrome&type=tcp#trojan",
 	"trojan://pass@104.16.1.1:443?type=ws&host=site.example&path=%2Fws#trojan-ws-cdn",
 	"trojan://pass@1.2.3.4:443?sni=a.example&allowInsecure=1#trojan-insecure",
+	"trojan://pass@1.2.3.4:443?security=tls&sni=a.example&fp=hellochrome_120&allowInsecure=1&mux=1&pinSHA256=8a1d5c3e9f0b7a6d4c2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c#trojan-xray-fp",
+	"vless://11111111-1111-1111-1111-111111111111@1.2.3.4:443?security=reality&sni=www.microsoft.com&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&fp=HelloFirefox_Auto&flow=xtls-rprx-vision#reality-xray-fp",
 	"trojan://pass@1.2.3.4:443?sni=www.bing.com&pcs=8a1d5c3e9f0b7a6d4c2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c#trojan-pin",
 	// Hysteria 2: fingerprint, pin, port hopping, obfs without its password
 	"hysteria2://pass@1.2.3.4:443?sni=www.bing.com&fp=chrome&alpn=h3&mport=20000-50000&obfs=salamander&obfs-password=x&pinSHA256=8a1d5c3e9f0b7a6d4c2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c#hy2",
@@ -64,6 +66,7 @@ const corpusClash = `proxies:
 - {name: c-vless-reality, type: vless, server: 1.2.3.4, port: 443, uuid: 11111111-1111-1111-1111-111111111111, tls: true, servername: www.microsoft.com, flow: xtls-rprx-vision, reality-opts: {public-key: jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0, short-id: 6ba85179e30d4fc2}}
 - {name: c-vless-hu, type: vless, server: 104.16.1.1, port: 443, uuid: 11111111-1111-1111-1111-111111111111, tls: true, network: ws, ws-opts: {path: /up, v2ray-http-upgrade: true, headers: {Host: site.example}}}
 - {name: c-trojan, type: trojan, server: 1.2.3.4, port: 443, password: pass, sni: a.example, client-fingerprint: chrome, alpn: [h2, http/1.1]}
+- {name: c-trojan-fp, type: trojan, server: 1.2.3.4, port: 443, password: pass, sni: a.example, client-fingerprint: HelloChrome_120}
 - {name: c-trojan-grpc, type: trojan, server: a.example, port: 443, password: pass, network: grpc, grpc-opts: {grpc-service-name: svc}}
 - {name: c-hy2, type: hysteria2, server: 1.2.3.4, port: 443, ports: 20000-50000, password: pass, sni: www.bing.com, client-fingerprint: chrome, fingerprint: 8a1d5c3e9f0b7a6d4c2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c, obfs: salamander, obfs-password: x, up: 200 Mbps, down: 200 Mbps}
 - {name: c-hy2-nopass, type: hysteria2, server: 1.2.3.4, port: 443, password: pass, sni: a.example, obfs: salamander}
@@ -130,6 +133,14 @@ func TestCorpusLoadsInCore(t *testing.T) {
 	if byName["c-socks"]["tls"] != nil {
 		t.Error("socks5 got TLS options")
 	}
+	for _, name := range []string{"trojan-xray-fp", "c-trojan-fp"} {
+		if u, _ := tls(name)["utls"].(map[string]any); u["fingerprint"] != "chrome" {
+			t.Errorf("%s: fingerprint %v", name, u)
+		}
+	}
+	if u, _ := tls("reality-xray-fp")["utls"].(map[string]any); u["fingerprint"] != "firefox" {
+		t.Errorf("reality: fingerprint %v", u)
+	}
 	if tls("c-hy2")["insecure"] != true || tls("trojan-pin")["insecure"] != true {
 		t.Error("a pinned certificate is still checked")
 	}
@@ -153,6 +164,10 @@ func TestCorpusLoadsInCore(t *testing.T) {
 		{ID: 3, Name: "old-vless", Type: "vless", Outbound: map[string]any{"type": "vless", "server": "1.2.3.4", "server_port": 443, "uuid": "11111111-1111-1111-1111-111111111111",
 			"flow": "xtls-rprx-vision-udp443", "tls": map[string]any{"enabled": true, "server_name": "a.example"}}},
 		{ID: 4, Name: "old-ss", Type: "shadowsocks", Outbound: map[string]any{"type": "shadowsocks", "server": "1.2.3.4", "server_port": 8388, "method": "AEAD_AES_128_GCM", "password": "p"}},
+		{ID: 5, Name: "old-trojan", Type: "trojan", Outbound: map[string]any{"type": "trojan", "server": "1.2.3.4", "server_port": 443, "password": "p",
+			"tls": map[string]any{"enabled": true, "server_name": "a.example", "utls": map[string]any{"enabled": true, "fingerprint": "hellochrome_120"}}}},
+		{ID: 6, Name: "old-sing-box", Type: "vless", Outbound: map[string]any{"type": "vless", "server": "a.example", "server_port": 443, "uuid": "11111111-1111-1111-1111-111111111111",
+			"flow": "xtls-rprx-vision", "domain_resolver": "local", "transport": map[string]any{}, "tls": map[string]any{"enabled": true, "server_name": "a.example"}}},
 	}
 	test, err = BuildTest(s, old, nil, nil, "", "", 0)
 	if err != nil {

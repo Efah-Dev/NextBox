@@ -5,7 +5,7 @@ import { currentLang, t } from './i18n'
 import { countryName, countryTerms } from './country'
 import { pinyinInitials } from './pinyin'
 import type { PickOption } from './components/MultiPick.vue'
-import { api, type ItemKind, type PolicyView, type Profile, type RuleItem, type RuleKind, type StepKind, type Target } from './api'
+import { api, type ItemKind, type Policy, type PolicyView, type Profile, type RuleItem, type RuleKind, type StepKind, type Target } from './api'
 import { services } from './services'
 import { confirmDialog, run } from './util'
 import { testMode } from './state'
@@ -22,6 +22,19 @@ export async function loadAdSources() {
 export function adSourceNote(id?: string) {
   const s = adSources.list.find((x) => x.id === (id ?? ''))
   return s?.id ? t(s.note) : t('常见的广告和跟踪域名')
+}
+
+/** How a policy group picks its member: 延迟最低, 下载最快 or 手动选择. */
+export function policyMode(p: Pick<Policy, 'mode'>): string {
+  return p.mode === 'speed' ? t('下载最快') : p.mode === 'select' ? t('手动选择') : t('延迟最低')
+}
+
+/** The mode and when an automatic group tests ("延迟最低 · 每 10 分钟", "下载最快 · 每天 08:00、21:00"). */
+export function policyHow(p: Pick<Policy, 'mode' | 'interval' | 'schedule' | 'times'>): string {
+  if (p.mode === 'select') return policyMode(p)
+  if (p.schedule === 'daily') return t('{0} · 每天 {1}', policyMode(p), (p.times?.length ? p.times : ['21:00']).join(t('、')))
+  const every = p.mode === 'speed' ? Math.max(30, p.interval || 10) : p.interval || 10
+  return t('{0} · 每 {1} 分钟', policyMode(p), every)
 }
 
 export async function refreshPolicies() {

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"net"
 	"net/url"
 	"slices"
@@ -513,13 +514,24 @@ type Policy struct {
 	Keyword string  `json:"keyword,omitempty"`
 	Members []int64 `json:"members,omitempty"`
 	GroupID int64   `json:"groupId,omitempty"` // only nodes of this group; 0 = all groups
-	// Mode is PolicyAuto (the fastest member, tested periodically) or
-	// PolicySelect (Selected, chosen by the user).
-	Mode     string `json:"mode"`
-	Selected int64  `json:"selected,omitempty"`
-	// Interval is how often (minutes) an auto policy group tests its
-	// members; 0 = DefaultPolicyInterval.
+	// Mode is PolicyAuto (the member with the lowest latency, tested
+	// periodically), PolicySpeed (the member that downloads fastest, tested
+	// periodically, see autotest.Choose) or PolicySelect (Selected, chosen by
+	// the user).
+	Mode string `json:"mode"`
+	// Selected is the member chosen by the user (PolicySelect), or the one the
+	// last download test picked (PolicySpeed), which a new connection starts with.
+	Selected int64 `json:"selected,omitempty"`
+	// Interval is how often (minutes) an automatic group tests its members;
+	// 0 = DefaultPolicyInterval.
 	Interval int `json:"interval,omitempty"`
+	// Schedule is "" (every Interval minutes) or ScheduleDaily (at Times,
+	// "HH:MM" local time, every day).
+	Schedule string   `json:"schedule,omitempty"`
+	Times    []string `json:"times,omitempty"`
+	// SpeedTop is how many members a PolicySpeed group tests the download
+	// speed of: those with the lowest latency; 0 = DefaultSpeedTop.
+	SpeedTop int `json:"speedTop,omitempty"`
 	// From is the subscription (group ID) whose Clash proxy group made
 	// this policy group; an update of the subscription replaces it.
 	From int64 `json:"from,omitempty"`
@@ -531,7 +543,18 @@ const (
 	PolicyManual  = "manual"
 
 	PolicyAuto   = "auto"
+	PolicySpeed  = "speed"
 	PolicySelect = "select"
+
+	ScheduleDaily = "daily"
+	// DefaultDailyTime is the time of a daily schedule that has none.
+	DefaultDailyTime = "21:00"
+	// DefaultSpeedTop and MaxSpeedTop: how many members a download test takes.
+	DefaultSpeedTop = 5
+	MaxSpeedTop     = 20
+	// MinSpeedInterval (minutes) keeps a download test from running so often
+	// that it uses up the traffic.
+	MinSpeedInterval = 30
 
 	// MaxPolicyMembers caps how many nodes one policy group loads into the core.
 	MaxPolicyMembers = 100
@@ -541,15 +564,85 @@ const (
 	MaxPolicyInterval     = 1440
 )
 
-// TestInterval is how often (minutes) an auto policy group tests its members.
+// Automatic reports whether the group picks its member by testing (latency
+// or download speed) rather than the user.
+func (p Policy) Automatic() bool { return p.Mode == PolicyAuto || p.Mode == PolicySpeed }
+
+// TestInterval is how often (minutes) an automatic policy group tests its
+// members (when it is not on a daily schedule).
 func (p Policy) TestInterval() int {
+	n := p.Interval
 	switch {
-	case p.Interval <= 0:
-		return DefaultPolicyInterval
-	case p.Interval > MaxPolicyInterval:
-		return MaxPolicyInterval
+	case n <= 0:
+		n = DefaultPolicyInterval
+	case n > MaxPolicyInterval:
+		n = MaxPolicyInterval
 	}
-	return p.Interval
+	if p.Mode == PolicySpeed {
+		n = max(n, MinSpeedInterval)
+	}
+	return n
+}
+
+// DailyTimes are the times of a daily schedule, in minutes after midnight,
+// in order; nil when the group tests every Interval minutes.
+func (p Policy) DailyTimes() []int {
+	if p.Schedule != ScheduleDaily {
+		return nil
+	}
+	var out []int
+	for _, t := range p.Times {
+		if m, ok := ParseClock(t); ok && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	if len(out) == 0 {
+		m, _ := ParseClock(DefaultDailyTime)
+		out = []int{m}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Top is how many members a download test takes.
+func (p Policy) Top() int {
+	if p.SpeedTop <= 0 {
+		return DefaultSpeedTop
+	}
+	return min(p.SpeedTop, MaxSpeedTop)
+}
+
+// ParseClock reads "HH:MM" (also "H:MM") as minutes after midnight.
+func ParseClock(s string) (int, bool) {
+	h, m, ok := strings.Cut(strings.TrimSpace(s), ":")
+	if !ok {
+		return 0, false
+	}
+	hh, err1 := strconv.Atoi(h)
+	mm, err2 := strconv.Atoi(m)
+	if err1 != nil || err2 != nil || hh < 0 || hh > 23 || mm < 0 || mm > 59 || len(m) != 2 {
+		return 0, false
+	}
+	return hh*60 + mm, true
+}
+
+// Tidy puts a policy group's test settings in their saved form: a known
+// mode, the interval in range, the times as "HH:MM" in order.
+func (p *Policy) Tidy() {
+	if p.Mode != PolicySelect && p.Mode != PolicySpeed {
+		p.Mode = PolicyAuto
+	}
+	p.Interval = max(0, min(p.Interval, MaxPolicyInterval))
+	p.SpeedTop = max(0, min(p.SpeedTop, MaxSpeedTop))
+	if p.Schedule != ScheduleDaily {
+		p.Schedule, p.Times = "", nil
+		return
+	}
+	times := p.DailyTimes()
+	p.Times = nil
+	for _, m := range times {
+		p.Times = append(p.Times, fmt.Sprintf("%02d:%02d", m/60, m%60))
+	}
 }
 
 // Keywords splits the keyword condition.

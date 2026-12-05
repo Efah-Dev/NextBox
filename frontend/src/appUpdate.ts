@@ -96,18 +96,79 @@ export function initUpdate() {
   }).catch(() => {})
 }
 
-/** The notes of a release as lines to show: headings and the install part left out, one language. */
-export function noteLines(md: string, zh: boolean): string[] {
-  const out: string[] = []
+/** A piece of a note: plain, **bold** or `code`. */
+export interface NoteSpan {
+  text: string
+  bold?: boolean
+  code?: boolean
+}
+/** The notes of a release, in one language: the summary, then each part's items. */
+export interface Notes {
+  intro: string[]
+  parts: { title: string; items: NoteSpan[][] }[]
+}
+
+const cjk = /[㐀-鿿]/
+
+/** One language of "English / 中文" or "English · 中文" (as it is when it is not both). */
+function pick(text: string, sep: string, zh: boolean): string {
+  const halves = text.split(sep)
+  if (halves.length !== 2) return text
+  const cn = halves.find((h) => cjk.test(h))
+  const en = halves.find((h) => !cjk.test(h))
+  if (!cn || !en) return text
+  return (zh ? cn : en).trim()
+}
+
+function spans(text: string): NoteSpan[] {
+  const out: NoteSpan[] = []
+  for (const m of text.matchAll(/\*\*(.+?)\*\*|`([^`]+)`|([^*`]+|[*`])/g)) {
+    if (m[1] !== undefined) out.push({ text: m[1], bold: true })
+    else if (m[2] !== undefined) out.push({ text: m[2], code: true })
+    else out.push({ text: m[3] })
+  }
+  return out
+}
+
+/**
+ * The notes of a release (Markdown) to show, in one language. Two forms are
+ * read: an item in English with its Chinese on the next, indented line
+ * (2.6.1 and later), and "English · 中文" on one line (before). Headings
+ * "English / 中文" give the parts; the summary is the text before the first
+ * part. The install and checksum parts are left out.
+ */
+export function parseNotes(md: string, zh: boolean): Notes {
+  const notes: Notes = { intro: [], parts: [] }
+  let part: Notes['parts'][number] | null = null
+  let item: string[] | null = null // the item being read: its lines
+  const close = () => {
+    if (!item) return
+    // an item and its other language on the next line, or one line of both
+    const mine = item.length > 1 ? (item.find((l) => cjk.test(l) === zh) ?? item[0]) : pick(item[0], ' · ', zh)
+    if (!part) notes.parts.push((part = { title: '', items: [] }))
+    part.items.push(spans(mine))
+    item = null
+  }
   for (const raw of md.split('\n')) {
     const line = raw.trim()
     if (/^#+\s*(Install|安装|Checksum|校验)/i.test(line)) break
-    if (!line.startsWith('- ') && !line.startsWith('• ')) continue
-    let text = line.slice(2)
-    // "English · 中文" lines of the Windows notes
-    const [en, cn] = text.split(' · ')
-    if (cn) text = zh ? cn : en
-    out.push(text)
+    if (/^#{3,}\s/.test(line)) {
+      close()
+      notes.parts.push((part = { title: pick(line.replace(/^#+\s*/, ''), ' / ', zh), items: [] }))
+    } else if (/^#{1,2}\s/.test(line)) {
+      continue // the release's own title
+    } else if (line.startsWith('- ') || line.startsWith('• ')) {
+      close()
+      item = [line.slice(2).trim()]
+    } else if (line && item && /^\s/.test(raw)) {
+      item.push(line) // the same item in the other language
+    } else if (line) {
+      close()
+      // the summary: one paragraph per language
+      if (!part && cjk.test(line) === zh) notes.intro.push(line.replace(/\*\*/g, ''))
+    }
   }
-  return out.slice(0, 12)
+  close()
+  notes.parts = notes.parts.filter((p) => p.items.length)
+  return notes
 }

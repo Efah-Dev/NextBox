@@ -22,20 +22,64 @@ import { refreshPolicies } from '../../policies'
 const open = defineModel<boolean>({ required: true })
 const props = defineProps<{ policy: Policy | null }>()
 
-const blank = (): Policy => ({ id: 0, name: '', match: 'manual', country: '', keyword: '', members: [], groupId: 0, mode: 'auto', interval: 0 })
+const blank = (): Policy => ({ id: 0, name: '', match: 'manual', country: '', keyword: '', members: [], groupId: 0, mode: 'auto', interval: 0, schedule: '', times: [], speedTop: 0 })
 
-// how often an auto group tests its members (minutes; 0 = 10)
-const intervals = [1, 3, 5, 10, 15, 30, 60]
+// how often an automatic group tests its members (minutes; 0 = 10). A
+// download test uses traffic: at least every 30 minutes (store.MinSpeedInterval).
+const minEvery = computed(() => (form.value.mode === 'speed' ? 30 : 1))
+const intervals = computed(() => (form.value.mode === 'speed' ? [30, 60, 120, 180, 360, 720] : [1, 3, 5, 10, 15, 30, 60]))
 const custom = ref(false)
 const interval = computed({
-  get: () => form.value.interval || 10,
-  set: (v: number) => (form.value.interval = Math.max(1, Math.min(1440, Math.round(v) || 10))),
+  get: () => Math.max(minEvery.value, form.value.interval || 10),
+  set: (v: number) => (form.value.interval = Math.max(minEvery.value, Math.min(1440, Math.round(v) || 10))),
 })
+
+const schedule = computed({
+  get: (): string => form.value.schedule ?? '',
+  set: (v: string) => {
+    form.value.schedule = v === 'daily' ? 'daily' : ''
+    if (v === 'daily' && !form.value.times?.length) form.value.times = ['21:00']
+  },
+})
+// a daily schedule: its times, in order
+const newTime = ref('')
+const adding = ref(false)
+function addTime() {
+  const v = newTime.value
+  adding.value = false
+  newTime.value = ''
+  if (!/^\d{2}:\d{2}$/.test(v) || form.value.times?.includes(v)) return
+  form.value.times = [...(form.value.times ?? []), v].sort()
+}
+function removeTime(v: string) {
+  form.value.times = (form.value.times ?? []).filter((x) => x !== v)
+}
+// a download test takes the members with the lowest latency, and at most this much each
+const tops = [3, 5, 8, 10]
+const top = computed({ get: () => form.value.speedTop || 5, set: (v: number) => (form.value.speedTop = v) })
+const perNode = computed(() => settings.value?.speedTestMb || 50)
+
+const modeHelp = computed(() =>
+  form.value.mode === 'auto'
+    ? t('连接期间按设定的时间测试组内所有节点的延迟，使用最快的一个；延迟相差 50 ms 以内不切换，当前节点不可用时立即换用其他节点。')
+    : form.value.mode === 'speed'
+      ? t('按设定的时间测试下载速度，使用下载最快的节点。测下载会用掉一些流量，建议每天测一两次。')
+      : t('始终使用你选定的节点，可以在分组代理卡片、节点页或托盘菜单里随时切换。'),
+)
 function pickInterval(v: string) {
   custom.value = v === 'custom'
   if (!custom.value) interval.value = Number(v)
 }
 const form = ref<Policy>(blank())
+// switching to 下载最快 tests at 21:00 each day unless told otherwise
+function setMode(m: Policy['mode']) {
+  if (m === 'speed' && form.value.mode !== 'speed' && form.value.schedule !== 'daily') {
+    form.value.schedule = 'daily'
+    if (!form.value.times?.length) form.value.times = ['21:00']
+  }
+  form.value.mode = m
+  custom.value = !intervals.value.includes(interval.value)
+}
 const all = ref<Profile[]>([])
 const search = ref('')
 const saving = ref(false)
@@ -45,7 +89,7 @@ watch(open, async (o) => {
   form.value = props.policy ? { ...blank(), ...props.policy, members: [...(props.policy.members ?? [])] } : blank()
   search.value = ''
   resetSort()
-  custom.value = !intervals.includes(form.value.interval || 10)
+  custom.value = !intervals.value.includes(interval.value)
   all.value = await api.getProfiles(0).catch(() => [])
   if (!form.value.country && countries.value.length) form.value.country = countries.value[0].code
 })
@@ -103,7 +147,7 @@ watch(
 )
 function suggested(o?: [string, string, string, string]) {
   const [match, country, keyword, mode] = o ?? [form.value.match, form.value.country, form.value.keyword, form.value.mode]
-  const how = mode === 'auto' ? t('自动') : t('手选')
+  const how = mode === 'auto' ? t('自动') : mode === 'speed' ? t('下载最快') : t('手选')
   if (match === 'country' && country) return `${countryName(country)} ${how}`
   if (match === 'keyword' && keyword) return `${keyword.trim()} ${how}`
   return ''
@@ -176,35 +220,74 @@ async function save() {
     </Reveal>
     <div class="form-row">
       <div class="label">
-        <span>{{ t('选用方式') }}<HelpTip :text="form.mode === 'auto' ? t('连接期间按设定的间隔测试组内所有节点的延迟，使用最快的一个；延迟相差 50 ms 以内不切换，当前节点不可用时立即换用其他节点。') : t('始终使用你选定的节点，可以在分组代理卡片、节点页或托盘菜单里随时切换。')" /></span>
+        <span>{{ t('选用方式') }}<HelpTip :text="modeHelp" /></span>
       </div>
       <div class="control">
         <Segmented
-          v-model="form.mode"
-          style="width: 220px"
+          :model-value="form.mode"
+          style="width: 300px"
           :options="[
-            { value: 'auto', label: t('自动选最快') },
+            { value: 'auto', label: t('延迟最低') },
+            { value: 'speed', label: t('下载最快') },
             { value: 'select', label: t('手动选择') },
           ]"
+          @update:model-value="(v: string) => setMode(v as Policy['mode'])"
         />
       </div>
     </div>
-    <Reveal :open="form.mode === 'auto'">
-      <div class="form-row">
+    <Reveal :open="form.mode !== 'select'">
+      <div class="form-row rv">
         <div class="label">
-          <span>{{ t('测试间隔') }}<HelpTip :text="t('间隔越短，切换到更快节点越及时，也越费流量。设置范围 1–1440 分钟。')" /></span>
+          <span>{{ t('测试时间') }}<HelpTip :text="t('按间隔：连接期间每隔一段时间测试一次。每天定时：每天到了这些时间测试一次；那时没有连接就跳过，电脑睡眠时醒来后补测。切换网络后都会立即测一次。')" /></span>
         </div>
         <div class="control">
-          <select class="select" style="width: 140px" :value="custom ? 'custom' : String(interval)" @change="pickInterval(($event.target as HTMLSelectElement).value)">
-            <option v-for="m in intervals" :key="m" :value="String(m)">{{ t('{0} 分钟', m) }}</option>
-            <option value="custom">{{ t('自定义') }}</option>
-          </select>
-          <template v-if="custom">
-            <input v-model.lazy.number="interval" type="number" min="1" max="1440" class="input mono w-num" />
-            <span class="faint">{{ t('分钟') }}</span>
+          <Segmented
+            v-model="schedule"
+            style="width: 190px"
+            :options="[
+              { value: '', label: t('按间隔') },
+              { value: 'daily', label: t('每天定时') },
+            ]"
+          />
+          <template v-if="form.schedule !== 'daily'">
+            <select class="select" style="width: 120px" :value="custom ? 'custom' : String(interval)" @change="pickInterval(($event.target as HTMLSelectElement).value)">
+              <option v-for="m in intervals" :key="m" :value="String(m)">{{ t('{0} 分钟', m) }}</option>
+              <option value="custom">{{ t('自定义') }}</option>
+            </select>
+            <template v-if="custom">
+              <input v-model.lazy.number="interval" type="number" :min="minEvery" max="1440" class="input mono w-num" />
+              <span class="faint">{{ t('分钟') }}</span>
+            </template>
           </template>
         </div>
       </div>
+      <Reveal :open="form.schedule === 'daily'">
+        <div class="form-row rv">
+          <div class="label">{{ t('时间点') }}<span class="hint">{{ t('可以添加多个') }}</span></div>
+          <div class="control times">
+            <span v-for="v in form.times" :key="v" class="time-chip mono">
+              {{ v }}<button class="x" :title="t('删除')" @click="removeTime(v)"><Icon name="close" :size="11" /></button>
+            </span>
+            <input v-if="adding" v-model="newTime" type="time" class="input mono time-input" autofocus @change="addTime" @keydown.enter="addTime" @blur="addTime" />
+            <button v-else class="btn ghost small" @click="adding = true"><Icon name="plus" :size="12" /> {{ t('添加时间') }}</button>
+          </div>
+        </div>
+      </Reveal>
+      <Reveal :open="form.mode === 'speed'">
+        <div class="form-row rv">
+          <div class="label">
+            <span>{{ t('测下载') }}<HelpTip :text="t('先测全部节点的延迟，再对延迟最低的几个测下载速度，用最快的一个。新节点要比正在用的快 20% 以上才切换；正在用的节点不可用时立即换掉。')" /></span>
+            <span class="hint">{{ t('先测延迟再挑') }}</span>
+          </div>
+          <div class="control speed-ctl">
+            <span class="nw">{{ t('延迟最低的前') }}</span>
+            <select v-model.number="top" class="select" style="width: 80px">
+              <option v-for="n in tops" :key="n" :value="n">{{ t('{0} 个', n) }}</option>
+            </select>
+            <span class="faint small note">{{ t('每次最多用 {0} MB 流量（{1} 个 × {2} MB，大小在「设置 → 测速」里改）', top * perNode, top, perNode) }}</span>
+          </div>
+        </div>
+      </Reveal>
     </Reveal>
 
     <div class="members">
@@ -271,6 +354,54 @@ async function save() {
 </template>
 
 <style scoped>
+/* the rows in a Reveal are the last of their block: keep their line */
+.form-row.rv:last-child {
+  border-bottom: 1px dashed var(--line);
+}
+.speed-ctl {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.speed-ctl .nw {
+  white-space: nowrap;
+}
+.speed-ctl .note {
+  flex-basis: 100%;
+}
+.times {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 4px 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  font-size: 12.5px;
+}
+.time-chip .x {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: default;
+}
+.time-chip .x:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+.time-input {
+  width: 110px;
+  height: 26px;
+}
 .members {
   margin-top: 6px;
 }

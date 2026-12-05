@@ -180,7 +180,9 @@ func Build(in Input) (map[string]any, error) {
 			}
 			tag := ptags[pi.Policy.ID]
 			policyTags[pi.Policy.ID] = tag
-			if pi.Policy.Mode == store.PolicySelect {
+			// a download-speed group is a selector too: NextBox tests it and
+			// picks its member (autotest.Choose), starting from the last pick
+			if pi.Policy.Mode == store.PolicySelect || pi.Policy.Mode == store.PolicySpeed {
 				if def == "" {
 					def = members[0]
 				}
@@ -764,8 +766,8 @@ func withTransport(ob map[string]any, used map[string]bool) []map[string]any {
 	if sni, _ := st["server_name"].(string); sni != "" {
 		tls["server_name"] = sni
 	}
-	if fp, _ := st["fingerprint"].(string); fp != "" {
-		tls["utls"] = map[string]any{"enabled": true, "fingerprint": fp}
+	if fp, _ := st["fingerprint"].(string); link.UTLSFingerprint(fp) != "" {
+		tls["utls"] = map[string]any{"enabled": true, "fingerprint": link.UTLSFingerprint(fp)}
 	}
 	out := map[string]any{
 		"type": "shadowtls", "tag": stTag,
@@ -944,24 +946,40 @@ func RuleSetURL(mirror, name string) string {
 	return strings.NewReplacer("{kind}", kind, "{name}", name).Replace(mirror)
 }
 
-// AutoTestGroups lists the automatic policy groups of a config built from in,
-// with their test intervals, for the clock that tests them (autotest).
+// AutoTestGroups lists the automatic policy groups of a config built from in
+// (those in the config: a group without usable members is left out), with
+// when to test them, for the clock that tests them (autotest).
 func AutoTestGroups(in Input, cfg map[string]any) []autotest.Group {
-	_, _, ptags := in.Tags()
-	every := map[string]time.Duration{}
-	for _, pi := range in.Policies {
-		if pi.Policy.Mode != store.PolicySelect {
-			every[ptags[pi.Policy.ID]] = time.Duration(pi.Policy.TestInterval()) * time.Minute
-		}
-	}
-	var out []autotest.Group
+	_, ntags, ptags := in.Tags()
+	inConfig := map[string]bool{}
 	obs, _ := cfg["outbounds"].([]any)
 	for _, ob := range obs {
 		m, _ := ob.(map[string]any)
-		tag, _ := m["tag"].(string)
-		if m["type"] == "urltest" && every[tag] > 0 {
-			out = append(out, autotest.Group{Tag: tag, Every: every[tag]})
+		if tag, _ := m["tag"].(string); tag != "" {
+			inConfig[tag] = true
 		}
+	}
+	var out []autotest.Group
+	for _, pi := range in.Policies {
+		p := pi.Policy
+		tag := ptags[p.ID]
+		if !p.Automatic() || !inConfig[tag] {
+			continue
+		}
+		g := autotest.Group{Tag: tag, Policy: p.ID, Every: time.Duration(p.TestInterval()) * time.Minute, Times: p.DailyTimes()}
+		if p.Mode == store.PolicySpeed {
+			g.Speed = true
+			g.Members = map[int64]string{}
+			for _, m := range pi.Members {
+				if t := ntags[m.ID]; t != "" && inConfig[t] {
+					g.Members[m.ID] = t
+				}
+			}
+			// never picked (or its pick is gone): pick one right after connecting
+			_, ok := g.Members[p.Selected]
+			g.Now = !ok
+		}
+		out = append(out, g)
 	}
 	return out
 }

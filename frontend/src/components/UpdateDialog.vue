@@ -7,7 +7,7 @@ import { currentLang, t } from '../i18n'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import { api } from '../api'
-import { appUpdate, noteLines, offered, skipVersion, startDownload } from '../appUpdate'
+import { appUpdate, offered, parseNotes, skipVersion, startDownload } from '../appUpdate'
 import { formatBytes, run } from '../util'
 
 const open = computed({
@@ -17,7 +17,9 @@ const open = computed({
   },
 })
 const zh = computed(() => currentLang() !== 'en')
-const notes = computed(() => noteLines(appUpdate.step === 'updated' ? (appUpdate.updated?.notes ?? '') : (appUpdate.info?.app.notes ?? ''), zh.value))
+// the whole of the release notes, in the language of the page (W3)
+const notes = computed(() => parseNotes(appUpdate.step === 'updated' ? (appUpdate.updated?.notes ?? '') : (appUpdate.info?.app.notes ?? ''), zh.value))
+const hasNotes = computed(() => notes.value.intro.length > 0 || notes.value.parts.length > 0)
 const st = computed(() => appUpdate.state)
 const percent = computed(() => (st.value.total ? Math.min(100, ((st.value.done ?? 0) / st.value.total) * 100) : 0))
 const title = computed(() => {
@@ -65,9 +67,17 @@ const title = computed(() => {
           <p v-if="appUpdate.updated?.failed" class="err">{{ t('新版本没能正常启动，已换回原来的版本。') }}</p>
           <p v-else class="faint">{{ t('从 v{0} 更新到 v{1}。', appUpdate.updated?.from ?? '', appUpdate.updated?.to ?? '') }}</p>
         </template>
-        <ul v-if="notes.length && (appUpdate.step === 'offer' || appUpdate.step === 'updated')" class="notes">
-          <li v-for="(n, i) in notes" :key="i">{{ n }}</li>
-        </ul>
+        <div v-if="hasNotes && (appUpdate.step === 'offer' || appUpdate.step === 'updated')" class="notes">
+          <p v-for="(l, i) in notes.intro" :key="'i' + i" class="intro">{{ l }}</p>
+          <template v-for="(part, pi) in notes.parts" :key="pi">
+            <h5 v-if="part.title">{{ part.title }}</h5>
+            <ul>
+              <li v-for="(item, ii) in part.items" :key="ii">
+                <template v-for="(sp, si) in item" :key="si"><b v-if="sp.bold">{{ sp.text }}</b><code v-else-if="sp.code">{{ sp.text }}</code><template v-else>{{ sp.text }}</template></template>
+              </li>
+            </ul>
+          </template>
+        </div>
       </div>
     </Transition>
     <template #footer>
@@ -138,11 +148,32 @@ p {
 }
 .notes {
   margin: 4px 0 0;
+  padding: 8px 4px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.notes .intro {
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.notes h5 {
+  margin: 8px 0 3px;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.notes ul {
+  margin: 0;
   padding-left: 18px;
   display: grid;
-  gap: 3px;
-  font-size: 12.5px;
-  max-height: 220px;
-  overflow-y: auto;
+  gap: 4px;
+}
+.notes code {
+  font-family: var(--mono, ui-monospace, Consolas, monospace);
+  font-size: 11.5px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
 }
 </style>

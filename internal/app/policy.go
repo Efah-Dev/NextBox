@@ -168,10 +168,7 @@ func (a *App) SavePolicy(p store.Policy) (store.Policy, error) {
 	default:
 		return p, errors.New(i18n.T("未知的筛选方式"))
 	}
-	if p.Mode != store.PolicySelect {
-		p.Mode = store.PolicyAuto
-	}
-	p.Interval = max(0, min(p.Interval, store.MaxPolicyInterval))
+	p.Tidy()
 	saved, err := a.store.SavePolicy(p)
 	if err != nil {
 		return saved, err

@@ -9,7 +9,7 @@ import Icon from '../components/Icon.vue'
 import ListMotion from '../motion/ListMotion.vue'
 import { api, rt, type PolicyView } from '../api'
 import { countryName } from '../country'
-import { deletePolicies, policies, refreshPolicies, testPolicies } from '../policies'
+import { deletePolicies, policies, policyHow, refreshPolicies, testPolicies } from '../policies'
 import { useSelection } from '../selection'
 import SelectionBar from '../components/SelectionBar.vue'
 import TickBox from '../components/TickBox.vue'
@@ -31,7 +31,7 @@ const used = computed(() => state.app?.selectedPolicy ?? 0)
 function describe(p: PolicyView) {
   const scope = p.groupId ? groupName(state.app?.groups.find((g) => g.id === p.groupId)) + ' · ' : ''
   const from = p.match === 'country' ? t('地区：{0}', countryName(p.country ?? '')) : p.match === 'keyword' ? t('名称包含：{0}', p.keyword ?? '') : t('手动挑选')
-  const how = p.mode === 'auto' ? t('自动选最快 · 每 {0} 分钟', p.interval || 10) : t('手动选择')
+  const how = policyHow(p)
   return `${scope}${from} · ${how}`
 }
 const inUse = (p: PolicyView) => p.nodes.find((n) => n.id === (p.now || p.selected)) ?? (p.mode === 'select' ? p.nodes[0] : undefined)

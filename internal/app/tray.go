@@ -440,7 +440,7 @@ func (a *App) trayState() trayView {
 		}
 	}
 	for _, p := range a.store.Policies() {
-		v.Policies = append(v.Policies, trayPolicy{ID: p.ID, Name: p.Name, Auto: p.Mode == store.PolicyAuto, Now: a.policyNowName(p.ID)})
+		v.Policies = append(v.Policies, trayPolicy{ID: p.ID, Name: p.Name, Auto: p.Automatic(), Now: a.policyNowName(p.ID)})
 	}
 	return v
 }

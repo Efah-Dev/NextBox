@@ -105,9 +105,12 @@ onUnmounted(() => navObserver.disconnect())
 const updPill = computed(() => {
   if (!pillShown()) return null
   const s = appUpdate.state
-  if (s.phase === 'downloading') return { text: s.total ? Math.round(((s.done ?? 0) / s.total) * 100) + '%' : t('下载中'), icon: 'download' }
-  if (s.phase === 'ready') return { text: t('重启更新'), icon: 'refresh' }
-  return { text: t('新版本 {0}', offered()), icon: 'download' }
+  if (s.phase === 'downloading') {
+    const p = s.total ? Math.round(((s.done ?? 0) / s.total) * 100) : 0
+    return { text: s.total ? p + '%' : t('下载中'), icon: 'download', progress: p }
+  }
+  if (s.phase === 'ready') return { text: t('重启更新'), icon: 'refresh', progress: undefined as number | undefined }
+  return { text: t('新版本 {0}', offered()), icon: 'download', progress: undefined as number | undefined }
 })
 
 const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已连接') }
@@ -140,15 +143,20 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
       </button>
     </nav>
 
-    <Transition name="nb-swap">
-      <button v-if="updPill" class="upd-pill" style="--wails-draggable: no-drag" :title="t('更新 NextBox')" @click="openUpdate">
-        <Icon :name="updPill.icon" :size="13" /> {{ updPill.text }}
-      </button>
-    </Transition>
-    <div class="win" style="--wails-draggable: no-drag">
-      <button class="win-btn" :title="t('最小化')" @click="rt.minimise()"><Icon name="minus" :size="16" /></button>
-      <button class="win-btn" :title="t('最大化')" @click="rt.toggleMaximise()"><Icon name="maximize" :size="14" /></button>
-      <button class="win-btn close" :title="t('关闭')" @click="api.closeWindow()"><Icon name="close" :size="16" /></button>
+    <!-- the update pill shares the third column with the window buttons (as a
+         grid item of its own it took the column and pushed them to a new row) -->
+    <div class="right">
+      <Transition name="nb-swap">
+        <button v-if="updPill" class="upd-pill" style="--wails-draggable: no-drag" :title="t('更新 NextBox')" @click="openUpdate">
+          <Icon :name="updPill.icon" :size="13" /> {{ updPill.text }}
+          <i v-if="updPill.progress !== undefined" class="upd-bar" :style="{ width: updPill.progress + '%' }" />
+        </button>
+      </Transition>
+      <div class="win" style="--wails-draggable: no-drag">
+        <button class="win-btn" :title="t('最小化')" @click="rt.minimise()"><Icon name="minus" :size="16" /></button>
+        <button class="win-btn" :title="t('最大化')" @click="rt.toggleMaximise()"><Icon name="maximize" :size="14" /></button>
+        <button class="win-btn close" :title="t('关闭')" @click="api.closeWindow()"><Icon name="close" :size="16" /></button>
+      </div>
     </div>
   </header>
 </template>
@@ -261,9 +269,15 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   color: color-mix(in srgb, var(--accent) 80%, #000);
 }
 
-.win {
+.right {
   justify-self: end;
   display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.win {
+  display: flex;
+  flex: none;
 }
 .win-btn {
   width: 40px;
@@ -300,6 +314,19 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   cursor: default;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+  position: relative;
+  overflow: hidden;
+}
+/* the download's progress, a thin line along the pill's foot */
+.upd-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--accent);
+  transition: width 0.25s linear;
 }
 .upd-pill:hover {
   filter: brightness(0.97);

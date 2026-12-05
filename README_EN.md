@@ -33,6 +33,24 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
+## What's new in 2.6.2
+
+**New**
+
+- Policy groups can pick the node that downloads fastest ("Fastest download"): the latency of every node is tested first, then the download speed of the few with the lowest latency (5 by default), and the fastest is used. It moves only to a node more than 20% faster, and at once when the current one stops working. The editor shows how much traffic a test uses at most
+- Policy groups can test at fixed times each day (for example 21:00; several times allowed), not only every few minutes; "Fastest" is now called "Lowest latency"
+
+**Improved**
+
+- Under Subscription DNS, the subscriptions with a DNS come first, and those without one are folded into one line
+
+**Fixes**
+
+- Some Trojan nodes (and VLESS, VMess and other TLS nodes) could not connect, though other clients used them: the subscription named the browser fingerprint by the uTLS library's own name (like `fp=hellochrome_120`), and the core, which knows only names like `chrome` and `firefox`, refused to load the config. Such names are now turned into the core's, also for nodes already imported, without importing them again
+- Every node of a subscription served as a sing-box config (as servers often do when the User-Agent says sing-box) timed out: the nodes named a DNS server of that config (`domain_resolver`), which NextBox's config does not have, so the core refused to load it. It is now left out, and NextBox's own DNS resolves the nodes' server names, also for nodes already imported
+- During an in-app update, the download progress in the title bar pushed the minimise, maximise and close buttons onto a second line
+- The details of a new version were shown only in part (the Chinese text and the summary were missing); they are now shown in full and scroll when long
+
 ## What's new in 2.6.1
 
 **Fixes**

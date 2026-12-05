@@ -13,12 +13,19 @@ import (
 )
 
 // startAutoTest tests the automatic policy groups of the running core on
-// NextBox's clock (see autotest): every interval, and after a network change.
+// NextBox's clock (see autotest): every interval or at their daily times,
+// and after a network change. A download-speed group is tested by NextBox
+// (pickBySpeed); the core tests a latency group itself.
 func (a *App) startAutoTest(proc *core.Process, groups []autotest.Group, timeoutMs int) *autotest.Clock {
 	// a group test runs its members side by side: one node's timeout and
 	// some room for the many
 	timeoutMs = max(timeoutMs, 3000) + 5000
-	return autotest.Start(groups, func(tag string) {
+	return autotest.Start(groups, func(g autotest.Group, why autotest.Why) {
+		if g.Speed {
+			a.pickBySpeed(proc, g, why == autotest.Network)
+			return
+		}
+		tag := g.Tag
 		err := proc.API.TestGroup(a.ctx, tag, timeoutMs)
 		select {
 		case <-proc.Done(): // stopped meanwhile

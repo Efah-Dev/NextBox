@@ -9,7 +9,7 @@ import Flag from '../../components/Flag.vue'
 import PolicyEditor from './PolicyEditor.vue'
 import { api, rt, type Policy, type PolicyView, type Settings } from '../../api'
 import { bareName, countryName } from '../../country'
-import { deletePolicies, policies, refreshPolicies, testPolicies } from '../../policies'
+import { deletePolicies, policies, policyMode, refreshPolicies, testPolicies } from '../../policies'
 import { useSelection } from '../../selection'
 import SelectionBar from '../../components/SelectionBar.vue'
 import TickBox from '../../components/TickBox.vue'
@@ -105,7 +105,7 @@ async function deletePicked() {
         </div>
         <div class="chips">
           <span class="chip">{{ describe(p) }}</span>
-          <span class="chip">{{ p.mode === 'auto' ? t('自动选最快') : t('手动选择') }}</span>
+          <span class="chip">{{ policyMode(p) }}</span>
         </div>
         <select v-if="p.mode === 'select' && p.nodes.length" class="select pick" :disabled="sel.active.value" :value="current(p)?.id" @change="choose(p, Number(($event.target as HTMLSelectElement).value))">
           <option v-for="n in p.nodes" :key="n.id" :value="n.id">{{ bareName(n.name) }}{{ n.latency > 0 ? ` · ${n.latency} ms` : '' }}</option>

@@ -148,10 +148,16 @@ export interface Policy {
   keyword?: string
   members?: number[]
   groupId?: number
-  mode: 'auto' | 'select'
+  /** auto: the lowest latency; speed: the fastest download (NextBox picks it); select: the user's pick */
+  mode: 'auto' | 'speed' | 'select'
   selected?: number
-  /** minutes between the tests of an auto group (0 = 10) */
+  /** minutes between the tests of an automatic group (0 = 10; a speed group at least 30) */
   interval?: number
+  /** '' tests every interval; 'daily' at times ("HH:MM") */
+  schedule?: '' | 'daily'
+  times?: string[]
+  /** how many members a speed group tests the download of (0 = 5) */
+  speedTop?: number
 }
 
 /** One step of the DNS query path (设置 → DNS, config.DNSStep): what it
