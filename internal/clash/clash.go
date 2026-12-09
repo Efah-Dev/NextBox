@@ -30,6 +30,9 @@ type Extras struct {
 	DNS       []store.DNSOverride
 	// SubDNS is the subscription's own DNS (订阅专属 DNS), see subdns.go.
 	SubDNS *store.GroupDNS
+	// Hosts are the fixed addresses of full names in its hosts (lower case);
+	// those of its node servers are used for them (see NodeHosts).
+	Hosts map[string][]string
 }
 
 // Group is a proxy group of the config.
@@ -53,7 +56,7 @@ type Rule struct {
 // Clash config, or only proxies).
 func Parse(text string) (*Extras, error) {
 	text = strings.TrimPrefix(strings.TrimSpace(text), string(rune(0xFEFF)))
-	if !strings.Contains(text, "proxy-groups:") && !strings.Contains(text, "rules:") && !strings.Contains(text, "nameserver") {
+	if !strings.Contains(text, "proxy-groups:") && !strings.Contains(text, "rules:") && !strings.Contains(text, "nameserver") && !strings.Contains(text, "hosts:") {
 		return nil, nil
 	}
 	var cfg struct {
@@ -84,7 +87,8 @@ func Parse(text string) (*Extras, error) {
 	}
 	ex.DNS = dnsOverrides(cfg.DNS.Policy, cfg.Hosts)
 	ex.SubDNS = clashSubDNS(cfg.DNS.Nameservers, cfg.DNS.ProxyServer)
-	if len(ex.Groups) == 0 && ex.RuleTotal == 0 && len(ex.DNS) == 0 && ex.SubDNS == nil {
+	ex.Hosts = fixedHosts(cfg.Hosts)
+	if len(ex.Groups) == 0 && ex.RuleTotal == 0 && len(ex.DNS) == 0 && ex.SubDNS == nil && len(ex.Hosts) == 0 {
 		return nil, nil
 	}
 	return ex, nil
@@ -94,7 +98,8 @@ func Parse(text string) (*Extras, error) {
 var ruleKinds = map[string]string{
 	"DOMAIN": "domain", "DOMAIN-SUFFIX": "suffix", "DOMAIN-KEYWORD": "keyword", "DOMAIN-REGEX": "regex",
 	"GEOSITE": "geosite", "GEOIP": "geoip", "IP-CIDR": "cidr", "IP-CIDR6": "cidr",
-	"PROCESS-NAME": "process",
+	"PROCESS-NAME": "process", "DST-PORT": "port", "NETWORK": "network",
+	"SRC-IP-CIDR": "srcip", "SRC-IP-CIDR6": "srcip",
 }
 
 func (ex *Extras) addRule(line string, providers map[string]map[string]any) {
@@ -120,10 +125,25 @@ func (ex *Extras) addRule(line string, providers map[string]map[string]any) {
 			value = strings.ToLower(value)
 		}
 		ex.Rules = append(ex.Rules, Rule{kind, value, target})
+	case typ == "DOMAIN-WILDCARD":
+		ex.Rules = append(ex.Rules, Rule{"regex", wildcardRegex(value), target})
+	case typ == "PROCESS-PATH":
+		// the program's file name: NextBox matches programs by name
+		name := value[strings.LastIndexAny(value, "/\\")+1:]
+		if name == "" {
+			ex.Skipped = append(ex.Skipped, line)
+			return
+		}
+		ex.Rules = append(ex.Rules, Rule{"process", name, target})
 	case typ == "RULE-SET":
 		p := providers[value]
 		url, format := str(p["url"]), strings.ToLower(str(p["format"]))
-		if url == "" || format == "mrs" {
+		if format == "mrs" || strings.HasSuffix(strings.ToLower(strings.Split(url, "?")[0]), ".mrs") {
+			// a binary Clash.Meta rule-set: the same list of MetaCubeX's
+			// rule database has a sing-box one beside it
+			url = MrsToSrs(url)
+		}
+		if url == "" {
 			ex.Skipped = append(ex.Skipped, line)
 			return
 		}
@@ -188,6 +208,100 @@ func dnsOverrides(policy, hosts map[string]any) []store.DNSOverride {
 		if len(valid) > 0 && name != "" {
 			out = append(out, store.DNSOverride{Domains: []string{name}, IPs: valid})
 		}
+	}
+	return out
+}
+
+// wildcardRegex turns a Clash DOMAIN-WILDCARD ("*.example.com", "img?.x.org")
+// into a domain regexp: * stands for any characters, ? for one.
+func wildcardRegex(w string) string {
+	var b strings.Builder
+	b.WriteString("^")
+	for _, r := range strings.ToLower(strings.TrimSpace(w)) {
+		switch r {
+		case '*':
+			b.WriteString(".*")
+		case '?':
+			b.WriteString(".")
+		default:
+			b.WriteString(regexp.QuoteMeta(string(r)))
+		}
+	}
+	b.WriteString("$")
+	return b.String()
+}
+
+// MrsToSrs gives the sing-box rule-set (.srs) of MetaCubeX's rule database
+// that has the same list as a Clash.Meta binary one (.mrs) at u (its meta
+// branch, on GitHub or a mirror of it); "" for any other.
+func MrsToSrs(u string) string {
+	if !strings.Contains(u, "MetaCubeX/meta-rules-dat") {
+		return ""
+	}
+	path, query, _ := strings.Cut(u, "?")
+	moved := false
+	for _, b := range []string{"meta-rules-dat/raw/meta/", "meta-rules-dat/meta/", "meta-rules-dat@meta/", "meta-rules-dat/raw/refs/heads/meta/", "meta-rules-dat/refs/heads/meta/"} {
+		if strings.Contains(path, b) {
+			path = strings.Replace(path, b, strings.TrimSuffix(b, "meta/")+"sing/", 1)
+			moved = true
+			break
+		}
+	}
+	if !moved || !strings.HasSuffix(strings.ToLower(path), ".mrs") {
+		return ""
+	}
+	path = path[:len(path)-len(".mrs")] + ".srs"
+	if query != "" {
+		path += "?" + query
+	}
+	return path
+}
+
+// fixedHosts are the entries of a Clash hosts for a full name (no wildcard)
+// with addresses.
+func fixedHosts(hosts map[string]any) map[string][]string {
+	out := map[string][]string{}
+	for name, v := range hosts {
+		name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+		if name == "" || strings.ContainsAny(name, "*+:") {
+			continue
+		}
+		ips := strs(v)
+		if len(ips) == 0 {
+			ips = []string{str(v)}
+		}
+		var valid []string
+		for _, ip := range ips {
+			if net.ParseIP(strings.TrimSpace(ip)) != nil {
+				valid = append(valid, strings.TrimSpace(ip))
+			}
+		}
+		if len(valid) > 0 {
+			out[name] = valid
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// NodeHosts are the hosts entries of ex for the server names in servers
+// (the subscription's nodes): Clash clients look node names up in hosts
+// first, and some subscriptions give their nodes' addresses only there.
+func NodeHosts(ex *Extras, servers []string) map[string][]string {
+	if ex == nil || len(ex.Hosts) == 0 {
+		return nil
+	}
+	out := map[string][]string{}
+	for _, s := range servers {
+		s = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), "."))
+		if ips, ok := ex.Hosts[s]; ok {
+			out[s] = ips
+		}
+	}
+	if len(out) == 0 {
+		return nil
 	}
 	return out
 }
@@ -342,6 +456,9 @@ func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport) (S
 	labels := map[string]string{store.TargetDirect: i18n.T("直连"), store.TargetBlock: i18n.T("拦截"), store.TargetProxy: i18n.T("当前节点")}
 	if opt.Groups {
 		for _, cg := range ex.Groups {
+			if cg.Type == "relay" {
+				continue // a node of its own (link.clashVia)
+			}
 			var ids []int64
 			for _, n := range ex.members(cg.Name, nodes, nil) {
 				ids = append(ids, nodes[n])
@@ -353,6 +470,9 @@ func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport) (S
 			p := store.Policy{Name: cg.Name, Match: store.PolicyManual, Members: ids, GroupID: g.ID, Mode: store.PolicySelect, From: g.ID}
 			if cg.Type == "url-test" || cg.Type == "fallback" || cg.Type == "load-balance" {
 				p.Mode = store.PolicyAuto
+				if cg.Type == "fallback" {
+					p.Mode = store.PolicyFallback // the first that works, in their order
+				}
 				if cg.Interval > 0 {
 					p.Interval = min(max((cg.Interval+59)/60, 1), store.MaxPolicyInterval)
 				}

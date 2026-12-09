@@ -264,6 +264,8 @@ func (a *App) stopLocked() {
 	}
 	a.applySystemProxy(store.Settings{}, false)
 	proc.Stop()
+	// the fake addresses of a TUN with FakeIP must not outlive it
+	sys.FlushDNSCache()
 	a.store.Flush()
 	a.log(i18n.T("内核已停止"))
 }
@@ -289,6 +291,7 @@ func (a *App) watch(proc *core.Process) {
 		return
 	}
 	a.applySystemProxy(store.Settings{}, false)
+	sys.FlushDNSCache()
 	msg := i18n.T("内核意外退出")
 	if err := proc.ExitErr(); err != nil {
 		msg += ": " + err.Error()

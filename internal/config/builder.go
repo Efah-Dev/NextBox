@@ -182,7 +182,7 @@ func Build(in Input) (map[string]any, error) {
 			policyTags[pi.Policy.ID] = tag
 			// a download-speed group is a selector too: NextBox tests it and
 			// picks its member (autotest.Choose), starting from the last pick
-			if pi.Policy.Mode == store.PolicySelect || pi.Policy.Mode == store.PolicySpeed {
+			if pi.Policy.Mode == store.PolicySelect || pi.Policy.Picked() {
 				if def == "" {
 					def = members[0]
 				}
@@ -210,7 +210,7 @@ func Build(in Input) (map[string]any, error) {
 		selector["outbounds"] = names
 		outbounds = append(outbounds, nodeOutbounds...)
 	}
-	outbounds = append(outbounds, map[string]any{"type": "direct", "tag": TagDirect})
+	outbounds = append(outbounds, keepAlive(map[string]any{"type": "direct", "tag": TagDirect}))
 
 	// where an entry's traffic goes: an outbound tag, or "" to block it
 	outboundOf := func(target string) string {
@@ -692,15 +692,20 @@ func Expand(p store.Profile, tag string, member func(int64) (store.Profile, bool
 // outbound comes from: a chain's hops may come from several.
 func expand(p store.Profile, tag string, member func(int64) (store.Profile, bool), used map[string]bool) ([]map[string]any, []int64, error) {
 	if !p.IsChain() {
+		// a node that dials through another (Clash dialer-proxy, relay)
+		// is a chain of its own
+		if hops := link.Hops(p.Outbound); len(hops) > 1 {
+			out, groups := expandHops(hops, repeatGroup(p.GroupID, len(hops)), tag, used)
+			return out, groups, nil
+		}
 		obs := withTransport(withTag(p.Outbound, tag), used)
 		return obs, repeatGroup(p.GroupID, len(obs)), nil
 	}
 	if len(p.Chain) < store.MinChainLength || len(p.Chain) > store.MaxChainLength {
 		return nil, nil, &ChainError{Chain: p.Name, Msg: fmt.Sprintf(i18n.T("需要 %d 到 %d 个节点"), store.MinChainLength, store.MaxChainLength)}
 	}
-	out := make([]map[string]any, 0, len(p.Chain))
-	var groups []int64
-	prev := ""
+	var hops []map[string]any
+	var hopGroups []int64
 	for i, id := range p.Chain {
 		var m store.Profile
 		ok := false
@@ -713,8 +718,30 @@ func expand(p store.Profile, tag string, member func(int64) (store.Profile, bool
 		case m.IsChain():
 			return nil, nil, &ChainError{Chain: p.Name, Hop: i + 1, Msg: i18n.T("不能是另一个链式代理")}
 		}
+		// a member that dials through another node brings its hops along
+		h := link.Hops(m.Outbound)
+		hops = append(hops, h...)
+		hopGroups = append(hopGroups, repeatGroup(m.GroupID, len(h))...)
+	}
+	if len(hops) > store.MaxChainLength {
+		return nil, nil, &ChainError{Chain: p.Name, Msg: fmt.Sprintf(i18n.T("需要 %d 到 %d 个节点"), store.MinChainLength, store.MaxChainLength)}
+	}
+	out, groups := expandHops(hops, hopGroups, tag, used)
+	return out, groups, nil
+}
+
+// expandHops makes the outbounds of a chain from its hops in dialing order
+// (groups[i] the subscription of hops[i]): the exit gets tag, the hops
+// before it "tag / n", and each dials through the one before it. It also
+// gives the subscription of each outbound (a hop with its own transport,
+// ShadowTLS, is two).
+func expandHops(hops []map[string]any, groups []int64, tag string, used map[string]bool) ([]map[string]any, []int64) {
+	out := make([]map[string]any, 0, len(hops))
+	var obGroups []int64
+	prev := ""
+	for i, m := range hops {
 		hopTag := tag
-		if i < len(p.Chain)-1 {
+		if i < len(hops)-1 {
 			hopTag = tag + " / " + strconv.Itoa(i+1)
 			for used != nil && used[hopTag] {
 				hopTag += "'"
@@ -723,17 +750,17 @@ func expand(p store.Profile, tag string, member func(int64) (store.Profile, bool
 		if used != nil {
 			used[hopTag] = true
 		}
-		ob := withTag(m.Outbound, hopTag)
+		ob := withTag(m, hopTag)
 		delete(ob, "detour") // the chain decides how each hop is reached
 		hop := withTransport(ob, used)
 		if prev != "" {
 			hop[0]["detour"] = prev // the first outbound of the hop dials out
 		}
 		out = append(out, hop...)
-		groups = append(groups, repeatGroup(m.GroupID, len(hop))...)
+		obGroups = append(obGroups, repeatGroup(groups[i], len(hop))...)
 		prev = hopTag
 	}
-	return out, groups, nil
+	return out, obGroups
 }
 
 func repeatGroup(id int64, n int) []int64 {
@@ -790,9 +817,36 @@ func withTag(outbound map[string]any, tag string) map[string]any {
 	outbound = link.ForCore(outbound)
 	ob := make(map[string]any, len(outbound)+1)
 	for k, v := range outbound {
-		ob[k] = v
+		if k != link.ViaKey {
+			ob[k] = v
+		}
 	}
 	ob["tag"] = tag
+	return keepAlive(ob)
+}
+
+// TCP keep-alive of the outbounds, as Clash clients set it: the probes start
+// after 15 seconds idle and repeat every 30 (the core's own are 5 minutes and
+// 75 seconds). Mobile networks drop idle connections within a few minutes,
+// which left long connections (messaging, push) dead until they timed out.
+const (
+	KeepAliveIdle     = "15s"
+	KeepAliveInterval = "30s"
+)
+
+// keepAlive sets the TCP keep-alive of an outbound that dials TCP, unless it
+// has its own. A hop that dials through another (detour) ignores it.
+func keepAlive(ob map[string]any) map[string]any {
+	switch ob["type"] {
+	case "wireguard", "selector", "urltest", "block", "dns":
+		return ob
+	}
+	if _, ok := ob["tcp_keep_alive"]; !ok {
+		ob["tcp_keep_alive"] = KeepAliveIdle
+	}
+	if _, ok := ob["tcp_keep_alive_interval"]; !ok {
+		ob["tcp_keep_alive_interval"] = KeepAliveInterval
+	}
 	return ob
 }
 
@@ -829,7 +883,7 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		users = append(users, map[string]any{"username": TestUser(n.ID), "password": secret})
 		rules = append(rules, map[string]any{"auth_user": []string{TestUser(n.ID)}, "outbound": TestTag(n.ID)})
 	}
-	outbounds = append(outbounds, map[string]any{"type": "direct", "tag": TagDirect})
+	outbounds = append(outbounds, keepAlive(map[string]any{"type": "direct", "tag": TagDirect}))
 	strategy := "ipv4_only"
 	if s.EnableIPv6 {
 		strategy = "prefer_ipv4"
@@ -967,12 +1021,13 @@ func AutoTestGroups(in Input, cfg map[string]any) []autotest.Group {
 			continue
 		}
 		g := autotest.Group{Tag: tag, Policy: p.ID, Every: time.Duration(p.TestInterval()) * time.Minute, Times: p.DailyTimes()}
-		if p.Mode == store.PolicySpeed {
-			g.Speed = true
+		if p.Picked() {
+			g.Speed, g.Fallback = p.Mode == store.PolicySpeed, p.Mode == store.PolicyFallback
 			g.Members = map[int64]string{}
 			for _, m := range pi.Members {
 				if t := ntags[m.ID]; t != "" && inConfig[t] {
 					g.Members[m.ID] = t
+					g.Order = append(g.Order, m.ID)
 				}
 			}
 			// never picked (or its pick is gone): pick one right after connecting

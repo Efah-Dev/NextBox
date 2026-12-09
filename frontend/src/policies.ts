@@ -26,7 +26,7 @@ export function adSourceNote(id?: string) {
 
 /** How a policy group picks its member: 延迟最低, 下载最快 or 手动选择. */
 export function policyMode(p: Pick<Policy, 'mode'>): string {
-  return p.mode === 'speed' ? t('下载最快') : p.mode === 'select' ? t('手动选择') : t('延迟最低')
+  return p.mode === 'speed' ? t('下载最快') : p.mode === 'select' ? t('手动选择') : p.mode === 'fallback' ? t('按顺序') : t('延迟最低')
 }
 
 /** The mode and when an automatic group tests ("延迟最低 · 每 10 分钟", "下载最快 · 每天 08:00、21:00"). */
@@ -150,6 +150,9 @@ export const ruleKinds: { value: RuleKind; label: string; placeholder: string }[
   kind<RuleKind>('geoip', 'IP 归属地', ''),
   kind<RuleKind>('cidr', 'IP / IP 段', '8.8.8.8, 1.2.3.0/24'),
   kind<RuleKind>('process', '程序', 'chrome.exe, Telegram.exe'),
+  kind<RuleKind>('port', '端口', '443, 8000-9000'),
+  kind<RuleKind>('network', '网络协议', 'tcp, udp'),
+  kind<RuleKind>('srcip', '来源 IP', '192.168.1.0/24'),
 ]
 
 /** Android apps: kept in the rules, only NextBox for Android uses them. */
@@ -316,6 +319,7 @@ const kindAliases: Record<string, ItemKind> = {
   keyword: 'keyword', domain_keyword: 'keyword', regex: 'regex', regexp: 'regex', geoip: 'geoip',
   cidr: 'cidr', ip: 'cidr', ip_cidr: 'cidr', process: 'process', process_name: 'process',
   package: 'package', package_name: 'package', app: 'package', url: 'url',
+  port: 'port', dst_port: 'port', network: 'network', srcip: 'srcip', source_ip_cidr: 'srcip', src_ip: 'srcip',
 }
 const ipLike = /^(\d{1,3}(\.\d{1,3}){3}|[0-9a-f]*:[0-9a-f:]+)(\/\d{1,3})?$/i
 

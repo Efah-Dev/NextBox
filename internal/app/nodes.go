@@ -205,6 +205,8 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	if res.Clash != nil {
 		g.SuggestedDNS = res.Clash.SubDNS
 	}
+	// the addresses its hosts give its own nodes, always used for them
+	g.NodeHosts = res.NodeHosts()
 	a.store.UpdateGroup(g)
 	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(profiles))
 	if hadNodes && added+removed > 0 {

@@ -50,8 +50,8 @@ func TestParse(t *testing.T) {
 	if len(ex.Groups) != 4 {
 		t.Errorf("groups %v", ex.Groups)
 	}
-	// LAN and MATCH do not count; DST-PORT and the mrs provider are skipped
-	if ex.RuleTotal != 9 || len(ex.Rules) != 7 || len(ex.Skipped) != 2 {
+	// LAN and MATCH do not count; the mrs provider of another source is skipped
+	if ex.RuleTotal != 9 || len(ex.Rules) != 8 || len(ex.Skipped) != 1 {
 		t.Errorf("total %d rules %v skipped %v", ex.RuleTotal, ex.Rules, ex.Skipped)
 	}
 	if r := ex.Rules[3]; r.Kind != "geoip" || r.Value != "cn" {

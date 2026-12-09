@@ -105,7 +105,7 @@ export interface Settings {
   findProcess: boolean
 }
 
-export type RuleKind = 'geosite' | 'suffix' | 'domain' | 'keyword' | 'regex' | 'geoip' | 'cidr' | 'process' | 'package'
+export type RuleKind = 'geosite' | 'suffix' | 'domain' | 'keyword' | 'regex' | 'geoip' | 'cidr' | 'process' | 'package' | 'port' | 'network' | 'srcip'
 /** what an item of a rule set can be: any rule kind, or a sing-box rule-set at an address */
 export type ItemKind = RuleKind | 'url'
 /** places of ad blocking and of a scene among the rules (values[0] = scene id) */
@@ -149,7 +149,7 @@ export interface Policy {
   members?: number[]
   groupId?: number
   /** auto: the lowest latency; speed: the fastest download (NextBox picks it); select: the user's pick */
-  mode: 'auto' | 'speed' | 'select'
+  mode: 'auto' | 'speed' | 'fallback' | 'select'
   selected?: number
   /** minutes between the tests of an automatic group (0 = 10; a speed group at least 30) */
   interval?: number
@@ -301,6 +301,8 @@ export interface Group {
   dns?: GroupDNS
   /** the DNS the subscription names, as of its last update */
   suggestedDns?: GroupDNS
+  // the user turned the suggested DNS off
+  noSubDns?: boolean
 }
 
 export interface GroupDNS {

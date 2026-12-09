@@ -491,7 +491,7 @@ onMounted(() => {
         </div>
         <div class="form-row">
           <div class="label">{{ t('直连 DNS') }}<span class="hint">{{ t('节点域名没有单独设置时也用它') }}</span></div>
-          <div class="control"><input v-model.lazy="form.directDns" class="input mono" placeholder="223.5.5.5 / local" /></div>
+          <div class="control"><input v-model.lazy="form.directDns" class="input mono" placeholder="https://223.5.5.5/dns-query" /></div>
         </div>
         <div class="form-row">
           <div class="label">{{ t('启用 IPv6') }}</div>
@@ -500,7 +500,7 @@ onMounted(() => {
         <DnsOverrides v-model="form.dnsOverrides" />
         <SubscriptionDns />
         <p class="faint tip">
-          {{ t('支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址，以及 local（系统 DNS）。') }}
+          {{ t('支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址，以及 local（系统 DNS）。直连 DNS 默认用阿里 DNS 的加密地址：有的宽带会拦截普通 DNS 查询，节点域名就解析不出来。') }}
         </p>
       </Card>
       <DnsPath v-if="active === 'dns'" :form="form" />

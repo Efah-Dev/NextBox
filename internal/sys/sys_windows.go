@@ -114,6 +114,9 @@ var (
 	procSetOption   = wininet.NewProc("InternetSetOptionW")
 	procQueryOption = wininet.NewProc("InternetQueryOptionW")
 
+	dnsapi                    = windows.NewLazySystemDLL("dnsapi.dll")
+	procDnsFlushResolverCache = dnsapi.NewProc("DnsFlushResolverCache")
+
 	rasapi32           = windows.NewLazySystemDLL("rasapi32.dll")
 	procRasEnumEntries = rasapi32.NewProc("RasEnumEntriesW")
 
@@ -278,6 +281,14 @@ func notifyProxyChanged() {
 	}
 	procSetOption.Call(0, optionSettingsChanged, 0, 0)
 	procSetOption.Call(0, optionRefresh, 0, 0)
+}
+
+// FlushDNSCache empties the Windows DNS cache (as ipconfig /flushdns does):
+// after a TUN with FakeIP it still holds the fake addresses for minutes.
+func FlushDNSCache() {
+	if procDnsFlushResolverCache.Find() == nil {
+		procDnsFlushResolverCache.Call()
+	}
 }
 
 func IsElevated() bool {

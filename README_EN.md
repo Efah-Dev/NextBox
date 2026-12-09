@@ -33,6 +33,25 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
+## What's new in 2.6.3
+
+**Fixes**
+
+- Some airports' nodes could not connect on some home broadband networks (the node address could not be resolved, or every test timed out), while they worked in other clients and on mobile data: the direct DNS was plain DNS (223.5.5.5), and some broadband networks intercept plain DNS queries and block the node names of some airports. The direct DNS is now AliDNS over HTTPS (`https://223.5.5.5/dns-query`) by default, and it also resolves the node names, which can no longer be intercepted; settings that still had the old default move to it on upgrade, a server you chose stays
+- The DNS a subscription names in its config (Clash `proxy-server-nameserver`, or `nameserver` without it) now resolves that subscription's node addresses by itself, and the addresses its `hosts` give its nodes apply, as in Clash clients; it can be turned off in Subscription DNS
+- The subscription User-Agent no longer names sing-box: some airports then sent a config written for their own sing-box version, which the core does not accept. Subscriptions are now fetched in the Clash Meta format; a custom User-Agent stays
+- Subscriptions sent gzip or zlib compressed without saying so are read
+- Nodes of a Clash subscription that dial through another node (`dialer-proxy`) and `relay` groups now connect as chain proxies; before, they connected to the exit server directly, which usually failed
+- A subscription's `proxy-providers` apply `override` (name prefix and suffix, skipping certificate verification, UDP, relaying, Hysteria bandwidth) and `exclude-type`
+
+**Improvements**
+
+- Policy groups can use "In order": the first node in the list that works, moving back when an earlier one recovers, as a Clash fallback group; fallback groups of a Clash subscription become this
+- TCP keep-alive starts after 15 seconds idle and repeats every 30 (5 minutes and 75 seconds before), so long connections on mobile networks are cut and delayed less
+- When Clash rules are imported, mrs rule-sets of MetaCubeX's database use the .srs of the same source; `DST-PORT`, `NETWORK`, `SRC-IP-CIDR`, `DOMAIN-WILDCARD` and `PROCESS-PATH` are converted, and rules gain Port, Network and Source IP
+- Subscriptions are updated in the background by default; the latency test timeout is 8 seconds by default (5 before, which failed nodes with slow handshakes). Settings move to the new defaults on upgrade; a custom timeout stays
+- FakeIP of TUN mode is on by default for new installs (existing settings stay); the system DNS cache is emptied on disconnecting, so FakeIP addresses no longer outlive the connection and leave sites unreachable for a while
+
 ## What's new in 2.6.2
 
 **New**

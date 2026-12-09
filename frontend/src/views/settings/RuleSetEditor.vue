@@ -40,12 +40,16 @@ const toRow = (it: RuleItem): Row => ({ kind: it.kind, values: [...it.values], t
 
 // one row per kind, all of them shown from the start (empty ones are left
 // out when saving), in this order: domains, categories, IPs, programs, URLs
-const kindOrder: ItemKind[] = ['suffix', 'domain', 'keyword', 'regex', 'geosite', 'cidr', 'geoip', 'process', 'url']
+const kindOrder: ItemKind[] = ['suffix', 'domain', 'keyword', 'regex', 'geosite', 'cidr', 'geoip', 'process', 'port', 'network', 'srcip', 'url']
 const kindLabel = (k: ItemKind) => itemKinds.find((x) => x.value === k)?.label ?? k
 /** All kinds as rows, filled with items. */
 function allRows(items: RuleItem[]): Row[] {
-  return kindOrder.map((kind) => toRow({ kind, values: items.filter((it) => it.kind === kind).flatMap((it) => it.values) }))
+  return kindOrder
+    .map((kind) => toRow({ kind, values: items.filter((it) => it.kind === kind).flatMap((it) => it.values) }))
+    // ports, networks and source IPs (mostly from Clash rules) only when the set has some
+    .filter((r) => !rareKinds.includes(r.kind) || r.values.length)
 }
+const rareKinds: ItemKind[] = ['port', 'network', 'srcip']
 
 watch(open, (v) => {
   if (!v) return

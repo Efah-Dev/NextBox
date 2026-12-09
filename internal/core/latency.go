@@ -10,6 +10,7 @@ import (
 
 	"nextbox/internal/config"
 	"nextbox/internal/geo"
+	"nextbox/internal/link"
 	"nextbox/internal/store"
 )
 
@@ -38,6 +39,10 @@ func URLOnly(p store.Profile) bool {
 	case "naive": // HTTP/3 (QUIC) runs over UDP
 		quic, _ := p.Outbound["quic"].(bool)
 		return quic
+	}
+	// reached through another node (Clash dialer-proxy, relay): a chain
+	if link.Via(p.Outbound) != nil {
+		return true
 	}
 	// vmess / vless / trojan over the QUIC transport
 	tr, _ := p.Outbound["transport"].(map[string]any)

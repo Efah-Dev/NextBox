@@ -85,7 +85,7 @@ func (r Rule) IsStep() bool { return r.Kind == KindAds || r.Kind == KindScene }
 
 // RuleKinds are the things a rule can match.
 // "package" (an Android app) is only used by NextBox for Android.
-var RuleKinds = []string{"geosite", "suffix", "domain", "keyword", "regex", "geoip", "cidr", "process", "package"}
+var RuleKinds = []string{"geosite", "suffix", "domain", "keyword", "regex", "geoip", "cidr", "process", "package", "port", "network", "srcip"}
 
 const (
 	TargetProxy  = "proxy" // the node selected on the home page
@@ -257,6 +257,58 @@ func (s *Settings) migrateTestURL() {
 	s.TestURLScheme = TestURLScheme
 }
 
+// DNSScheme 1: the direct DNS is AliDNS over HTTPS (DefaultDirectDNS), not
+// plain DNS to 223.5.5.5. The direct DNS also resolves the node servers; some
+// home broadband networks answer every plain DNS query themselves (whatever
+// server it is sent to) and block the names of some airports' nodes, which
+// encrypted DNS passes. (Clash clients such as FlClash resolve with DoH too.)
+const DNSScheme = 1
+
+// DefaultDirectDNS is the direct DNS of DNSScheme 1; LegacyDirectDNS the one
+// before it. Both are written by address, so no other DNS has to find them.
+const (
+	DefaultDirectDNS = "https://223.5.5.5/dns-query"
+	LegacyDirectDNS  = "223.5.5.5"
+)
+
+// migrateDNS moves the settings that kept the old default direct DNS to the
+// new one, once; a server chosen by the user stays.
+func (s *Settings) migrateDNS() {
+	if s.DNSScheme >= DNSScheme {
+		return
+	}
+	if d := strings.TrimSpace(s.DirectDNS); d == "" || d == LegacyDirectDNS || d == "udp://"+LegacyDirectDNS {
+		s.DirectDNS = DefaultDirectDNS
+	}
+	s.DNSScheme = DNSScheme
+}
+
+// DefaultsScheme 1, as Clash clients such as FlClash: subscriptions are
+// updated in the background (a subscription left alone keeps nodes the
+// airport has replaced), and a latency test waits 8 seconds (in 5 some slow
+// handshakes failed, such as VMess over TLS on a long path).
+const DefaultsScheme = 1
+
+// DefaultTestTimeout is the latency test timeout (ms) of DefaultsScheme 1;
+// legacyTestTimeout the one before it.
+const (
+	DefaultTestTimeout = 8000
+	legacyTestTimeout  = 5000
+)
+
+// migrateDefaults moves the settings to the defaults of DefaultsScheme, once;
+// a test timeout chosen by the user stays.
+func (s *Settings) migrateDefaults() {
+	if s.DefaultsScheme >= DefaultsScheme {
+		return
+	}
+	s.SubAutoUpdate = true
+	if s.TestTimeout == legacyTestTimeout || s.TestTimeout <= 0 {
+		s.TestTimeout = DefaultTestTimeout
+	}
+	s.DefaultsScheme = DefaultsScheme
+}
+
 // TrayScheme 1: the tray menu parts added in Windows 2.5.3, shown by default.
 const TrayScheme = 1
 
@@ -312,6 +364,7 @@ var kindAliases = map[string]string{
 	"regex": "regex", "regexp": "regex", "domain_regex": "regex", "geoip": "geoip",
 	"cidr": "cidr", "ip": "cidr", "ip_cidr": "cidr", "process": "process", "process_name": "process",
 	"package": "package", "package_name": "package", "app": "package",
+	"port": "port", "dst_port": "port", "network": "network", "srcip": "srcip", "source_ip_cidr": "srcip", "src_ip": "srcip",
 }
 
 // NormalizeValue tidies a rule value for its kind ("" drops it).
@@ -328,7 +381,26 @@ func NormalizeValue(kind, v string) string {
 		if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return ""
 		}
-	case "cidr":
+	case "port":
+		// a port or a range ("443", "1000-2000"; Clash also "1000:2000")
+		lo, hi, isRange := strings.Cut(strings.ReplaceAll(v, ":", "-"), "-")
+		a, err1 := strconv.Atoi(strings.TrimSpace(lo))
+		b, err2 := a, error(nil)
+		if isRange {
+			b, err2 = strconv.Atoi(strings.TrimSpace(hi))
+		}
+		if err1 != nil || err2 != nil || a < 1 || b > 65535 || a > b {
+			return ""
+		}
+		if a == b {
+			return strconv.Itoa(a)
+		}
+		return strconv.Itoa(a) + "-" + strconv.Itoa(b)
+	case "network":
+		if v = strings.ToLower(v); v != "tcp" && v != "udp" {
+			return ""
+		}
+	case "cidr", "srcip":
 		if ip := net.ParseIP(v); ip != nil {
 			if ip.To4() != nil {
 				v += "/32"
@@ -516,8 +588,9 @@ type Policy struct {
 	GroupID int64   `json:"groupId,omitempty"` // only nodes of this group; 0 = all groups
 	// Mode is PolicyAuto (the member with the lowest latency, tested
 	// periodically), PolicySpeed (the member that downloads fastest, tested
-	// periodically, see autotest.Choose) or PolicySelect (Selected, chosen by
-	// the user).
+	// periodically, see autotest.Choose), PolicyFallback (the first member
+	// in their order that works, tested periodically, as a Clash fallback
+	// group) or PolicySelect (Selected, chosen by the user).
 	Mode string `json:"mode"`
 	// Selected is the member chosen by the user (PolicySelect), or the one the
 	// last download test picked (PolicySpeed), which a new connection starts with.
@@ -545,6 +618,8 @@ const (
 	PolicyAuto   = "auto"
 	PolicySpeed  = "speed"
 	PolicySelect = "select"
+	// PolicyFallback: the first member, in their order, that works
+	PolicyFallback = "fallback"
 
 	ScheduleDaily = "daily"
 	// DefaultDailyTime is the time of a daily schedule that has none.
@@ -566,7 +641,13 @@ const (
 
 // Automatic reports whether the group picks its member by testing (latency
 // or download speed) rather than the user.
-func (p Policy) Automatic() bool { return p.Mode == PolicyAuto || p.Mode == PolicySpeed }
+func (p Policy) Automatic() bool {
+	return p.Mode == PolicyAuto || p.Mode == PolicySpeed || p.Mode == PolicyFallback
+}
+
+// Picked reports whether NextBox picks the member itself (a selector it
+// moves) rather than the core (a urltest): download speed and fallback.
+func (p Policy) Picked() bool { return p.Mode == PolicySpeed || p.Mode == PolicyFallback }
 
 // TestInterval is how often (minutes) an automatic policy group tests its
 // members (when it is not on a daily schedule).

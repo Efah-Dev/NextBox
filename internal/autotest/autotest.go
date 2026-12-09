@@ -54,6 +54,25 @@ type Group struct {
 	Speed   bool
 	Members map[int64]string
 	Now     bool
+	// Fallback: a fallback group (a selector NextBox moves to the first
+	// member in Order that works); its members are in Members too.
+	Fallback bool
+	Order    []int64
+}
+
+// Picked reports whether NextBox picks the group's member (download speed,
+// fallback) rather than the core.
+func (g Group) Picked() bool { return g.Speed || g.Fallback }
+
+// ChooseFirst is the first member in order that answered the latency test,
+// 0 when none did: a fallback group.
+func ChooseFirst(order []int64, latency map[int64]int) int64 {
+	for _, id := range order {
+		if latency[id] > 0 {
+			return id
+		}
+	}
+	return 0
 }
 
 // Why a group is tested.

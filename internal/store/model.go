@@ -125,6 +125,14 @@ type Group struct {
 	// sing-box dns.servers), as of its last update; nil when it names none
 	// but public ones. Settings → DNS offers it.
 	SuggestedDNS *GroupDNS `json:"suggestedDns,omitempty"`
+	// NoSubDNS is set when the user turned the subscription's DNS off (or
+	// cleared a DNS typed in): its suggested DNS then stays unused. Otherwise
+	// the server it names resolves its node names, as Clash clients do (see
+	// Store.GroupDNS).
+	NoSubDNS bool `json:"noSubDns,omitempty"`
+	// NodeHosts are the fixed addresses the subscription gives the server
+	// names of its own nodes (Clash hosts), as of its last update.
+	NodeHosts map[string][]string `json:"nodeHosts,omitempty"`
 }
 
 // GroupDNS is the DNS of one subscription, used only for its own nodes: other
@@ -136,10 +144,29 @@ type GroupDNS struct {
 	// Resolver looks up the server names of its nodes (directly), instead of
 	// Settings.DirectDNS.
 	Resolver string `json:"resolver,omitempty"`
+	// Hosts are fixed addresses of node server names (Group.NodeHosts); only
+	// in the map Store.GroupDNS gives, never saved with the group.
+	Hosts map[string][]string `json:"hosts,omitempty"`
 }
 
 // Empty reports whether d sets nothing.
-func (d *GroupDNS) Empty() bool { return d == nil || (d.Remote == "" && d.Resolver == "") }
+func (d *GroupDNS) Empty() bool {
+	return d == nil || (d.Remote == "" && d.Resolver == "" && len(d.Hosts) == 0)
+}
+
+// AutoResolver is the server a subscription names that resolves its node
+// names when the user set none: Clash proxy-server-nameserver, else its
+// nameserver (Clash clients look node names up with it then); "" when it
+// names none or the user turned it off.
+func (g *Group) AutoResolver() string {
+	if !g.DNS.Empty() || g.NoSubDNS || g.SuggestedDNS == nil {
+		return ""
+	}
+	if g.SuggestedDNS.Resolver != "" {
+		return g.SuggestedDNS.Resolver
+	}
+	return g.SuggestedDNS.Remote
+}
 
 // ClashImport chooses the parts of a Clash subscription that are converted.
 type ClashImport struct {
@@ -255,6 +282,12 @@ type Settings struct {
 
 	RemoteDNS string `json:"remoteDns"`
 	DirectDNS string `json:"directDns"`
+	// DNSScheme is the version of the default DNS servers the settings know
+	// (see migrateDNS).
+	DNSScheme int `json:"dnsScheme,omitempty"`
+	// DefaultsScheme is the version of the other defaults the settings know
+	// (see migrateDefaults).
+	DefaultsScheme int `json:"defaultsScheme,omitempty"`
 	// DNSOverrides (DNS 复写) decide the addresses of some domains before
 	// the DNS servers above.
 	DNSOverrides []DNSOverride `json:"dnsOverrides,omitempty"`
@@ -358,6 +391,13 @@ const (
 	ResolveSmart = "smart"
 )
 
+// DefaultSubUserAgent is the User-Agent subscriptions are downloaded with.
+// Servers choose the format by it: this one gets a Clash Meta (mihomo)
+// config, as Clash clients such as FlClash do. The one before also named
+// sing-box, for which some servers send a config written for their own
+// sing-box version, with fields this core does not take.
+const DefaultSubUserAgent = "clash-verge/v2.4.2 NextBox (mihomo compatible)"
+
 func DefaultSettings() Settings {
 	return Settings{
 		Theme:            "auto",
@@ -371,6 +411,7 @@ func DefaultSettings() Settings {
 		TunStack:         "mixed",
 		TunStrictRoute:   true,
 		TunMTU:           9000,
+		TunFakeIP:        true,
 		FakeIPExclude:    DefaultFakeIPExclude,
 		RouteMode:        "global", // nothing to set up; rule mode bypasses mainland China
 		Scenes:           DefaultScenes(),
@@ -382,15 +423,18 @@ func DefaultSettings() Settings {
 		RuleSetMirror:    LocalRuleSetMirror,
 		ResolveDNS:       ResolveSmart,
 		RemoteDNS:        "https://1.1.1.1/dns-query",
-		DirectDNS:        "223.5.5.5",
+		DirectDNS:        DefaultDirectDNS,
+		DNSScheme:        DNSScheme,
+		DefaultsScheme:   DefaultsScheme,
 		Sniff:            true,
 		TestURL:          geo.DefaultTestURL,
 		TestURLScheme:    TestURLScheme,
 		TrayScheme:       TrayScheme,
-		TestTimeout:      5000,
+		TestTimeout:      DefaultTestTimeout,
 		TestConcurrency:  16,
 		TestMode:         TestURL,
-		SubUserAgent:     "NextBox/2.4.1 (sing-box; ClashMeta compatible)",
+		SubUserAgent:     DefaultSubUserAgent,
+		SubAutoUpdate:    true,
 		SubUpdateHours:   12,
 		CountrySource:    CountryExit,
 		LogLevel:         "info",
@@ -443,6 +487,8 @@ func (s *Settings) fillDefaults() {
 	s.DarkLevel = clamp(s.DarkLevel, 0, 100)
 	s.migrateLevels()
 	s.migrateTestURL()
+	s.migrateDNS()
+	s.migrateDefaults()
 	s.migrateTray()
 	s.migrateRules()
 	s.Scenes = mergeScenes(s.Scenes)

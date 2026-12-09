@@ -762,8 +762,15 @@ func (s *Store) GroupDNS() map[int64]GroupDNS {
 	defer s.mu.RUnlock()
 	out := map[int64]GroupDNS{}
 	for _, g := range s.data.Groups {
+		var d GroupDNS
 		if !g.DNS.Empty() {
-			out[g.ID] = *g.DNS
+			d = GroupDNS{Remote: g.DNS.Remote, Resolver: g.DNS.Resolver}
+		} else {
+			d.Resolver = g.AutoResolver()
+		}
+		d.Hosts = g.NodeHosts
+		if !d.Empty() {
+			out[g.ID] = d
 		}
 	}
 	return out
@@ -787,6 +794,8 @@ func (s *Store) SetGroupDNS(id int64, d *GroupDNS) error {
 		d = nil
 	}
 	g.DNS = d
+	// cleared by hand: the global DNS, not the one the subscription names
+	g.NoSubDNS = d == nil
 	if g.Clash != nil {
 		g.Clash.SubDNS, g.Clash.SubRemote = false, false
 	}
@@ -808,6 +817,7 @@ func (s *Store) UseSubscriptionDNS(id int64, on bool) error {
 	// the switch in Settings → DNS takes all of it
 	g.Clash.SubDNS = on && !g.SuggestedDNS.Empty()
 	g.Clash.SubRemote = g.Clash.SubDNS
+	g.NoSubDNS = !on
 	g.DNS = nil
 	if g.Clash.SubDNS {
 		d := *g.SuggestedDNS

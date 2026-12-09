@@ -562,7 +562,7 @@
   "插件参数": "Plugin options",
   "搜索日志": "Search logs",
   "搜索节点": "Search nodes",
-  "支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址，以及 local（系统 DNS）。": "Accepts 223.5.5.5, tcp://, tls://, quic://, https://, h3:// and local (system DNS).",
+  "支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址，以及 local（系统 DNS）。直连 DNS 默认用阿里 DNS 的加密地址：有的宽带会拦截普通 DNS 查询，节点域名就解析不出来。": "Accepts 223.5.5.5, tcp://, tls://, quic://, https://, h3:// and local (system DNS). The direct DNS is AliDNS over HTTPS by default: some home broadband networks intercept plain DNS queries, and node names then cannot be resolved.",
   "支持 Base64 链接列表、Clash / Clash.Meta YAML 与 sing-box JSON 格式。": "Supports Base64 link lists, Clash / Clash.Meta YAML and sing-box JSON.",
   "数据目录": "Data folder",
   "文本": "Text",
@@ -1480,5 +1480,13 @@
   "其余 {0} 个订阅没有提供 DNS，使用全局 DNS": "The other {0} subscriptions have no DNS of their own; the global DNS is used",
   "分组代理“%s”改用 %s": "Policy group \"%s\" now uses %s",
   "{0} · 每天 {1}": "{0} · daily at {1}",
-  "分组代理“%s”：有其他测试在进行，跳过这次测速": "Policy group \"%s\": another test is running, this test is skipped"
+  "分组代理“%s”：有其他测试在进行，跳过这次测速": "Policy group \"%s\": another test is running, this test is skipped",
+  "自动使用订阅自带的 DNS 解析节点": "Resolves its nodes with its own DNS (automatic)",
+  "按顺序": "In order",
+  "按设定的时间测试，使用排在最前、可用的节点；前面的节点恢复后自动换回去。适合主线路加备用线路（同 Clash 的 fallback）。": "Tests at the set times and uses the first node in the list that works, moving back when an earlier one recovers. Suits a main line with backups (like a Clash fallback group).",
+  "网络协议": "Network",
+  "来源 IP": "Source IP",
+  "%s：relay 组需要 2 到 %d 个节点": "%s: a relay group needs 2 to %d nodes",
+  "%s：找不到中转节点 %s，改为直接连接": "%s: relay node %s not found, connecting directly",
+  "%s：中转层数太多，改为直接连接": "%s: too many relay hops, connecting directly"
 }

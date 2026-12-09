@@ -2,6 +2,9 @@
 package sub
 
 import (
+	"bytes"
+	"compress/gzip"
+	"compress/zlib"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -33,6 +36,18 @@ type Result struct {
 	Title string
 }
 
+// NodeHosts are the fixed addresses the subscription's hosts give the
+// server names of its nodes (store.Group.NodeHosts); nil for none.
+func (r *Result) NodeHosts() map[string][]string {
+	servers := make([]string, 0, len(r.Nodes))
+	for _, n := range r.Nodes {
+		if s, _ := n.Outbound["server"].(string); s != "" {
+			servers = append(servers, s)
+		}
+	}
+	return clash.NodeHosts(r.Clash, servers)
+}
+
 // Fetch downloads a subscription. proxy is an optional "http://host:port"
 // used when the subscription should be fetched through the running core.
 func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error) {
@@ -52,7 +67,7 @@ func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error
 	}
 	nodes, skipped, err := link.ParseContent(string(body))
 	if providers := link.ClashProviders(string(body)); len(providers) > 0 {
-		pn, ps := fetchProviders(ctx, client, userAgent, providers)
+		pn, ps := fetchProviders(ctx, client, userAgent, providers, link.ClashDialer(string(body), nodes))
 		nodes, skipped = append(nodes, pn...), append(skipped, ps...)
 		if len(nodes) > 0 {
 			err = nil
@@ -96,7 +111,32 @@ func get(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]
 	if err != nil {
 		return nil, nil, err
 	}
-	return body, resp.Header, nil
+	return unpack(body), resp.Header, nil
+}
+
+// unpack decompresses a body sent gzip or zlib compressed without saying so
+// (no Content-Encoding, which the transport would have undone); others are
+// returned as they are.
+func unpack(body []byte) []byte {
+	var r io.ReadCloser
+	var err error
+	switch {
+	case len(body) > 2 && body[0] == 0x1f && body[1] == 0x8b:
+		r, err = gzip.NewReader(bytes.NewReader(body))
+	case len(body) > 2 && body[0] == 0x78 && (body[1] == 0x01 || body[1] == 0x5e || body[1] == 0x9c || body[1] == 0xda):
+		r, err = zlib.NewReader(bytes.NewReader(body))
+	default:
+		return body
+	}
+	if err != nil {
+		return body
+	}
+	defer r.Close()
+	out, err := io.ReadAll(io.LimitReader(r, 32<<20))
+	if err != nil || len(out) == 0 {
+		return body
+	}
+	return out
 }
 
 // maxProviders caps how many proxy-providers one subscription may pull in.
@@ -105,7 +145,7 @@ const maxProviders = 20
 // fetchProviders downloads the proxy-providers of a Clash subscription, as
 // Clash would, and keeps the nodes each one's filter lets through. A
 // provider that fails is reported in skipped and does not stop the others.
-func fetchProviders(ctx context.Context, client *http.Client, userAgent string, providers []link.ClashProvider) (nodes []*link.Node, skipped []string) {
+func fetchProviders(ctx context.Context, client *http.Client, userAgent string, providers []link.ClashProvider, dialer func(string) map[string]any) (nodes []*link.Node, skipped []string) {
 	for i, p := range providers {
 		if i == maxProviders {
 			skipped = append(skipped, fmt.Sprintf(i18n.T("proxy-providers 超过 %d 个，其余的没有下载"), maxProviders))
@@ -126,7 +166,10 @@ func fetchProviders(ctx context.Context, client *http.Client, userAgent string, 
 		}
 		keep, drop := nameFilter(p.Filter), nameFilter(p.Exclude)
 		for _, n := range got {
-			if (keep == nil || keep.MatchString(n.Name)) && (drop == nil || !drop.MatchString(n.Name)) {
+			if (keep == nil || keep.MatchString(n.Name)) && (drop == nil || !drop.MatchString(n.Name)) && !p.Excluded(n) {
+				if note := p.Apply(n, dialer); note != "" {
+					skipped = append(skipped, note)
+				}
 				nodes = append(nodes, n)
 			}
 		}

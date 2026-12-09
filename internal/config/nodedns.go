@@ -83,6 +83,11 @@ func (d *nodeDNS) resolver(host string, group int64) (string, error) {
 		}
 		return tag, nil
 	}
+	// the subscription's hosts, as Clash clients use them
+	if ips := validIPs(d.groups[group].Hosts[host]); len(ips) > 0 {
+		d.hosts[host] = ips
+		return TagNodeHosts, nil
+	}
 	if r := d.groups[group].Resolver; r != "" {
 		tag := subResolverTag(group)
 		if _, ok := d.servers[tag]; !ok {
@@ -156,7 +161,7 @@ func NodeResolver(list []store.DNSOverride, groups map[int64]store.GroupDNS, hos
 	if overrideFor(list, host) >= 0 {
 		return "override"
 	}
-	if groups[group].Resolver != "" {
+	if groups[group].Resolver != "" || len(validIPs(groups[group].Hosts[host])) > 0 {
 		return "subscription"
 	}
 	return ""

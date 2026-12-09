@@ -63,7 +63,8 @@ func (a *App) testSlot(proc *core.Process) (ctx context.Context, release func(),
 	}
 }
 
-// pickBySpeed tests a download-speed group and moves it to the member chosen.
+// pickBySpeed tests a download-speed or fallback group and moves it to the
+// member chosen.
 func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool) {
 	p, ok := a.store.Policy(g.Policy)
 	if !ok || len(g.Members) == 0 {
@@ -145,6 +146,9 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 	a.store.Flush()
 
 	pick := autotest.Choose(current, lat, speed)
+	if g.Fallback {
+		pick = autotest.ChooseFirst(g.Order, lat) // the first that works, in their order
+	}
 	if pick == 0 {
 		a.log(fmt.Sprintf(i18n.T("分组代理“%s”：没有可用的节点"), p.Name))
 		return

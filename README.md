@@ -33,6 +33,25 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 > NextBox 是独立项目，与 SagerNet / sing-box 以及 MatsuriDayo / nekoray 没有隶属或背书关系。
 
+## 2.6.3 更新
+
+**修复**
+
+- 部分机场的节点在某些宽带下连不上（提示无法解析节点地址，或测速全部超时），在其他客户端和移动数据下正常：直连 DNS 原来是普通 DNS（223.5.5.5），有的宽带会拦截普通 DNS 查询，并屏蔽部分机场的节点域名。现在直连 DNS 默认改用阿里 DNS 的加密地址（`https://223.5.5.5/dns-query`），节点域名也由它解析，不会被拦截；仍在用原默认值的设置升级后自动改过来，自己填过的保持不变
+- 订阅在配置中指定的 DNS（Clash 的 `proxy-server-nameserver`，没有时为 `nameserver`）现在自动用于解析该订阅的节点地址，`hosts` 中为节点写明的地址也会生效，与 Clash 客户端一致；不需要时可在「订阅专属 DNS」中关闭
+- 下载订阅的 User-Agent 不再包含 sing-box：部分机场据此下发按其自身 sing-box 版本编写的配置，与内核不兼容。现在统一获取 Clash Meta 格式；自定义的 User-Agent 不变
+- 支持未声明压缩方式的 gzip / zlib 订阅内容
+- Clash 订阅中经其他节点中转的节点（`dialer-proxy`）和 `relay` 组现在按链式代理连接；此前会直接连接落地服务器，通常连不上
+- 订阅的 `proxy-providers` 支持 `override`（名称前后缀、跳过证书验证、UDP、中转、Hysteria 带宽）和 `exclude-type`
+
+**改进**
+
+- 分组代理新增「按顺序」：使用排在最前、可用的节点，前面的节点恢复后自动换回，与 Clash 的 fallback 组一致；导入 Clash 订阅时 fallback 组对应此方式
+- TCP 保活改为空闲 15 秒后开始、每 30 秒一次（原为 5 分钟、75 秒），减少移动网络下长连接被断开、消息延迟
+- 导入 Clash 规则时，MetaCubeX 规则库的 mrs 规则集自动换用同一来源的 .srs；支持 `DST-PORT`、`NETWORK`、`SRC-IP-CIDR`、`DOMAIN-WILDCARD`、`PROCESS-PATH`，分流规则新增「端口」「网络协议」「来源 IP」
+- 订阅默认在后台自动更新；测速超时默认 8 秒（原 5 秒，握手较慢的节点会被误判为超时）。升级后按新默认值调整，自定义的超时时间不变
+- TUN 模式的 FakeIP 新装默认开启（已有的设置不变）；断开连接时清空系统 DNS 缓存，FakeIP 分配的地址不会在断开后残留，导致网页暂时打不开
+
 ## 2.6.2 更新
 
 **新功能**

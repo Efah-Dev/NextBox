@@ -147,6 +147,7 @@ type clashDoc struct {
 	Proxies   []any          `yaml:"proxies"`
 	Old       []any          `yaml:"Proxy"` // Clash before 1.0
 	Providers map[string]any `yaml:"proxy-providers"`
+	Groups    []any          `yaml:"proxy-groups"`
 }
 
 func parseClash(text string) ([]*Node, []string, error) {
@@ -155,6 +156,7 @@ func parseClash(text string) ([]*Node, []string, error) {
 		return nil, nil, fmt.Errorf(i18n.T("Clash 配置格式有误：%s"), strings.TrimPrefix(err.Error(), "yaml: "))
 	}
 	var nodes []*Node
+	var raws []map[string]any
 	var skipped []string
 	for _, item := range append(cfg.Proxies, cfg.Old...) {
 		p, ok := item.(map[string]any)
@@ -167,8 +169,11 @@ func parseClash(text string) ([]*Node, []string, error) {
 			skipped = append(skipped, cmap(p).s("name")+"："+err.Error())
 			continue
 		}
-		nodes = append(nodes, n)
+		nodes, raws = append(nodes, n), append(raws, p)
 	}
+	// dialer-proxy and relay groups: nodes reached through another
+	nodes, notes := clashVia(nodes, raws, cfg.Groups)
+	skipped = append(skipped, notes...)
 	if len(nodes) == 0 {
 		switch {
 		case len(skipped) > 0:
@@ -182,9 +187,12 @@ func parseClash(text string) ([]*Node, []string, error) {
 }
 
 // ClashProvider is a proxy-provider of a Clash config that is downloaded
-// from a URL; Filter and Exclude are its node name regexps.
+// from a URL; Filter and Exclude are its node name regexps, ExcludeType the
+// node types it leaves out ("ss|http"), Override what it changes on its
+// nodes (see Apply).
 type ClashProvider struct {
-	Name, URL, Filter, Exclude string
+	Name, URL, Filter, Exclude, ExcludeType string
+	Override                                map[string]any
 }
 
 // ClashProviders lists the proxy-providers of a Clash config that have a URL.
@@ -205,7 +213,8 @@ func ClashProviders(text string) []ClashProvider {
 		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
 			continue // file and inline providers have nothing to download
 		}
-		out = append(out, ClashProvider{Name: name, URL: u, Filter: p.s("filter"), Exclude: p.s("exclude-filter")})
+		out = append(out, ClashProvider{Name: name, URL: u, Filter: p.s("filter"), Exclude: p.s("exclude-filter"),
+			ExcludeType: p.s("exclude-type"), Override: p.m("override")})
 	}
 	slices.SortFunc(out, func(a, b ClashProvider) int { return strings.Compare(a.Name, b.Name) })
 	return out

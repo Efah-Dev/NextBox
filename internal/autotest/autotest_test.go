@@ -188,3 +188,14 @@ func TestChoose(t *testing.T) {
 		t.Errorf("nothing works: %d", got)
 	}
 }
+
+// A fallback group takes the first member, in their order, that works.
+func TestChooseFirst(t *testing.T) {
+	lat := map[int64]int{1: -1, 2: 300, 3: 50}
+	if got := ChooseFirst([]int64{1, 2, 3}, lat); got != 2 {
+		t.Errorf("got %d", got)
+	}
+	if got := ChooseFirst([]int64{1}, lat); got != 0 {
+		t.Errorf("none works: %d", got)
+	}
+}

@@ -64,7 +64,9 @@ const modeHelp = computed(() =>
     ? t('连接期间按设定的时间测试组内所有节点的延迟，使用最快的一个；延迟相差 50 ms 以内不切换，当前节点不可用时立即换用其他节点。')
     : form.value.mode === 'speed'
       ? t('按设定的时间测试下载速度，使用下载最快的节点。测下载会用掉一些流量，建议每天测一两次。')
-      : t('始终使用你选定的节点，可以在分组代理卡片、节点页或托盘菜单里随时切换。'),
+      : form.value.mode === 'fallback'
+        ? t('按设定的时间测试，使用排在最前、可用的节点；前面的节点恢复后自动换回去。适合主线路加备用线路（同 Clash 的 fallback）。')
+        : t('始终使用你选定的节点，可以在分组代理卡片、节点页或托盘菜单里随时切换。'),
 )
 function pickInterval(v: string) {
   custom.value = v === 'custom'
@@ -147,7 +149,7 @@ watch(
 )
 function suggested(o?: [string, string, string, string]) {
   const [match, country, keyword, mode] = o ?? [form.value.match, form.value.country, form.value.keyword, form.value.mode]
-  const how = mode === 'auto' ? t('自动') : mode === 'speed' ? t('下载最快') : t('手选')
+  const how = mode === 'auto' ? t('自动') : mode === 'speed' ? t('下载最快') : mode === 'fallback' ? t('按顺序') : t('手选')
   if (match === 'country' && country) return `${countryName(country)} ${how}`
   if (match === 'keyword' && keyword) return `${keyword.trim()} ${how}`
   return ''
@@ -225,10 +227,11 @@ async function save() {
       <div class="control">
         <Segmented
           :model-value="form.mode"
-          style="width: 300px"
+          style="width: 380px"
           :options="[
             { value: 'auto', label: t('延迟最低') },
             { value: 'speed', label: t('下载最快') },
+            { value: 'fallback', label: t('按顺序') },
             { value: 'select', label: t('手动选择') },
           ]"
           @update:model-value="(v: string) => setMode(v as Policy['mode'])"

@@ -19,6 +19,7 @@ const subs = computed(() => (state.app?.groups ?? []).filter((g) => g.url))
 // never give them a DNS of their own). Same rank: the subscriptions' order.
 function rank(g: Group): number {
   if (filled(g.dns)) return g.clash?.subDns || g.clash?.subRemote ? 0 : 2
+  if (auto(g)) return 0
   return filled(g.suggestedDns) ? 1 : 3
 }
 const sorted = computed(() => subs.value.map((g, i) => ({ g, i })).sort((a, b) => rank(a.g) - rank(b.g) || a.i - b.i).map((x) => x.g))
@@ -29,6 +30,10 @@ const folds = computed(() => without.value.length > 1)
 const unfolded = ref(false)
 
 const filled = (d?: GroupDNS | null) => !!(d && (d.remote || d.resolver))
+// nothing set and not turned off: the server it names resolves its node
+// names by itself (store.Group.AutoResolver), as Clash clients do
+const auto = (g: Group) => !filled(g.dns) && !g.noSubDns && filled(g.suggestedDns)
+const autoResolver = (g: Group) => g.suggestedDns?.resolver || g.suggestedDns?.remote || ''
 const addrs = (d: GroupDNS) => [d.remote && t('远程 {0}', d.remote), d.resolver && t('节点域名 {0}', d.resolver)].filter(Boolean) as string[]
 
 function status(g: Group): { text: string; lines: string[] } {
@@ -38,6 +43,7 @@ function status(g: Group): { text: string; lines: string[] } {
     if (g.suggestedDns?.remote && !g.dns?.remote) lines.push(t('订阅提供的远程 {0} 未使用', g.suggestedDns.remote))
     return { text: g.clash?.subDns || g.clash?.subRemote ? t('使用订阅自带的 DNS') : t('手动设置'), lines }
   }
+  if (auto(g)) return { text: t('自动使用订阅自带的 DNS 解析节点'), lines: [t('节点域名 {0}', autoResolver(g))] }
   if (filled(g.suggestedDns)) return { text: t('订阅提供了 DNS，未使用'), lines: addrs(g.suggestedDns!) }
   return { text: t('订阅没有提供，使用全局 DNS'), lines: [] }
 }
@@ -76,11 +82,11 @@ async function edit(g: Group) {
     <div v-for="g in list" :key="g.id" class="sd">
       <span class="sd-name ellipsis" :title="groupName(g)">{{ groupName(g) }}</span>
       <span class="sd-info">
-        <span :class="filled(g.dns) ? 'on' : 'faint'">{{ status(g).text }}</span>
+        <span :class="filled(g.dns) || auto(g) ? 'on' : 'faint'">{{ status(g).text }}</span>
         <span v-for="l in status(g).lines" :key="l" class="mono faint ellipsis" :title="l">{{ l }}</span>
       </span>
       <button class="btn ghost small" @click="edit(g)">{{ t('编辑') }}</button>
-      <Switch v-if="filled(g.dns) || filled(g.suggestedDns)" :model-value="filled(g.dns)" @update:model-value="(v: boolean) => toggle(g, v)" />
+      <Switch v-if="filled(g.dns) || filled(g.suggestedDns)" :model-value="filled(g.dns) || auto(g)" @update:model-value="(v: boolean) => toggle(g, v)" />
       <span v-else />
     </div>
     </Reveal>

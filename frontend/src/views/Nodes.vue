@@ -528,6 +528,7 @@ const urlOnlyTypes = new Set(['hysteria', 'hysteria2', 'tuic', 'wireguard', 'cha
 const urlOnly = (p: Profile) =>
   urlOnlyTypes.has(p.type) ||
   (p.type === 'naive' && p.outbound.quic === true) || // HTTP/3 runs over UDP
+  !!p.outbound.nextbox_via || // reached through another node (Clash dialer-proxy): a chain
   (p.outbound.transport as { type?: string } | undefined)?.type === 'quic' // vmess / vless / trojan over QUIC
 
 // Shift picks the other method

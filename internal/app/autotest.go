@@ -21,8 +21,9 @@ func (a *App) startAutoTest(proc *core.Process, groups []autotest.Group, timeout
 	// some room for the many
 	timeoutMs = max(timeoutMs, 3000) + 5000
 	return autotest.Start(groups, func(g autotest.Group, why autotest.Why) {
-		if g.Speed {
-			a.pickBySpeed(proc, g, why == autotest.Network)
+		if g.Picked() {
+			// a fallback group only needs the latency
+			a.pickBySpeed(proc, g, why == autotest.Network || g.Fallback)
 			return
 		}
 		tag := g.Tag

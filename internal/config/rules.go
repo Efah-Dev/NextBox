@@ -90,10 +90,14 @@ type Entry struct {
 // matcher holds what an entry matches; any field may match.
 type matcher struct {
 	domain, suffix, keyword, regex, cidr, process, pkg, sets []string
+	// port: destination ports or ranges ("1000-2000"); network: tcp / udp;
+	// srcip: source IP ranges
+	port, network, srcip []string
 }
 
 func (m matcher) empty() bool {
-	return len(m.domain)+len(m.suffix)+len(m.keyword)+len(m.regex)+len(m.cidr)+len(m.process)+len(m.pkg)+len(m.sets) == 0
+	return len(m.domain)+len(m.suffix)+len(m.keyword)+len(m.regex)+len(m.cidr)+len(m.process)+len(m.pkg)+len(m.sets)+
+		len(m.port)+len(m.network)+len(m.srcip) == 0
 }
 
 func (m *matcher) add(kind string, values []string) {
@@ -115,6 +119,12 @@ func (m *matcher) add(kind string, values []string) {
 			m.cidr = append(m.cidr, v)
 		case "process":
 			m.process = append(m.process, v)
+		case "port":
+			m.port = append(m.port, v)
+		case "network":
+			m.network = append(m.network, v)
+		case "srcip":
+			m.srcip = append(m.srcip, v)
 		case "package":
 			// Android apps: kept in the data everywhere, only matched on Android
 			if runtime.GOOS == "android" {
@@ -177,6 +187,27 @@ func (m matcher) routeRule() map[string]any {
 	}
 	if len(m.pkg) > 0 {
 		parts = append(parts, map[string]any{"package_name": m.pkg})
+	}
+	var ports []int
+	var ranges []string
+	for _, p := range m.port {
+		if lo, hi, ok := strings.Cut(p, "-"); ok {
+			ranges = append(ranges, lo+":"+hi)
+		} else if n, err := strconv.Atoi(p); err == nil {
+			ports = append(ports, n)
+		}
+	}
+	if len(ports) > 0 {
+		parts = append(parts, map[string]any{"port": ports})
+	}
+	if len(ranges) > 0 {
+		parts = append(parts, map[string]any{"port_range": ranges})
+	}
+	if len(m.network) > 0 {
+		parts = append(parts, map[string]any{"network": m.network})
+	}
+	if len(m.srcip) > 0 {
+		parts = append(parts, map[string]any{"source_ip_cidr": m.srcip})
 	}
 	return anyOf(parts)
 }
