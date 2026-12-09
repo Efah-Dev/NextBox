@@ -166,6 +166,42 @@ body {
   display: flex;
 }
 
+/* A background picture (Settings.background): it lies under the window,
+   blurred a little (--bg-blur), and the cards, panels and rows of the pages
+   are see-through (--glass, how solid they are); dialogs stay solid. */
+:root {
+  --card-base: var(--card);
+}
+html.has-bg,
+html.has-bg body {
+  background: #000;
+}
+html.has-bg .shell {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+  overflow: hidden;
+}
+html.has-bg .shell::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--bg-blur) * -2);
+  z-index: -1;
+  background: var(--bg-image) center / cover no-repeat;
+  filter: blur(var(--bg-blur));
+}
+/* dark: the picture a little darker, so light text stays easy to read */
+html.dark.has-bg .shell::before {
+  background: linear-gradient(rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0.32)), var(--bg-image) center / cover no-repeat;
+}
+html.has-bg .pages {
+  --card: color-mix(in srgb, var(--card-base) var(--glass), transparent);
+  --bg: transparent;
+}
+html.has-bg .side {
+  background: color-mix(in srgb, var(--card-base) calc(var(--glass) + 8%), transparent);
+}
+
 /* Mica (Windows 11, Settings.mica): the window is see-through where the page
    lets it be; the desktop's colour shows faintly behind the background and
    the side panels, while cards stay solid */

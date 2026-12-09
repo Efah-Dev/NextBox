@@ -44,6 +44,8 @@ func Run(assets fs.FS, startMinimised, reconnect bool) error {
 		BackgroundColour: background,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
+			// the background picture (wallpaper.go)
+			Handler: app.assetHandler(),
 		},
 		OnStartup:     app.startup,
 		OnBeforeClose: app.beforeClose,

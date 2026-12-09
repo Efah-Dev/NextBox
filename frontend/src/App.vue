@@ -58,6 +58,9 @@ watchEffect(() => {
   lang.value = l
 })
 
+// the background picture that has loaded ("" while none has)
+const bgLoaded = ref('')
+
 watchEffect(() => {
   // while the appearance is being edited it follows the sliders at once,
   // ahead of the (debounced) save
@@ -65,8 +68,17 @@ watchEffect(() => {
   const root = document.documentElement
   const dark = s?.theme === 'dark' || (s?.theme !== 'light' && systemDark.value)
   root.classList.toggle('dark', dark)
+  // a background picture (shown once it has loaded: a backup from another
+  // computer names one that is not here); it takes the place of Mica
+  const bg = !!bgLoaded.value && s?.background === bgLoaded.value
+  root.classList.toggle('has-bg', bg)
+  if (bg) {
+    root.style.setProperty('--bg-image', `url("/nb-background/${s!.background}")`)
+    root.style.setProperty('--glass', `${Math.min(100, Math.max(30, s!.backgroundOpacity || 78))}%`)
+    root.style.setProperty('--bg-blur', s!.backgroundBlur === 'none' ? '0px' : s!.backgroundBlur === 'strong' ? '24px' : '8px')
+  }
   // Mica: the page lets the desktop show through; its tint follows the theme
-  root.classList.toggle('mica', !!(s?.mica && state.app?.micaSupported))
+  root.classList.toggle('mica', !bg && !!(s?.mica && state.app?.micaSupported))
   rt.windowTheme(dark)
   if (s?.accentColor) root.style.setProperty('--accent', s.accentColor)
   // a two-colour theme: --accent-2 is the second colour; with one colour it
@@ -77,6 +89,19 @@ watchEffect(() => {
   else root.style.removeProperty('--accent-2')
   applyLevel(root, dark, dark ? s?.darkLevel ?? 60 : s?.lightLevel ?? 20)
 })
+
+// the background picture as it has loaded (see bgLoaded)
+watch(
+  () => (state.look?.background ?? settings.value?.background) || '',
+  (name) => {
+    if (!name) return void (bgLoaded.value = '')
+    const img = new Image()
+    img.onload = () => (bgLoaded.value = name)
+    img.onerror = () => (bgLoaded.value = '')
+    img.src = `/nb-background/${name}`
+  },
+  { immediate: true },
+)
 
 onMounted(async () => {
   try {

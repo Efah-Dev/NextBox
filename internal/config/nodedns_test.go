@@ -192,18 +192,38 @@ func TestLookupWatch(t *testing.T) {
 	var w LookupWatch
 	w.Reset(Input{Settings: s, Node: &nodes[0], Nodes: nodes[1:]}, map[int64]bool{7: true})
 	line := func(h string) string { return "outbound/vless[x]: lookup " + h + ": exchange4: NXDOMAIN" }
-	if g, h, ok := w.Failed(line("HK1.sub.example")); !ok || g != 7 || h != "hk1.sub.example" {
-		t.Fatalf("first failure: %v %v %v", g, h, ok)
+	// the node in use: marked at once, the offer on the second failure
+	f, ok := w.Failed(line("HK1.sub.example"))
+	if !ok || f.Group != 7 || f.Host != "hk1.sub.example" || len(f.Nodes) != 1 || f.Nodes[0] != nodes[0].ID || f.Warn {
+		t.Fatalf("first failure: %+v %v", f, ok)
 	}
-	if _, _, ok := w.Failed(line("jp1.sub.example")); ok {
-		t.Error("warned twice for one subscription")
+	if f, _ = w.Failed(line("hk1.sub.example")); !f.Warn || len(f.Nodes) != 0 {
+		t.Fatalf("second failure: %+v", f)
 	}
-	if _, _, ok := w.Failed(line("own.example")); ok {
-		t.Error("warned for a group that is no subscription")
+	if f, _ = w.Failed(line("hk1.sub.example")); f.Warn {
+		t.Error("offered twice for one subscription")
+	}
+	// another node of the config (a policy group member): marked, no offer
+	if f, _ = w.Failed(line("jp1.sub.example")); f.Warn || len(f.Nodes) != 1 || f.Nodes[0] != nodes[1].ID {
+		t.Errorf("other node: %+v", f)
+	}
+	w.Failed(line("jp1.sub.example"))
+	if f, _ = w.Failed(line("own.example")); f.Warn || len(f.Nodes) != 1 {
+		t.Errorf("not a subscription: %+v", f)
+	}
+	if _, ok := w.Failed("outbound/vless[x]: lookup unknown.example: NXDOMAIN"); ok {
+		t.Error("a name that is no node's")
+	}
+	// a policy group in use: no offer for any single member
+	w.Reset(Input{Settings: s, Node: &nodes[0], Nodes: nodes[1:], Main: 3}, map[int64]bool{7: true})
+	w.Failed(line("hk1.sub.example"))
+	if f, _ = w.Failed(line("hk1.sub.example")); f.Warn {
+		t.Error("offered for a policy group member")
 	}
 	// with the subscription's own resolver there is nothing to suggest
 	w.Reset(Input{Settings: s, Node: &nodes[0], GroupDNS: map[int64]store.GroupDNS{7: {Resolver: "10.0.0.53"}}}, map[int64]bool{7: true})
-	if _, _, ok := w.Failed(line("hk1.sub.example")); ok {
-		t.Error("warned though the subscription has its own DNS")
+	w.Failed(line("hk1.sub.example"))
+	if f, _ = w.Failed(line("hk1.sub.example")); f.Warn {
+		t.Error("offered though the subscription has its own DNS")
 	}
 }

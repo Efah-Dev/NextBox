@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
@@ -257,47 +258,91 @@ func NodeOverrideCounts(list []store.DNSOverride, nodes []store.Profile) []Overr
 	return out
 }
 
-// LookupWatch notices, in the core's log, a node's server name that could
-// not be looked up while only the direct DNS was asked for it: the apps then
-// offer to set the subscription's own DNS for its nodes. Once per
-// subscription and connection.
+// LookupWatch notices, in the core's log, node server names that could not be
+// looked up. Each failure marks the nodes with that name (their latency shows
+// 解析失败); the apps offer the subscription's own DNS only for the node in
+// use (not for one member of a policy group among many), when its name failed
+// twice within lookupWindow, once per subscription and connection.
 type LookupWatch struct {
 	mu     sync.Mutex
-	hosts  map[string]int64 // server name → subscription (group ID)
+	hosts  map[string]int64   // server name → subscription (group ID)
+	nodes  map[string][]int64 // server name → the nodes that have it
+	offer  map[string]bool    // server names of the node in use that may get the offer
+	fails  map[string][]time.Time
+	marked map[string]time.Time
 	warned map[int64]bool
+}
+
+// lookupWindow: two failures of the node in use within it bring the offer;
+// a server name is marked on its nodes at most once in it.
+const lookupWindow = 3 * time.Minute
+
+// LookupFailure is what a failed lookup in the core's log means.
+type LookupFailure struct {
+	Group int64   // the subscription of the nodes
+	Host  string  // the server name
+	Nodes []int64 // the nodes to mark (none when marked just before)
+	Warn  bool    // offer the subscription's own DNS
 }
 
 // Reset starts watching the nodes of a new connection; subs are the groups
 // that are subscriptions.
 func (w *LookupWatch) Reset(in Input, subs map[int64]bool) {
 	hosts := map[string]int64{}
+	nodes := map[string][]int64{}
+	offer := map[string]bool{}
 	if in.Node != nil {
 		all, _, _ := in.Tags()
 		for _, n := range all {
-			h := ServerName(n)
-			if h != "" && subs[n.GroupID] && NodeResolver(in.Settings.DNSOverrides, in.GroupDNS, h, n.GroupID) == "" {
+			if h := ServerName(n); h != "" {
 				hosts[h] = n.GroupID
+				nodes[h] = append(nodes[h], n.ID)
+			}
+		}
+		// the node in use: the selected node, unless a policy group is
+		if in.Main == 0 && subs[in.Node.GroupID] {
+			if h := ServerName(*in.Node); h != "" && NodeResolver(in.Settings.DNSOverrides, in.GroupDNS, h, in.Node.GroupID) == "" {
+				offer[h] = true
 			}
 		}
 	}
 	w.mu.Lock()
-	w.hosts, w.warned = hosts, map[int64]bool{}
+	w.hosts, w.nodes, w.offer = hosts, nodes, offer
+	w.fails, w.marked, w.warned = map[string][]time.Time{}, map[string]time.Time{}, map[int64]bool{}
 	w.mu.Unlock()
 }
 
-// Failed takes a line of the core's log: the subscription and server name the
-// first time a node of it could not be looked up, ok false otherwise.
-func (w *LookupWatch) Failed(line string) (group int64, host string, ok bool) {
-	host = FailedLookup(line)
+// Failed takes a line of the core's log; ok is false when it is not about a
+// node's server name.
+func (w *LookupWatch) Failed(line string) (f LookupFailure, ok bool) {
+	host := FailedLookup(line)
 	if host == "" {
-		return 0, "", false
+		return f, false
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	group, known := w.hosts[host]
-	if !known || w.warned[group] {
-		return 0, "", false
+	if !known {
+		return f, false
 	}
-	w.warned[group] = true
-	return group, host, true
+	now := time.Now()
+	f = LookupFailure{Group: group, Host: host}
+	if at, ok := w.marked[host]; !ok || now.Sub(at) > lookupWindow {
+		w.marked[host] = now
+		f.Nodes = w.nodes[host]
+	}
+	if w.offer[host] && !w.warned[group] {
+		recent := []time.Time{now}
+		for _, t := range w.fails[host] {
+			if now.Sub(t) <= lookupWindow {
+				recent = append(recent, t)
+			}
+		}
+		w.fails[host] = recent
+		if len(recent) >= 2 {
+			w.warned[group] = true
+			f.Warn = true
+		}
+	}
+	return f, true
 }

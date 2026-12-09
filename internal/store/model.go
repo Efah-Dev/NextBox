@@ -325,6 +325,13 @@ type Settings struct {
 	NodeView   string `json:"nodeView,omitempty"`
 	// Mica lets the desktop show through the window (Windows 11)
 	Mica bool `json:"mica,omitempty"`
+	// Background is the background picture, a copy in the data folder
+	// ("background-<unix>.<ext>", "" = none); BackgroundOpacity how solid the
+	// cards over it are (percent, 0 = DefaultBackgroundOpacity); BackgroundBlur
+	// how much the picture is blurred: "" (a little), "none" or "strong".
+	Background        string `json:"background,omitempty"`
+	BackgroundOpacity int    `json:"backgroundOpacity,omitempty"`
+	BackgroundBlur    string `json:"backgroundBlur,omitempty"`
 
 	SubUserAgent     string `json:"subUserAgent"`
 	SubUpdateByProxy bool   `json:"subUpdateByProxy"`
@@ -390,6 +397,10 @@ const (
 	// DNS asked instead
 	ResolveSmart = "smart"
 )
+
+// DefaultBackgroundOpacity is how solid the cards over a background picture
+// are, in percent.
+const DefaultBackgroundOpacity = 78
 
 // DefaultSubUserAgent is the User-Agent subscriptions are downloaded with.
 // Servers choose the format by it: this one gets a Clash Meta (mihomo)

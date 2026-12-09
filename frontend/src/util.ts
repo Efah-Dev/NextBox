@@ -31,9 +31,11 @@ export function formatDuration(ms: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`
 }
 
-export function latencyText(l: number): string {
+/** A latency for the lists; err is the failed test's message: a server name that
+ * could not be looked up shows as such, not as a timeout. */
+export function latencyText(l: number, err?: string): string {
   if (l > 0) return `${l} ms`
-  if (l < 0) return t('超时')
+  if (l < 0) return err && err === t('解析失败') ? err : t('超时')
   return t('未测试')
 }
 
@@ -63,6 +65,29 @@ const typeNames: Record<string, string> = {
 }
 
 export const typeName = (t: string) => typeNames[t] ?? t
+
+const transportNames: Record<string, string> = { ws: 'WS', grpc: 'gRPC', http: 'HTTP', httpupgrade: 'HTTPUpgrade', quic: 'QUIC' }
+// protocols whose own design encrypts (TLS or QUIC): their TLS is not written
+const ownTLS = new Set(['hysteria', 'hysteria2', 'tuic', 'anytls', 'naive', 'shadowtls'])
+
+/**
+ * The transport and encryption of a node beyond its protocol's defaults,
+ * e.g. "WS · TLS", "Reality", "gRPC · TLS"; "" for plain TCP. Shared with
+ * NextBox for Android (transportLabel in ui/NodeText.kt).
+ */
+export function transportLabel(type: string, ob: Record<string, unknown>): string {
+  const parts: string[] = []
+  const tr = ob.transport as { type?: string } | undefined
+  if (tr?.type) parts.push(transportNames[tr.type] ?? tr.type)
+  if (ob.shadowtls) parts.push('ShadowTLS')
+  const tls = ob.tls as { enabled?: boolean; reality?: { enabled?: boolean } } | undefined
+  if (tls?.enabled) {
+    if (tls.reality?.enabled) parts.push('Reality')
+    else if (!ownTLS.has(type)) parts.push('TLS')
+  }
+  if (ob.nextbox_via) parts.push(t('中转'))
+  return parts.join(' · ')
+}
 
 export function serverOf(ob: Record<string, any>): string {
   if (!ob?.server) return ''

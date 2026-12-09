@@ -75,6 +75,12 @@ export interface Settings {
   accentColor2?: string
   /** the desktop shows through the window (Windows 11, see AppState.micaSupported) */
   mica?: boolean
+  /** the background picture: a copy in the data folder (see PickBackground), "" = none */
+  background?: string
+  /** how solid the cards over it are, in percent (0 = 78) */
+  backgroundOpacity?: number
+  /** how much the picture is blurred: "" a little, "none", "strong" */
+  backgroundBlur?: string
   subUserAgent: string
   subUpdateByProxy: boolean
   subAutoUpdate: boolean
@@ -657,6 +663,8 @@ export const api = {
   checkRuleSetURL: (url: string) => call<void>('CheckRuleSetURL', url),
   runningPrograms: () => call<RunningProgram[]>('RunningPrograms'),
   pickProgram: () => call<string>('PickProgram'),
+  pickBackground: () => call<string>('PickBackground'),
+  clearBackground: () => call<void>('ClearBackground'),
   getServiceInfo: () => call<ServiceInfo>('GetServiceInfo'),
   installService: () => call<ServiceInfo>('InstallService'),
   uninstallService: () => call<ServiceInfo>('UninstallService'),

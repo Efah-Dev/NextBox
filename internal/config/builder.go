@@ -167,12 +167,19 @@ func Build(in Input) (map[string]any, error) {
 		for _, pi := range in.Policies {
 			var members []string
 			def := ""
+			// until the group's first test (right after connecting), the core
+			// uses the member the last results say is best (startMembers)
+			usable := make([]store.Profile, 0, len(pi.Members))
 			for _, m := range pi.Members {
 				if ok[m.ID] {
-					members = append(members, tags[m.ID])
-					if m.ID == pi.Policy.Selected {
-						def = tags[m.ID]
-					}
+					usable = append(usable, m)
+				}
+			}
+			ordered, start := startMembers(pi.Policy, usable)
+			for _, m := range ordered {
+				members = append(members, tags[m.ID])
+				if m.ID == start {
+					def = tags[m.ID]
 				}
 			}
 			if len(members) == 0 {
@@ -679,6 +686,61 @@ func (e *ChainError) Error() string {
 	return fmt.Sprintf(i18n.T("链式代理“%s”的第 %d 跳：%s"), e.Chain, e.Hop, e.Msg)
 }
 
+// startMembers orders the members of a policy group for the core and picks
+// the one a selector starts with, from the last test results the nodes keep:
+// a latency group lists the lowest latency first (a urltest uses its first
+// member until it has tested them); a download-speed group starts with its
+// last pick, else with the member autotest.Choose takes from the results; a
+// fallback group keeps its order and starts with the first that answered
+// last time. start is 0 for the selector's own default (the first member).
+func startMembers(p store.Policy, members []store.Profile) (ordered []store.Profile, start int64) {
+	ordered = members
+	lat := map[int64]int{}
+	speed := map[int64]int64{}
+	for _, m := range members {
+		if m.Latency > 0 || m.Latency < 0 {
+			lat[m.ID] = m.Latency
+		}
+		if m.Speed > 0 {
+			speed[m.ID] = m.Speed
+		}
+	}
+	switch p.Mode {
+	case store.PolicyAuto:
+		ordered = slices.Clone(members)
+		rank := func(m store.Profile) int {
+			if m.Latency > 0 {
+				return m.Latency
+			}
+			if m.Latency == 0 {
+				return 1 << 30 // untested, before the failed ones
+			}
+			return 1<<30 + 1
+		}
+		slices.SortStableFunc(ordered, func(a, b store.Profile) int { return rank(a) - rank(b) })
+	case store.PolicySpeed:
+		for _, m := range members {
+			if m.ID == p.Selected {
+				return ordered, p.Selected
+			}
+		}
+		start = autotest.Choose(0, lat, speed)
+	case store.PolicyFallback:
+		start = autotest.ChooseFirst(idsOf(members), lat)
+	default:
+		start = p.Selected
+	}
+	return ordered, start
+}
+
+func idsOf(ps []store.Profile) []int64 {
+	out := make([]int64, len(ps))
+	for i, p := range ps {
+		out[i] = p.ID
+	}
+	return out
+}
+
 // Expand returns the outbounds for one profile: one for a plain node, one per
 // hop for a chain proxy. The last outbound (the exit) gets tag; the hops
 // before it get "tag / n" and each dials through the one before it. used
@@ -1030,10 +1092,11 @@ func AutoTestGroups(in Input, cfg map[string]any) []autotest.Group {
 					g.Order = append(g.Order, m.ID)
 				}
 			}
-			// never picked (or its pick is gone): pick one right after connecting
-			_, ok := g.Members[p.Selected]
-			g.Now = !ok
+			_, g.HasPick = g.Members[p.Selected]
 		}
+		// every automatic group is tested right after connecting: until its
+		// first test the core uses what the last results said (startMembers)
+		g.Now = true
 		out = append(out, g)
 	}
 	return out

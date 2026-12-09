@@ -1,9 +1,13 @@
 package app
 
 import (
+	"time"
+
 	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"nextbox/internal/config"
+	"nextbox/internal/core"
+	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 )
 
@@ -24,6 +28,10 @@ func ownNodeDNS(n store.Profile, s store.Settings, groups map[int64]store.GroupD
 	return config.NodeResolver(s.DNSOverrides, groups, config.ServerName(n), n.GroupID) != ""
 }
 
+// LookupFailedText is the latency error of a node whose server name could not
+// be looked up; the node lists show it in place of 超时.
+func LookupFailedText() string { return i18n.T("解析失败") }
+
 // NodeLookupFailed is the "node-dns-failed" event: a node's server name could
 // not be looked up with the direct DNS, so its subscription may need its own.
 type NodeLookupFailed struct {
@@ -43,7 +51,17 @@ func (a *App) watchLookups(in config.Input) {
 // coreLog takes a line of the core's log.
 func (a *App) coreLog(line string) {
 	a.logs.Append(line)
-	if gid, host, ok := a.lookups.Failed(line); ok {
-		wruntime.EventsEmit(a.ctx, "node-dns-failed", NodeLookupFailed{GroupID: gid, Host: host})
+	f, ok := a.lookups.Failed(line)
+	if !ok {
+		return
+	}
+	// the nodes with that server name show 解析失败 instead of a timeout
+	now := time.Now().Unix()
+	for _, id := range f.Nodes {
+		a.store.SetLatency(id, -1, LookupFailedText(), now, "url")
+		wruntime.EventsEmit(a.ctx, "latency", core.LatencyResult{ID: id, Latency: -1, Error: LookupFailedText(), Kind: "url"})
+	}
+	if f.Warn {
+		wruntime.EventsEmit(a.ctx, "node-dns-failed", NodeLookupFailed{GroupID: f.Group, Host: f.Host})
 	}
 }

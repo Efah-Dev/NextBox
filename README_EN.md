@@ -33,6 +33,24 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 
 > NextBox is an independent project, not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
+## What's new in 2.6.4
+
+**New**
+
+- Background picture: Settings → Appearance can set a picture behind the window, with see-through cards; card opacity and blur are adjustable
+- The node list shows the transport and encryption after the protocol (such as `WS · TLS`, `Reality`)
+
+**Improvements**
+
+- The direct DNS is a choice of encrypted DNS, the system DNS or a custom server
+- A node whose address cannot be resolved shows "Lookup failed" instead of a timeout
+
+**Fixes**
+
+- Policy groups start with the fastest node of the last test and test once right after connecting; before, they used the group's first node until the next scheduled test
+- "Cannot resolve the node address" is only shown for the node in use; before, any policy group member that failed to resolve brought it up
+- The package no longer contains a `config` folder: the 2.6.3 package carried an empty one, and extracting it over an installation cleared the nodes and subscriptions
+
 ## What's new in 2.6.3
 
 **Fixes**

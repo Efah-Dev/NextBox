@@ -27,7 +27,7 @@ const speedTitle = computed(() => {
     </span>
     <span v-if="latencyTest.running.has(node.id)" class="lat"><Icon name="refresh" :size="12" class="spin faint" /></span>
     <span v-else-if="latencyTest.waiting.has(node.id)" class="lat faint">{{ t('等待中') }}</span>
-    <span v-else class="lat" :class="latencyClass(node.latency)" :title="node.latencyError">{{ latencyText(node.latency) }}</span>
+    <span v-else class="lat" :class="latencyClass(node.latency)" :title="node.latencyError">{{ latencyText(node.latency, node.latencyError) }}</span>
   </span>
 </template>
 

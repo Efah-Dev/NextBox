@@ -23,7 +23,7 @@ func (a *App) startAutoTest(proc *core.Process, groups []autotest.Group, timeout
 	return autotest.Start(groups, func(g autotest.Group, why autotest.Why) {
 		if g.Picked() {
 			// a fallback group only needs the latency
-			a.pickBySpeed(proc, g, why == autotest.Network || g.Fallback)
+			a.pickBySpeed(proc, g, g.StartLatencyOnly(why))
 			return
 		}
 		tag := g.Tag

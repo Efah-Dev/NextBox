@@ -58,6 +58,17 @@ type Group struct {
 	// member in Order that works); its members are in Members too.
 	Fallback bool
 	Order    []int64
+	// HasPick: a download-speed group that picked a member before; its
+	// test at the start only checks the latency (the download test keeps
+	// its schedule)
+	HasPick bool
+}
+
+// StartLatencyOnly reports whether a test of g for why measures only the
+// latency: after a network change, for a fallback group, and at the start
+// of a download-speed group that has a pick already.
+func (g Group) StartLatencyOnly(why Why) bool {
+	return why == Network || g.Fallback || (why == Started && g.HasPick)
 }
 
 // Picked reports whether NextBox picks the group's member (download speed,

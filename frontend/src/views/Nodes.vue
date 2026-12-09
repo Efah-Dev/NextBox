@@ -28,7 +28,7 @@ import Reveal from '../motion/Reveal.vue'
 import { clearing, clearResults, startSpeedTest, currentGroup, latencyTest, nodesAdded, testingText, patchSettings, settings, sortChosen, speedTest, state, testMode, testNodes } from '../state'
 import { bareName, countryMatches, countryTitle, nodeCountry } from '../country'
 import { moveItem, useDragSort } from '../drag'
-import {
+import { transportLabel,
   agoText, confirmDialog, formatBytes, formatSpeed, groupName, shortTime, httpWarning, latencyClass, latencyText, promptDialog, run, serverOf, toast, typeName,
   type MenuItem,
 } from '../util'
@@ -746,6 +746,7 @@ function boltTitle(p: Profile) {
             <template v-for="(m, k) in p.members" :key="k"><span v-if="k" class="sep">→</span>{{ bareName(m.name) }}</template>
           </span>
           <span v-else class="node-server">
+            <span v-if="transportLabel(p.type, p.outbound)" class="transport">{{ transportLabel(p.type, p.outbound) }}</span>
             <span class="faint mono ellipsis">{{ serverOf(p.outbound) }}</span>
             <button
               v-if="p.outbound?.server"
@@ -761,7 +762,7 @@ function boltTitle(p: Profile) {
           <span v-if="latencyTest.running.has(p.id)" class="lat" :title="t('测试中')"><span class="probe-bars"><i /><i /><i /><i /></span></span>
           <span v-else-if="latencyTest.waiting.has(p.id)" class="lat lat-none waiting">{{ t('等待中') }}</span>
           <span v-else class="lat" :class="latencyClass(p.latency)" :title="p.latencyError">
-            <span v-if="p.latencyKind && p.latency" class="lat-kind" :title="p.latencyKind === 'tcp' ? t('TCP 测延迟：只说明服务器端口能连上') : t('URL 测延迟：通过节点访问测试地址')">{{ p.latencyKind.toUpperCase() }}</span>{{ latencyText(p.latency) }}
+            <span v-if="p.latencyKind && p.latency" class="lat-kind" :title="p.latencyKind === 'tcp' ? t('TCP 测延迟：只说明服务器端口能连上') : t('URL 测延迟：通过节点访问测试地址')">{{ p.latencyKind.toUpperCase() }}</span>{{ latencyText(p.latency, p.latencyError) }}
           </span>
           <Transition name="nb-fade">
             <span v-if="speedOf(p.id) || speedTest.waiting.has(p.id)" class="speed" :class="{ bad: speedOf(p.id)?.error, live: speedTest.current === p.id, faint: speedTest.waiting.has(p.id) }" :title="speedTitle(p.id)">
@@ -1086,6 +1087,17 @@ button.radio.pick {
   align-items: center;
   gap: 2px;
   min-width: 0;
+}
+/* transport and encryption beyond the protocol's defaults ("WS · TLS") */
+.transport {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0 5px;
+  margin-right: 5px;
+  white-space: nowrap;
 }
 .copy-ip {
   flex-shrink: 0;

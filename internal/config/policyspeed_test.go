@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"nextbox/internal/autotest"
 	"nextbox/internal/store"
 )
 
@@ -49,18 +50,22 @@ func TestSpeedPolicyGroup(t *testing.T) {
 		t.Fatalf("groups: %+v", groups)
 	}
 	g := groups[0]
-	if !g.Speed || g.Now || g.Policy != speed.ID || len(g.Members) != 2 || g.Members[nodes[4].ID] != ntags[nodes[4].ID] {
+	if !g.Speed || !g.Now || !g.HasPick || g.Policy != speed.ID || len(g.Members) != 2 || g.Members[nodes[4].ID] != ntags[nodes[4].ID] {
 		t.Errorf("speed group: %+v", g)
 	}
 	if !slices.Equal(g.Times, []int{8 * 60, 21 * 60}) {
 		t.Errorf("times: %v", g.Times)
 	}
-	// never picked: tested right after connecting; tested at least every 30 minutes
-	if f := groups[1]; !f.Speed || !f.Now || f.Every != 30*time.Minute || f.Times != nil {
+	// every group is tested right after connecting, a picked speed group by
+	// latency only; never picked: a full test; at least every 30 minutes
+	if !g.StartLatencyOnly(autotest.Started) || g.StartLatencyOnly(autotest.Scheduled) {
+		t.Error("picked speed group at the start")
+	}
+	if f := groups[1]; !f.Speed || !f.Now || f.HasPick || f.StartLatencyOnly(autotest.Started) || f.Every != 30*time.Minute || f.Times != nil {
 		t.Errorf("fresh speed group: %+v", f)
 	}
 	// a daily group without times tests at 21:00
-	if d := groups[2]; d.Speed || !slices.Equal(d.Times, []int{21 * 60}) {
+	if d := groups[2]; d.Speed || !d.Now || !slices.Equal(d.Times, []int{21 * 60}) {
 		t.Errorf("daily latency group: %+v", d)
 	}
 }

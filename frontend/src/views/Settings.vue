@@ -101,6 +101,18 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 // saved over the newer settings.
 let base = clone(state.app!.settings)
 const form = reactive<Settings>(clone(base))
+
+// the direct DNS: encrypted (the default), the system's, or one typed in
+const DEFAULT_DIRECT_DNS = 'https://223.5.5.5/dns-query'
+const customDns = ref(false)
+const directDnsMode = computed({
+  get: () => (customDns.value ? 'custom' : form.directDns === DEFAULT_DIRECT_DNS || !form.directDns ? 'doh' : form.directDns === 'local' ? 'local' : 'custom'),
+  set: (m: string) => {
+    customDns.value = m === 'custom'
+    if (m === 'doh') form.directDns = DEFAULT_DIRECT_DNS
+    else if (m === 'local') form.directDns = 'local'
+  },
+})
 const edited = () => [...new Set([...Object.keys(form), ...Object.keys(base)])].filter((k) => !same(form[k as Key], base[k as Key])) as Key[]
 // left-overs of earlier visits (see the clean-up when the page is left)
 if (form.rules.some((r) => !isStep(r) && !ruleFilled(r))) form.rules = form.rules.filter((r) => isStep(r) || ruleFilled(r))
@@ -178,7 +190,7 @@ const updateHours = [
 
 // the theme, colour and levels apply while dragging, not only once saved
 watch(
-  () => [form.theme, form.accentColor, form.themeStyle, form.accentColor2, form.lightLevel, form.darkLevel, form.mica],
+  () => [form.theme, form.accentColor, form.themeStyle, form.accentColor2, form.lightLevel, form.darkLevel, form.mica, form.background, form.backgroundOpacity, form.backgroundBlur],
   () =>
     (state.look = {
       theme: form.theme,
@@ -188,8 +200,29 @@ watch(
       lightLevel: form.lightLevel,
       darkLevel: form.darkLevel,
       mica: form.mica,
+      background: form.background,
+      backgroundOpacity: form.backgroundOpacity,
+      backgroundBlur: form.backgroundBlur,
     }),
 )
+
+// the background picture: chosen here, copied by the app (PickBackground)
+async function pickBackground() {
+  const name = await run(() => api.pickBackground())
+  if (name) form.background = name
+}
+function clearBackground() {
+  form.background = ''
+  api.clearBackground().catch(() => {})
+}
+const bgOpacity = computed({
+  get: () => form.backgroundOpacity || 78,
+  set: (v: number) => (form.backgroundOpacity = v),
+})
+const bgBlur = computed({
+  get: () => form.backgroundBlur || 'light',
+  set: (v: string) => (form.backgroundBlur = v === 'light' ? '' : v),
+})
 onUnmounted(() => (state.look = null))
 
 // 单色 / 双色 (Settings.themeStyle): one of the two, each with its own colours
@@ -399,7 +432,39 @@ onMounted(() => {
         <Reveal :open="levelsOpen">
           <DisplayLevels v-model:light="form.lightLevel" v-model:dark="form.darkLevel" />
         </Reveal>
-        <div v-if="state.app?.micaSupported" class="form-row">
+        <div class="form-row">
+          <div class="label">{{ t('背景图片') }}<span class="hint">{{ t('卡片变为半透明，透出图片') }}</span></div>
+          <div class="control">
+            <span v-if="form.background" class="bg-thumb" :style="{ backgroundImage: `url(/nb-background/${form.background})` }" />
+            <span class="spacer" />
+            <button class="btn ghost small" @click="pickBackground">{{ form.background ? t('更换') : t('选择图片') }}</button>
+            <button v-if="form.background" class="btn ghost small" @click="clearBackground">{{ t('移除') }}</button>
+          </div>
+        </div>
+        <Reveal :open="!!form.background">
+          <div class="form-row rv">
+            <div class="label">{{ t('卡片不透明度') }}<span class="hint">{{ t('越低，透出的图片越多') }}</span></div>
+            <div class="control bg-slider">
+              <input v-model.number="bgOpacity" type="range" min="40" max="100" step="1" :aria-label="t('卡片不透明度')" />
+              <span class="mono">{{ bgOpacity }}%</span>
+            </div>
+          </div>
+          <div class="form-row rv">
+            <div class="label">{{ t('背景模糊') }}</div>
+            <div class="control">
+              <Segmented
+                v-model="bgBlur"
+                style="width: 260px"
+                :options="[
+                  { value: 'none', label: t('不模糊') },
+                  { value: 'light', label: t('轻微') },
+                  { value: 'strong', label: t('较强') },
+                ]"
+              />
+            </div>
+          </div>
+        </Reveal>
+        <div v-if="state.app?.micaSupported && !form.background" class="form-row">
           <div class="label">{{ t('Mica 背景') }}<span class="hint">{{ t('窗口背景透出一点桌面的颜色（Windows 11）') }}</span></div>
           <div class="control"><span class="spacer" /><Switch v-model="form.mica" /></div>
         </div>
@@ -491,8 +556,24 @@ onMounted(() => {
         </div>
         <div class="form-row">
           <div class="label">{{ t('直连 DNS') }}<span class="hint">{{ t('节点域名没有单独设置时也用它') }}</span></div>
-          <div class="control"><input v-model.lazy="form.directDns" class="input mono" placeholder="https://223.5.5.5/dns-query" /></div>
+          <div class="control">
+            <Segmented
+              v-model="directDnsMode"
+              style="width: 300px"
+              :options="[
+                { value: 'doh', label: t('加密 DNS') },
+                { value: 'local', label: t('系统 DNS') },
+                { value: 'custom', label: t('自定义') },
+              ]"
+            />
+          </div>
         </div>
+        <Reveal :open="directDnsMode === 'custom'">
+          <div class="form-row rv">
+            <div class="label"><span class="hint">{{ t('支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址') }}</span></div>
+            <div class="control"><input v-model.lazy="form.directDns" class="input mono" placeholder="https://223.5.5.5/dns-query" /></div>
+          </div>
+        </Reveal>
         <div class="form-row">
           <div class="label">{{ t('启用 IPv6') }}</div>
           <div class="control"><Switch v-model="form.enableIpv6" /></div>
@@ -500,7 +581,7 @@ onMounted(() => {
         <DnsOverrides v-model="form.dnsOverrides" />
         <SubscriptionDns />
         <p class="faint tip">
-          {{ t('支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址，以及 local（系统 DNS）。直连 DNS 默认用阿里 DNS 的加密地址：有的宽带会拦截普通 DNS 查询，节点域名就解析不出来。') }}
+          {{ t('远程 DNS 支持 tcp://、tls://、quic://、https://、h3:// 地址。直连 DNS 默认用加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询，节点域名就解析不出来；公司、学校内网需要内网域名时选系统 DNS。') }}
         </p>
       </Card>
       <DnsPath v-if="active === 'dns'" :form="form" />
@@ -835,5 +916,21 @@ onMounted(() => {
 }
 .warn span {
   flex: 1;
+}
+/* the background picture's row: a small preview, the slider of the cards */
+.bg-thumb {
+  width: 54px;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: center / cover no-repeat;
+}
+.bg-slider {
+  gap: 10px;
+}
+.bg-slider input {
+  flex: 1;
+  max-width: 220px;
+  accent-color: var(--accent);
 }
 </style>

@@ -382,6 +382,7 @@ func coreSettings(s store.Settings) store.Settings {
 	s.LogToFile, s.LogFileMaxMB, s.LogKeepDays, s.LogViewLimit = false, 0, 0, 0
 	s.SpeedTestURL, s.SpeedTestSeconds, s.SpeedTestMB = "", 0, 0
 	s.Hotkeys, s.TrayItems, s.NodeView, s.Mica = nil, nil, "", false
+	s.Background, s.BackgroundOpacity, s.BackgroundBlur = "", 0, ""
 	return s
 }
 
