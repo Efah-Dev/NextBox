@@ -13,6 +13,7 @@ import NavIndicator from '../components/NavIndicator.vue'
 import { direction, swapIn } from '../motion/swap'
 import { activeKey, dirOf, flipSort, headerSort, sortIcon, sortMenu } from '../sorting'
 import NodeEditor from './NodeEditor.vue'
+import NicDialog from '../components/NicDialog.vue'
 import ChainEditor from './ChainEditor.vue'
 import DupDialog from './DupDialog.vue'
 import { api, rt, type Profile, type TestMode } from '../api'
@@ -33,14 +34,36 @@ import { transportLabel,
   type MenuItem,
 } from '../util'
 
-const query = ref('')
+// The search of each group stays (on this computer) until cleared: a group
+// of hundreds of nodes is often narrowed to the same few. Which view was
+// open (a group or the 分组代理) comes back too.
+const QUERIES = 'nb-node-queries'
+const PLACE = 'nb-node-place'
+function savedQueries(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(QUERIES) ?? '{}') ?? {}
+  } catch {
+    return {}
+  }
+}
+const query = ref(savedQueries()[String(state.app?.currentGroupId ?? 0)] ?? '')
+watch(query, (q) => {
+  const all = savedQueries()
+  const key = String(state.app?.currentGroupId ?? 0)
+  if (q.trim()) all[key] = q
+  else delete all[key]
+  localStorage.setItem(QUERIES, JSON.stringify(all))
+})
 const updating = ref(false)
 const editorOpen = ref(false)
 const editing = ref<Profile | null>(null)
 const chainOpen = ref(false)
 const editingChain = ref<Profile | null>(null)
+const nicOpen = ref(false)
 
 const groupId = computed(() => state.app?.currentGroupId ?? 0)
+// each group brings back its own search
+watch(groupId, (id) => (query.value = savedQueries()[String(id)] ?? ''))
 
 // list or grid (Settings.nodeView, kept on this computer): the nodes move
 // and reshape into the other layout (motion/flip.ts), they do not jump
@@ -60,7 +83,8 @@ const viewOptions = [
 ]
 
 // 分组代理 in the side bar: the policy groups, to connect through one
-const showPolicies = ref(false)
+const showPolicies = ref(localStorage.getItem(PLACE) === 'policies')
+watch(showPolicies, (v) => localStorage.setItem(PLACE, v ? 'policies' : 'group'))
 const policyEditorOpen = ref(false)
 onMounted(refreshPolicies)
 const testing = computed(() => !!state.app?.testing)
@@ -111,7 +135,6 @@ const usage = computed(() => {
 })
 
 function selectGroup(id: number) {
-  query.value = ''
   showPolicies.value = false
   run(() => api.setCurrentGroup(id))
 }
@@ -612,10 +635,13 @@ function boltTitle(p: Profile) {
         <div v-if="squeeze === 0 || searchOpen || query" class="search">
           <Icon name="search" :size="14" />
           <input ref="searchEl" v-model="query" class="input" :placeholder="t('搜索节点')" @blur="searchOpen = false" @keydown.esc="query = ''" />
+          <span v-if="query.trim()" class="kept" :title="t('关闭软件后仍然保留，点 ✕ 清除')">{{ t('已保存') }}</span>
+          <button v-if="query" class="clear" :title="t('清除')" @mousedown.prevent @click="query = ''"><Icon name="close" :size="12" /></button>
         </div>
         <button v-else class="btn icon" :title="t('搜索节点')" @click="openSearch"><Icon name="search" /></button>
         <template v-if="picked">
           <button class="btn" :disabled="!pickedIds.length" @click="copyLinks(pickedIds)"><Icon name="link" /><span class="lbl">{{ t('复制分享链接') }}</span></button>
+          <button class="btn" :disabled="!pickedIds.length" :title="t('出站网卡')" @click="nicOpen = true"><Icon name="ethernet" /><span class="lbl">{{ t('网卡') }}</span></button>
           <button class="btn danger-text" :disabled="!pickedIds.length" @click="deletePicked()"><Icon name="trash" /><span class="lbl">{{ t('删除') }}</span></button>
         </template>
         <template v-else>
@@ -747,6 +773,7 @@ function boltTitle(p: Profile) {
           </span>
           <span v-else class="node-server">
             <span v-if="transportLabel(p.type, p.outbound)" class="transport">{{ transportLabel(p.type, p.outbound) }}</span>
+            <span v-if="p.interface" class="transport nic" :title="t('从网卡 {0} 连接', p.interface)"><Icon name="ethernet" :size="11" />{{ p.interface }}</span>
             <span class="faint mono ellipsis">{{ serverOf(p.outbound) }}</span>
             <button
               v-if="p.outbound?.server"
@@ -792,6 +819,7 @@ function boltTitle(p: Profile) {
     </main>
 
     <NodeEditor v-model="editorOpen" :profile="editing" :group-id="groupId" />
+    <NicDialog v-model="nicOpen" :ids="pickedIds" @done="stopPicking" />
     <ChainEditor v-model="chainOpen" :profile="editingChain" :group-id="groupId" />
     <DupDialog v-model="dupOpen" />
     <ContextMenu v-if="nodeMenu" :items="nodeMenuItems" :x="nodeMenu.x" :y="nodeMenu.y" @close="nodeMenu = null" />
@@ -889,8 +917,51 @@ function boltTitle(p: Profile) {
 }
 /* the search box gives way first when the window is narrow */
 .toolbar .search {
-  flex: 0 1 200px;
+  flex: 0 1 240px;
   min-width: 110px;
+}
+.toolbar .search:has(.kept) .input {
+  padding-right: 78px;
+}
+.toolbar .search:has(.clear) .input {
+  padding-right: 30px;
+}
+.toolbar .search .kept {
+  position: absolute;
+  right: 30px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text, var(--btn-accent));
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.toolbar .search .clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.toolbar .search .clear svg {
+  position: static;
+}
+.toolbar .search .clear:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 .toolbar > :not(.title):not(.search) {
   flex-shrink: 0;
@@ -1098,6 +1169,13 @@ button.radio.pick {
   padding: 0 5px;
   margin-right: 5px;
   white-space: nowrap;
+}
+.transport.nic {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent-text, var(--btn-accent));
+  border-color: var(--accent-line);
 }
 .copy-ip {
   flex-shrink: 0;

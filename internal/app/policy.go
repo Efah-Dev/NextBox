@@ -203,6 +203,40 @@ func (a *App) restartIfPolicyUsed(id int64) {
 	}
 }
 
+// PinPolicyNode fixes a member of an automatic policy group (node 0 lets go):
+// the group keeps it, its tests go on. The core switches at once when the
+// group is a selector already; a latency group becomes one with a restart.
+func (a *App) PinPolicyNode(id, node int64) error {
+	p, ok := a.store.Policy(id)
+	if !ok {
+		return errors.New(i18n.T("分组代理不存在"))
+	}
+	if !p.Automatic() {
+		return a.SelectPolicyNode(id, node)
+	}
+	wasSelector := p.Picked() || p.IsPinned()
+	if err := a.store.SetPolicyPinned(id, node); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	delete(a.pinFails, id)
+	proc, tag, nodeTag := a.proc, a.policyTags[id], a.nodeTags[node]
+	a.mu.Unlock()
+	a.emitState()
+	if proc == nil || tag == "" {
+		return nil
+	}
+	switch {
+	case node != 0 && wasSelector && nodeTag != "":
+		if proc.API.SelectProxy(a.ctx, tag, nodeTag) == nil {
+			return nil
+		}
+	case node == 0 && p.Picked():
+		return nil // the next test picks again
+	}
+	return a.restartIfRunning()
+}
+
 // SelectPolicyNode picks the node of a policy group in select mode. A running
 // core switches at once when it has the node loaded.
 func (a *App) SelectPolicyNode(id, node int64) error {

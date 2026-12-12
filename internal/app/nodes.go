@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"nextbox/internal/config"
 	"nextbox/internal/i18n"
 	"slices"
 	"strings"
@@ -672,4 +673,28 @@ func (a *App) ClearResults(ids []int64, latency, speed bool) (int, error) {
 	}
 	wruntime.EventsEmit(a.ctx, "results-cleared", map[string]any{"ids": ids, "latency": latency, "speed": speed})
 	return n, nil
+}
+
+// NetworkInterfaces lists the adapters a node can be bound to.
+func (a *App) NetworkInterfaces() []config.Interface { return config.Interfaces() }
+
+// SetNodesInterface binds nodes to a network adapter ("" = the default
+// one); a running core that has one of them loaded restarts.
+func (a *App) SetNodesInterface(ids []int64, nic string) error {
+	if err := a.store.SetInterface(ids, strings.TrimSpace(nic)); err != nil {
+		return err
+	}
+	a.emitProfiles(a.store.CurrentGroupID())
+	a.mu.Lock()
+	loaded := false
+	for _, id := range ids {
+		if _, ok := a.nodeTags[id]; ok {
+			loaded = true
+		}
+	}
+	a.mu.Unlock()
+	if loaded {
+		go a.restartIfRunning()
+	}
+	return nil
 }

@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.7-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.8-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -32,6 +32,34 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 规则和备份与 [NextBox for Android](https://github.com/Efah-Dev/NextBox-Android) 通用。
 
 > NextBox 是独立项目，与 SagerNet / sing-box 以及 MatsuriDayo / nekoray 没有隶属或背书关系。
+
+## 2.7.0 更新
+
+**新功能**
+
+- 分组代理里可以固定一个节点：延迟最低、下载最快、按顺序的分组都能点选节点，测试照常进行但不会自动切换；点「恢复自动」或固定的节点连续两次测试失败时恢复自动选择
+- 局域网分享：「设置 → 数据与备份」可以把配置分享到手机（手机扫码导入），也可以从手机接收（自动列出附近正在分享的手机，输入配对码）；分享 5 分钟内有效、传完即关、内容加密
+- WebDAV 备份：可以立即备份、从云端恢复，也可以在改动后或每天自动备份；备份可加密，手机和电脑通用
+- 本机自动备份：每天第一次运行时保存一份，保留最近 7 份，可以一键恢复
+- 节点可以指定出站网卡（节点编辑，或多选后批量设置），适合电脑接了多条宽带
+- 「AI 服务」「流媒体」场景可以只选其中几个服务（例如只让 Claude 走代理）
+- 节点页每个分组的搜索词会保留，重开软件回到上次查看的分组或分组代理；窗口大小、位置和最大化状态也会记住
+
+**改进**
+
+- sing-box 内核更新到 1.14.8
+- 没有开 TUN 时，连接按系统路由表选择网卡，静态路由和 IPv6 优先级生效
+- 托盘菜单的打开、切换页面和折叠动画重新调整，更短更顺
+- 拖动路由路径时只移动规则本身，序号保持不动
+- 节点地区识别覆盖所有国家和地区（新增欧盟、爱沙尼亚等），小写代码（如 `us-01`、`[tw]`）也能识别
+- Telegram 规则同时匹配 Telegram 官方 IP 段
+- mieru 节点导入时说明内核不支持
+
+**修复**
+
+- 直连 DNS 等 DNS 服务器写成域名（如 `https://dns.alidns.com/dns-query`）时内核无法启动；现在先用 DNS 复写里的 IP，没有时用内置引导 DNS 解析
+- TUN 模式下测速全部超时：测速改为绑定实际网卡
+- 有背景图片时，切换到启动、节点、设置页面后左侧面板延迟模糊
 
 ## 2.6.4 更新
 
@@ -205,7 +233,7 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 ## sing-box 内核
 
-发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.7 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
+发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.8 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
 `libcronet.dll` 是 NaiveProxy 需要的网络库。NextBox 生成的是 sing-box 1.12 及以上的配置格式，也可以换成更新的官方内核，
 详见 [功能与常见问题](FEATURES.md#sing-box-内核)。
 

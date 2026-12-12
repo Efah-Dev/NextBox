@@ -43,6 +43,20 @@ watch(
   },
 )
 watch(ready, (r) => r && seen.add(state.page))
+
+// With a background picture, the blur behind the side panel of 首页, 节点 and
+// 设置 is a layer of its own under the pages: the browser drops a panel's own
+// backdrop blur while its page moves, so it came in sharp and blurred late.
+// The layer stays while a page with a panel leaves, until it is gone.
+const SIDE_PAGES = new Set(['home', 'nodes', 'settings'])
+const sideBlur = ref(SIDE_PAGES.has(state.page))
+watch(
+  () => state.page,
+  (to) => {
+    if (SIDE_PAGES.has(to)) sideBlur.value = true
+  },
+)
+const afterLeave = () => (sideBlur.value = SIDE_PAGES.has(state.page))
 const fatal = ref('')
 
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
@@ -149,8 +163,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 <template>
   <div :key="lang" class="shell">
     <TitleBar />
-    <div class="pages" :class="{ again }" :style="{ '--dir': dir }">
-      <Transition name="page">
+    <div class="pages" :class="{ again, 'side-blur': sideBlur }" :style="{ '--dir': dir }">
+      <Transition name="page" @after-leave="afterLeave">
         <component :is="pages[state.page]" v-if="ready" :key="state.page" />
         <div v-else-if="fatal" class="page boot">
           <div class="empty"><div class="muted">{{ fatal }}</div></div>

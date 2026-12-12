@@ -73,6 +73,37 @@ func PlaceWords() map[string][]string {
 
 var bareCode = regexp.MustCompile(`(?:^|[^A-Za-z])([A-Z]{2})(?:$|[^A-Za-z])`)
 
+// Lower case codes count only where node names put a code, not a word:
+// in brackets ("[tw]", "| fr |"), before a number ("us-01", "fr 02", "jp1"),
+// or at the start before a dash ("us-lax-01"). Keep in step with
+// lowerCodes in frontend/src/country.ts.
+var lowerCodes = []*regexp.Regexp{
+	regexp.MustCompile(`[\[(【（|]\s*([a-z]{2})\s*[\])】）|]`),
+	regexp.MustCompile(`(?:^|[^a-z0-9])([a-z]{2})[-_ .]?[0-9]`),
+	regexp.MustCompile(`^([a-z]{2})-[a-z]`),
+}
+
+// lowerWords are English words: never a country at the start before a dash.
+var lowerWords = map[string]bool{"to": true, "in": true, "is": true, "it": true, "on": true, "or": true, "of": true, "at": true, "as": true, "by": true, "be": true, "do": true, "go": true, "me": true, "my": true, "no": true, "so": true, "up": true, "an": true, "am": true, "we": true, "he": true, "if": true}
+
+func lowerCode(name string) string {
+	for i, re := range lowerCodes {
+		for _, m := range re.FindAllStringSubmatch(name, -1) {
+			code := strings.ToUpper(m[1])
+			if a, ok := codeAliases[code]; ok {
+				code = a
+			}
+			if i == 2 && lowerWords[m[1]] {
+				continue
+			}
+			if codes[code] {
+				return code
+			}
+		}
+	}
+	return ""
+}
+
 // Guess reads the country from a node name like the UI does: a flag emoji,
 // a place name, or an upper case country code. "" when nothing points to one.
 func Guess(name string) string {
@@ -109,7 +140,7 @@ func Guess(name string) string {
 		}
 		i += m[3]
 	}
-	return ""
+	return lowerCode(name)
 }
 
 // afterNumber tells a size from a country: "GB" right after a number

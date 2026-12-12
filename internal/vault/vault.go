@@ -182,3 +182,23 @@ func gcmOpen(key, iv, data []byte) ([]byte, error) {
 	}
 	return gcm.Open(nil, iv, data, nil)
 }
+
+// Open opens an envelope this key sealed (the same salt); ErrPassword when
+// it belongs to another key.
+func (k *PasswordKey) Open(e Envelope) ([]byte, error) {
+	dec := base64.StdEncoding.DecodeString
+	salt, err1 := dec(e.Salt)
+	iv, err2 := dec(e.IV)
+	data, err3 := dec(e.Data)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return nil, errors.New(i18n.T("文件已损坏"))
+	}
+	if string(salt) != string(k.salt) {
+		return nil, ErrPassword
+	}
+	plain, err := gcmOpen(k.key, iv, data)
+	if err != nil {
+		return nil, ErrPassword
+	}
+	return plain, nil
+}

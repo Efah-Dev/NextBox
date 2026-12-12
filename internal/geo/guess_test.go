@@ -36,3 +36,39 @@ func TestGuess(t *testing.T) {
 		}
 	}
 }
+
+func TestGuessMorePlaces(t *testing.T) {
+	data, err := os.ReadFile("../../frontend/src/places.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := LoadPlaces(data); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"Estonia 01":         "EE",
+		"爱沙尼亚 IPLC":          "EE",
+		"EU-01 Premium":      "EU",
+		"EU-Frankfurt":       "DE", // the city says more
+		"欧盟 01":              "EU",
+		"us-lax-01":          "US",
+		"fr 02 IPLC":         "FR",
+		"[tw] HiNet 动态":      "TW",
+		"jp1 高速":             "JP",
+		"| uk | London":      "GB",
+		"Bolivia 01":         "BO",
+		"玻利维亚":               "BO",
+		"巴布亚新几内亚 01":         "PG",
+		"几内亚 02":             "GN",
+		"Plus 套餐":            "",
+		"Use me":             "",
+		"to-do list":         "",
+		"in 01":              "IN",
+		"Premium relay test": "",
+	}
+	for name, want := range cases {
+		if got := Guess(name); got != want {
+			t.Errorf("Guess(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

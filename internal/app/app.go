@@ -8,6 +8,7 @@ import (
 	"nextbox/internal/clash"
 	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
+	"nextbox/internal/lanshare"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -40,27 +41,30 @@ type App struct {
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory
 	geoMu     sync.Mutex // one server-country lookup at a time
 
-	mu           sync.Mutex // guards the fields below
-	proc         *core.Process
-	runningID    int64
-	loaded       map[int64]loadedNode // nodes in the running core, by profile id
-	nodeTags     map[int64]string     // outbound tags of every node in the running core
-	policyTags   map[int64]string     // outbound tags of the policy groups in the running core
-	routeRules   []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
-	startedAt    time.Time
-	sysProxyAddr string
-	stopTraffic  context.CancelFunc
-	autoTest     *autotest.Clock // tests the automatic policy groups of the running core
-	testCancel   context.CancelFunc
-	tunActive    bool
-	exit         ExitInfo // see exit.go
-	exitMu       sync.Mutex
-	probe        *config.Probe           // the exit check's way into the running core
-	asnCache     map[string]cachedASN    // see exit.go
-	clashExtras  map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
-	autoStarted  bool                    // started by Windows (--minimized)
-	reconnect    bool                    // restarted while connected: connect again (Restart)
-	firstShow    sync.Once               // the window shows once its page is drawn (window.go)
+	mu             sync.Mutex // guards the fields below
+	proc           *core.Process
+	runningID      int64
+	loaded         map[int64]loadedNode // nodes in the running core, by profile id
+	nodeTags       map[int64]string     // outbound tags of every node in the running core
+	policyTags     map[int64]string     // outbound tags of the policy groups in the running core
+	pinFails       map[int64]int        // failed tests in a row of the members users fixed, by policy group
+	share          *lanshare.Share      // the open 局域网分享, see share.go
+	maximiseOnShow bool                 // the window was left maximised (winplace.go)
+	routeRules     []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
+	startedAt      time.Time
+	sysProxyAddr   string
+	stopTraffic    context.CancelFunc
+	autoTest       *autotest.Clock // tests the automatic policy groups of the running core
+	testCancel     context.CancelFunc
+	tunActive      bool
+	exit           ExitInfo // see exit.go
+	exitMu         sync.Mutex
+	probe          *config.Probe           // the exit check's way into the running core
+	asnCache       map[string]cachedASN    // see exit.go
+	clashExtras    map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
+	autoStarted    bool                    // started by Windows (--minimized)
+	reconnect      bool                    // restarted while connected: connect again (Restart)
+	firstShow      sync.Once               // the window shows once its page is drawn (window.go)
 	// the speed of the last second and the traffic of this connection, for
 	// the tray menu (bytes; under mu)
 	liveUp, liveDown, sessionUp, sessionDown int64
@@ -106,6 +110,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.store = st
 	a.afterUpdate()
+	a.restoreWindow()
 	// sorting by region: the detected country, else the one the name says
 	st.SetRegionFunc(func(p store.Profile) string {
 		if p.Country != "" {
@@ -140,6 +145,8 @@ func (a *App) startup(ctx context.Context) {
 	go a.ensureRuleSets()
 	go func() { a.GetServiceInfo(); a.emitState() }()
 	go a.backgroundLoop(ctx)
+	go a.backupLoop(ctx)
+	os.RemoveAll(a.incomingDir()) // left by an import that was not finished
 	sys.OnSessionEnd(a.onSessionEnd)
 	switch {
 	case a.autoStarted && st.Locked():
@@ -204,6 +211,7 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		a.hideWindow()
 		return true
 	}
+	a.saveWindow()
 	return false
 }
 
@@ -442,6 +450,7 @@ func (a *App) CloseWindow() {
 // hideWindow hides the window to the tray; the pages stop polling the core
 // until it is shown again (B6).
 func (a *App) hideWindow() {
+	a.saveWindow()
 	wruntime.WindowHide(a.ctx)
 	wruntime.EventsEmit(a.ctx, "window-visible", false)
 }
@@ -449,7 +458,7 @@ func (a *App) hideWindow() {
 // ShowWindow brings the window back from the tray.
 func (a *App) ShowWindow() {
 	wruntime.EventsEmit(a.ctx, "window-visible", true)
-	wruntime.WindowShow(a.ctx)
+	a.showRestored()
 	wruntime.WindowUnminimise(a.ctx)
 	wruntime.WindowSetAlwaysOnTop(a.ctx, true)
 	wruntime.WindowSetAlwaysOnTop(a.ctx, false)

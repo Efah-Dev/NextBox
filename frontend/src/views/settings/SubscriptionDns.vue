@@ -69,8 +69,8 @@ async function edit(g: Group) {
 <template>
   <div class="form-row">
     <div class="label">
-      <span>{{ t('订阅专属 DNS') }}<HelpTip :text="t('部分订阅在配置中指定了自己的 DNS 服务器。添加或更新订阅时自动读取，只用于解析该订阅的节点地址，不影响其他域名。')" /></span>
-      <span class="hint">{{ t('订阅自带的 DNS，仅用于其节点') }}</span>
+      <span>{{ t('订阅专属 DNS') }}<HelpTip :text="t('部分订阅在配置中指定了自己的 DNS 服务器。添加或更新订阅时自动读取，只用于解析该订阅的节点地址，不影响其他域名。机场要求使用私有 DNS 时，请填在这里，不要填在直连 DNS 里：直连 DNS 还负责国内网站和其他机场。')" /></span>
+      <span class="hint">{{ t('订阅自带的 DNS，仅用于其节点；机场的私有 DNS 填这里') }}</span>
     </div>
     <div class="control">
       <span v-if="!subs.length" class="faint">{{ t('还没有添加订阅') }}</span>

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"nextbox/internal/i18n"
 	"os"
 	"path/filepath"
@@ -145,11 +146,18 @@ func (a *App) startLocked() error {
 			}
 		}
 	}
+	var missingNIC []string
+	in.MissingNIC = &missingNIC
 	cfg, err := config.Build(in)
 	if err != nil {
 		return err
 	}
 	a.watchLookups(in)
+	if len(missingNIC) > 0 {
+		msg := fmt.Sprintf(i18n.T("节点 %s 绑定的网卡现在不在线，暂时改用默认网卡"), strings.Join(missingNIC, i18n.T("、")))
+		a.log(msg)
+		a.notice(msg, "warn")
+	}
 
 	if policy.ID != 0 {
 		a.log(i18n.T("正在连接分组代理: ") + policy.Name)

@@ -40,6 +40,9 @@ type Profile struct {
 	// Chain lists the member nodes of a chain proxy by ID, entry first and
 	// exit last. Type is TypeChain and Outbound is empty for such a profile.
 	Chain []int64 `json:"chain,omitempty"`
+	// Interface is the network adapter the node dials through (Windows, v2.7);
+	// "" = the default one. Kept over subscription updates.
+	Interface string `json:"interface,omitempty"`
 
 	// Where the node is, as last detected: an ISO 3166 code ("JP"), the IP it
 	// was looked up from, which IP that was (CountryExit or CountryServer,
@@ -332,6 +335,8 @@ type Settings struct {
 	Background        string `json:"background,omitempty"`
 	BackgroundOpacity int    `json:"backgroundOpacity,omitempty"`
 	BackgroundBlur    string `json:"backgroundBlur,omitempty"`
+	// NoLocalBackup turns off the daily backup on this device (v2.7).
+	NoLocalBackup bool `json:"noLocalBackup,omitempty"`
 
 	SubUserAgent     string `json:"subUserAgent"`
 	SubUpdateByProxy bool   `json:"subUpdateByProxy"`

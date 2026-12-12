@@ -54,6 +54,24 @@ function guess(name: string): string {
     if (code === 'GB' && /\d\s*$/.test(name.slice(0, m.index + m[0].length - 2))) continue
     if (codes.has(code)) return code
   }
+  return lowerCode(name)
+}
+
+// Lower case codes count only where node names put a code, not a word: in
+// brackets ("[tw]", "| fr |"), before a number ("us-01", "fr 02", "jp1"), or
+// at the start before a dash ("us-lax-01"). Keep in step with internal/geo.
+const lowerCodes = [/[[(【（|]\s*([a-z]{2})\s*[\])】）|]/g, /(?:^|[^a-z0-9])([a-z]{2})[-_ .]?[0-9]/g, /^([a-z]{2})-[a-z]/g]
+const lowerWords = new Set('to in is it on or of at as by be do go me my no so up an am we he if'.split(' '))
+
+function lowerCode(name: string): string {
+  for (const [i, re] of lowerCodes.entries()) {
+    for (const m of name.matchAll(re)) {
+      if (i === 2 && lowerWords.has(m[1])) continue
+      const up = m[1].toUpperCase()
+      const code = codeAliases[up] ?? up
+      if (codes.has(code)) return code
+    }
+  }
   return ''
 }
 

@@ -83,6 +83,10 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 			nodes = append(nodes, n)
 		}
 	}
+	// a member the user fixed: only its latency is checked
+	if p.IsPinned() {
+		latencyOnly = true
+	}
 	current := p.Selected
 	if name, err := proc.API.SelectedProxy(ctx, g.Tag); err == nil {
 		for id, tag := range g.Members {
@@ -145,6 +149,9 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 	}
 	a.store.Flush()
 
+	if a.keepPinned(proc, ctx, p, g, current, lat) {
+		return
+	}
 	pick := autotest.Choose(current, lat, speed)
 	if g.Fallback {
 		pick = autotest.ChooseFirst(g.Order, lat) // the first that works, in their order
@@ -177,4 +184,54 @@ func mapKeys[K comparable, V any](m map[K]V) []K {
 		out = append(out, k)
 	}
 	return out
+}
+
+// keepPinned handles a test of a group with a member the user fixed: it
+// stays while it answers; after it failed twice in a row the group goes back
+// to picking by itself, and says so once. false: the group is not pinned (any
+// more) and picks as usual.
+func (a *App) keepPinned(proc *core.Process, ctx context.Context, p store.Policy, g autotest.Group, current int64, lat map[int64]int) bool {
+	tag, ok := g.Members[p.Pinned]
+	if !p.IsPinned() || !ok {
+		return false
+	}
+	a.mu.Lock()
+	if a.pinFails == nil {
+		a.pinFails = map[int64]int{}
+	}
+	if lat[p.Pinned] > 0 {
+		delete(a.pinFails, p.ID)
+	} else {
+		a.pinFails[p.ID]++
+	}
+	fails := a.pinFails[p.ID]
+	a.mu.Unlock()
+	if fails == 0 {
+		if current != p.Pinned {
+			proc.API.SelectProxy(ctx, g.Tag, tag)
+		}
+		a.emitState()
+		return true
+	}
+	if fails < 2 {
+		a.log(fmt.Sprintf(i18n.T("分组代理“%s”：固定的节点这次测试失败"), p.Name))
+		a.emitState()
+		return true
+	}
+	name := tag
+	if n, ok := a.store.Profile(p.Pinned); ok {
+		name = n.Name
+	}
+	a.store.SetPolicyPinned(p.ID, 0)
+	a.mu.Lock()
+	delete(a.pinFails, p.ID)
+	a.mu.Unlock()
+	msg := fmt.Sprintf(i18n.T("固定的节点 %s 连续两次测试失败，分组代理“%s”已恢复自动选择"), name, p.Name)
+	a.log(msg)
+	a.notice(msg, "warn")
+	if !p.Picked() {
+		go a.restartIfRunning() // a latency group is a urltest again
+		return true
+	}
+	return false // picks now, as a download-speed or fallback group does
 }

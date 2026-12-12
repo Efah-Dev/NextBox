@@ -62,6 +62,9 @@ type Group struct {
 	// test at the start only checks the latency (the download test keeps
 	// its schedule)
 	HasPick bool
+	// Pinned: the member the user fixed (store.Policy.Pinned). The group is a
+	// selector; its tests only measure the latency and keep that member.
+	Pinned int64
 }
 
 // StartLatencyOnly reports whether a test of g for why measures only the
@@ -73,7 +76,7 @@ func (g Group) StartLatencyOnly(why Why) bool {
 
 // Picked reports whether NextBox picks the group's member (download speed,
 // fallback) rather than the core.
-func (g Group) Picked() bool { return g.Speed || g.Fallback }
+func (g Group) Picked() bool { return g.Speed || g.Fallback || g.Pinned != 0 }
 
 // ChooseFirst is the first member in order that answered the latency test,
 // 0 when none did: a fallback group.

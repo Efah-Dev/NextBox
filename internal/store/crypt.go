@@ -319,3 +319,43 @@ type IDMap struct {
 func groupKey(group int64, typ, name string) string {
 	return strconv.FormatInt(group, 10) + "|" + typ + "|" + name
 }
+
+// SealAtRest keeps b the way profiles.json is kept (plain, bound to the
+// Windows account, or with the start-up password): the local backups.
+func (s *Store) SealAtRest(plain []byte) ([]byte, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	switch s.encryption {
+	case EncryptWindows:
+		return vault.SealWindows(plain)
+	case EncryptPassword:
+		if s.key == nil {
+			return nil, errors.New(i18n.T("配置已锁定"))
+		}
+		return s.key.Seal(plain)
+	}
+	return plain, nil
+}
+
+// OpenAtRest opens what SealAtRest wrote (with the current key, for a
+// password; a backup sealed before the password changed cannot be opened).
+func (s *Store) OpenAtRest(b []byte) ([]byte, error) {
+	env, sealed := vault.Parse(b)
+	if !sealed {
+		return b, nil
+	}
+	if env.KDF == vault.KDFWindows {
+		return vault.OpenWindows(env)
+	}
+	s.mu.RLock()
+	key := s.key
+	s.mu.RUnlock()
+	if key == nil {
+		return nil, errors.New(i18n.T("配置已锁定"))
+	}
+	plain, err := key.Open(env)
+	if errors.Is(err, vault.ErrPassword) {
+		return nil, errors.New(i18n.T("这份备份是用以前的启动密码加密的，无法打开"))
+	}
+	return plain, err
+}

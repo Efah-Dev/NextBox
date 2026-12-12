@@ -8,8 +8,6 @@ import (
 	"time"
 
 	"golang.org/x/sys/windows"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // UIReady is called by the page once its first screen is drawn: the window
@@ -18,7 +16,7 @@ func (a *App) UIReady() {
 	if a.autoStarted {
 		return
 	}
-	a.firstShow.Do(func() { wruntime.WindowShow(a.ctx) })
+	a.firstShow.Do(a.showRestored)
 }
 
 // showAnyway shows the window should the page never report that it is ready

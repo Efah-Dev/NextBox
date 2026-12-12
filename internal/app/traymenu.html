@@ -23,7 +23,8 @@
   --mid: #d99a06;
   --bad: #e5484d;
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
-  --move: cubic-bezier(0.32, 0.72, 0, 1);
+  /* one curve for every move of the menu: quick start, soft landing */
+  --move: cubic-bezier(0.2, 0.8, 0.2, 1);
   color-scheme: light;
 }
 :root.dark {
@@ -58,29 +59,32 @@ body {
   cursor: default;
   -webkit-font-smoothing: antialiased;
 }
-#root { flex-shrink: 0; max-height: 100%; padding: 8px; background: var(--card); border-radius: 10px; box-shadow: 0 0 0 1px var(--edge), var(--shadow); overflow: hidden; transition: opacity 0.16s ease-out, transform 0.28s var(--move); }
-/* the menu rises a little as it opens */
-#root.pre { opacity: 0; transform: translateY(-10px); }
-.edge-bottom #root.pre { transform: translateY(10px); }
+#root { flex-shrink: 0; max-height: 100%; padding: 8px; background: var(--card); border-radius: 10px; box-shadow: 0 0 0 1px var(--edge), var(--shadow); overflow: hidden; transition: opacity 0.16s ease-out, transform 0.18s var(--move); }
+/* the menu comes a little out of the taskbar as it opens: from above under
+   a top taskbar, from below over a bottom one */
+#root.pre { opacity: 0; transform: translateY(-6px); }
+.edge-bottom #root.pre { transform: translateY(6px); }
 /* fades out before the window hides: see nb.hidden */
-#root.gone { opacity: 0 !important; transition: opacity 0.1s ease-in !important; }
-/* Moving into a list pushes the page aside and back again while the card
-   eases to the new page's height. */
-#stage { position: relative; overflow: hidden; margin: -8px; padding: 8px; display: flex; flex-direction: column; transition: height 0.28s var(--move); }
+#root.gone { opacity: 0 !important; transform: translateY(-4px); transition: opacity 0.1s ease-in, transform 0.1s ease-in !important; }
+.edge-bottom #root.gone { transform: translateY(4px); }
+/* Moving into a list: the old page fades out with a short step aside, the
+   new one comes in from the other side, and the card eases to its height,
+   all inside the window (which never changes size, see place). Short moves
+   only: a page pushed across the whole card looked heavy and showed its
+   edges. */
+#stage { position: relative; overflow: hidden; margin: -8px; padding: 8px; display: flex; flex-direction: column; transition: height 0.22s var(--move); }
 .edge-bottom #stage { justify-content: flex-end; }
 .view.leaving { position: absolute; top: 8px; left: 8px; right: 8px; pointer-events: none; }
 .edge-bottom .view.leaving { top: auto; bottom: 8px; }
 .view.in-right, .view.in-left, .view.leaving { will-change: transform, opacity; }
-/* the page on top covers the other one, with a soft edge */
-.view.in-right, .view.leaving.to-right { background: var(--card); box-shadow: -10px 0 18px -12px rgba(17, 30, 52, 0.35); }
-.view.in-right { position: relative; z-index: 1; animation: in-right 0.28s var(--move); }
-.view.in-left { animation: in-left 0.28s var(--move); }
-.view.leaving.to-left { animation: out-left 0.28s var(--move) forwards; }
-.view.leaving.to-right { animation: out-right 0.28s var(--move) forwards; z-index: 1; }
-@keyframes in-right { from { transform: translateX(calc(100% + 16px)); } }
-@keyframes in-left { from { transform: translateX(-28%); opacity: 0.2; } }
-@keyframes out-left { to { transform: translateX(-28%); opacity: 0; } }
-@keyframes out-right { to { transform: translateX(calc(100% + 16px)); } }
+.view.in-right { position: relative; z-index: 1; animation: in-right 0.22s var(--move) backwards; }
+.view.in-left { position: relative; z-index: 1; animation: in-left 0.22s var(--move) backwards; }
+.view.leaving.to-left { animation: out-left 0.12s ease-out forwards; }
+.view.leaving.to-right { animation: out-right 0.12s ease-out forwards; }
+@keyframes in-right { from { transform: translateX(24px); opacity: 0; } }
+@keyframes in-left { from { transform: translateX(-24px); opacity: 0; } }
+@keyframes out-left { to { transform: translateX(-24px); opacity: 0; } }
+@keyframes out-right { to { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .view, .ic svg, #root, #stage { animation: none !important; transition: none !important; } }
 
 .head { display: flex; align-items: center; gap: 10px; padding: 6px 6px 10px; }
@@ -145,7 +149,7 @@ body {
 /* the groups on the first page: room for about seven, then they scroll */
 .list.groups { max-height: 214px; }
 /* the node list folding away: its height eases to nothing and back */
-.fold-body { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 0.28s var(--move), opacity 0.2s ease-out; }
+.fold-body { display: grid; grid-template-rows: 1fr; opacity: 1; transition: grid-template-rows 0.22s var(--move), opacity 0.18s ease-out; }
 .fold-body.shut { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
 .fold-in { min-height: 0; overflow: hidden; }
 .list::-webkit-scrollbar { width: 6px; }
@@ -355,7 +359,7 @@ body {
       stage.t = setTimeout(() => {
         stage.style.height = ''
         stage.querySelectorAll('.leaving').forEach((v) => v.remove())
-      }, 320)
+      }, 260)
       return
     }
     if (cur) {

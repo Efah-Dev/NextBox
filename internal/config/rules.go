@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,6 +18,15 @@ type SceneDef struct {
 	Sets   []string // rule-set tags
 	CIDR   []string
 	Suffix []string // domain suffixes
+	// Services are the services of the scene one can pick alone
+	// (store.Scene.Only), in display order: ID and geosite names.
+	Services []SceneService
+}
+
+// SceneService is a service a scene can be narrowed to.
+type SceneService struct {
+	ID    string
+	Sites []string
 }
 
 // SceneDefs, in the order they are checked. Bypassing mainland China comes
@@ -24,10 +34,33 @@ type SceneDef struct {
 // Steam's content servers, whose store and community are left to the rest
 // of the route (store.SteamDownloadDomains).
 var SceneDefs = []SceneDef{
-	{ID: "ai", Sets: []string{"geosite-category-ai-!cn"}},
-	{ID: "media", Sets: []string{"geosite-youtube", "geosite-netflix", "geosite-disney", "geosite-spotify", "geosite-hbo", "geosite-primevideo", "geosite-tiktok"}},
+	{ID: "ai", Sets: []string{"geosite-category-ai-!cn"}, Services: []SceneService{
+		{"chatgpt", []string{"openai"}}, {"claude", []string{"anthropic"}}, {"gemini", []string{"google-gemini"}},
+		{"perplexity", []string{"perplexity"}}, {"copilot", []string{"github-copilot"}}, {"grok", []string{"xai"}}, {"poe", []string{"poe"}},
+	}},
+	{ID: "media", Sets: []string{"geosite-youtube", "geosite-netflix", "geosite-disney", "geosite-spotify", "geosite-hbo", "geosite-primevideo", "geosite-tiktok"}, Services: []SceneService{
+		{"youtube", []string{"youtube"}}, {"netflix", []string{"netflix"}}, {"disney", []string{"disney"}}, {"spotify", []string{"spotify"}},
+		{"hbo", []string{"hbo"}}, {"primevideo", []string{"primevideo"}}, {"tiktok", []string{"tiktok"}},
+	}},
 	{ID: "games", Sets: []string{"geosite-category-games@cn"}, Suffix: store.SteamDownloadDomains},
 	{ID: "cn", Sets: []string{"geosite-cn", "geoip-cn"}},
+}
+
+// sets are the rule-sets of the scene, or of the picked services only (all
+// of them picked, or none known, is the whole category).
+func (d SceneDef) sets(only []string) []string {
+	var out []string
+	for _, sv := range d.Services {
+		if slices.Contains(only, sv.ID) {
+			for _, site := range sv.Sites {
+				out = append(out, "geosite-"+site)
+			}
+		}
+	}
+	if len(out) == 0 || len(only) >= len(d.Services) {
+		return append([]string(nil), d.Sets...)
+	}
+	return out
 }
 
 func sceneDef(id string) (SceneDef, bool) {
@@ -95,6 +128,13 @@ type matcher struct {
 	port, network, srcip []string
 }
 
+// TelegramCIDRs are Telegram's own address ranges (core.telegram.org/resources/cidr.txt).
+var TelegramCIDRs = []string{
+	"91.105.192.0/23", "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22",
+	"91.108.20.0/22", "91.108.56.0/22", "149.154.160.0/20", "185.76.151.0/24",
+	"2001:67c:4e8::/48", "2001:b28:f23c::/48", "2001:b28:f23d::/48", "2001:b28:f23f::/48", "2a0a:f280::/32",
+}
+
 func (m matcher) empty() bool {
 	return len(m.domain)+len(m.suffix)+len(m.keyword)+len(m.regex)+len(m.cidr)+len(m.process)+len(m.pkg)+len(m.sets)+
 		len(m.port)+len(m.network)+len(m.srcip) == 0
@@ -113,6 +153,10 @@ func (m *matcher) add(kind string, values []string) {
 			m.regex = append(m.regex, v)
 		case "geosite":
 			m.sets = append(m.sets, "geosite-"+v)
+			// Telegram's apps reach its servers by address, without a name
+			if v == "telegram" {
+				m.cidr = append(m.cidr, TelegramCIDRs...)
+			}
 		case "geoip":
 			m.sets = append(m.sets, "geoip-"+v)
 		case "cidr":
@@ -280,7 +324,7 @@ func Entries(s store.Settings) []Entry {
 			target = store.TargetDirect
 		}
 		return Entry{Source: "scene", Index: index, Scene: id, Target: target,
-			matcher: matcher{sets: append([]string(nil), d.Sets...), cidr: append([]string(nil), d.CIDR...), suffix: append([]string(nil), d.Suffix...)}}, true
+			matcher: matcher{sets: d.sets(sc.Only), cidr: append([]string(nil), d.CIDR...), suffix: append([]string(nil), d.Suffix...)}}, true
 	}
 	var out []Entry
 	adsPlaced := false

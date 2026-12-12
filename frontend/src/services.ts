@@ -65,3 +65,14 @@ export const services: Service[] = [
 ]
 
 export const serviceOf = (id: string) => services.find((s) => s.id === id)
+
+/** The services a scene can be narrowed to (config.SceneDef.Services). */
+export const sceneServices: Record<string, string[]> = {
+  ai: ['chatgpt', 'claude', 'gemini', 'perplexity', 'copilot', 'grok', 'poe'],
+  media: ['youtube', 'netflix', 'disney', 'spotify', 'hbo', 'primevideo', 'tiktok'],
+}
+
+/** The choices of a scene's services, named. */
+export function sceneServiceOptions(scene: string) {
+  return (sceneServices[scene] ?? []).map((id) => ({ value: id, label: services.find((s) => s.id === id)?.name ?? id }))
+}

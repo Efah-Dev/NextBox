@@ -248,7 +248,7 @@ const baseGeosites = [
   { value: 'anthropic', label: 'Claude (Anthropic)' },
   { value: 'google-gemini', label: 'Gemini' },
   geo('category-ai-!cn', 'AI 服务（境外）'),
-  { value: 'telegram', label: 'Telegram' },
+  geo('telegram', 'Telegram（域名 + IP 段）'),
   { value: 'github', label: 'GitHub' },
   { value: 'microsoft', label: 'Microsoft' },
   { value: 'azure', label: 'Azure' },

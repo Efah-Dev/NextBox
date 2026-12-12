@@ -34,16 +34,24 @@ function describe(p: PolicyView) {
   const how = policyHow(p)
   return `${scope}${from} · ${how}`
 }
-const inUse = (p: PolicyView) => p.nodes.find((n) => n.id === (p.now || p.selected)) ?? (p.mode === 'select' ? p.nodes[0] : undefined)
+const pinnedHere = (p: PolicyView) => p.mode !== 'select' && !!p.pinned && p.nodes.some((n) => n.id === p.pinned)
+const inUse = (p: PolicyView) =>
+  p.nodes.find((n) => n.id === (pinnedHere(p) ? p.pinned : p.now || p.selected)) ?? (p.mode === 'select' ? p.nodes[0] : undefined)
 
 async function use(p: PolicyView) {
   if (!p.nodes.length) return
   await run(() => api.usePolicy(used.value === p.id ? 0 : p.id), used.value === p.id ? t('已改回单个节点') : t('已改用分组代理“{0}”', p.name))
   refreshPolicies()
 }
+// a manual group uses the member clicked; an automatic one keeps it (固定)
+// while its tests go on, until 恢复自动 or two failed tests in a row
 async function pick(p: PolicyView, id: number) {
-  if (p.mode !== 'select') return
-  await run(() => api.selectPolicyNode(p.id, id))
+  if (p.mode === 'select') await run(() => api.selectPolicyNode(p.id, id))
+  else if (p.pinned !== id) await run(() => api.pinPolicyNode(p.id, id), t('已固定，测试照常进行但不会自动切换'))
+  refreshPolicies()
+}
+async function unpin(p: PolicyView) {
+  await run(() => api.pinPolicyNode(p.id, 0), t('已恢复自动选择'))
   refreshPolicies()
 }
 // 多选 (selection.ts): tick groups to test or delete them together; a
@@ -87,9 +95,13 @@ function manage() {
           <span class="faint ellipsis">{{ describe(p) }}</span>
         </div>
         <template v-if="sel.active.value" />
-        <span v-else-if="!p.nodes.length" class="badge bad">{{ t('没有可用节点') }}</span>
-        <span v-else-if="used === p.id" class="badge">{{ t('正在使用') }}</span>
-        <span v-else class="use">{{ t('用它连接') }}</span>
+        <template v-else-if="pinnedHere(p)">
+          <span class="badge pin" :title="t('固定的节点连续两次测试失败时，自动恢复')"><Icon name="pin" :size="11" /> {{ t('已固定') }}</span>
+          <button class="btn small" @click.stop="unpin(p)">{{ t('恢复自动') }}</button>
+        </template>
+        <span v-if="!sel.active.value && !p.nodes.length" class="badge bad">{{ t('没有可用节点') }}</span>
+        <span v-else-if="!sel.active.value && used === p.id" class="badge">{{ t('正在使用') }}</span>
+        <span v-else-if="!sel.active.value" class="use">{{ t('用它连接') }}</span>
       </div>
       <PolicyMembers v-if="p.nodes.length" :p="p" :now="inUse(p)?.id" @pick="(id) => pick(p, id)" />
     </div>
@@ -190,6 +202,11 @@ function manage() {
 }
 .pc-head:hover .use {
   opacity: 1;
+}
+.badge.pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 .badge.bad {
   background: color-mix(in srgb, var(--bad) 12%, var(--card));

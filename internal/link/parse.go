@@ -29,6 +29,9 @@ func (n *Node) Type() string {
 // unsupported is translated when returned, so it follows the current language.
 func unsupported() error { return errors.New(i18n.T("不支持的链接格式")) }
 
+// errNoMieru: mieru is a protocol of the mihomo core; sing-box has none.
+func errNoMieru() error { return errors.New(i18n.T("mieru 协议（sing-box 内核不支持）")) }
+
 // Parse parses a single share link.
 func Parse(raw string) (*Node, error) {
 	raw = cleanHost(strings.TrimSpace(raw))
@@ -41,6 +44,8 @@ func Parse(raw string) (*Node, error) {
 		err error
 	)
 	switch strings.ToLower(scheme) {
+	case "mieru", "mierus":
+		return nil, errNoMieru()
 	case "ss":
 		n, err = parseShadowsocks(raw)
 	case "vmess":

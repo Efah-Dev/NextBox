@@ -85,39 +85,9 @@ func (a *App) ExportBackup(o BackupOptions) (string, error) {
 	if !o.Nodes && !o.Rules && !o.Appearance && !o.Settings {
 		return "", errors.New(i18n.T("请至少选择一项内容"))
 	}
-	doc := backupDoc{App: "NextBox", Version: 2, Platform: backupPlatform}
-	if o.Nodes {
-		a.store.Flush()
-		raw, err := a.store.ExportData()
-		if err != nil {
-			return "", err
-		}
-		doc.Profiles = raw
-	}
-	if o.Rules || o.Appearance || o.Settings {
-		raw, err := json.Marshal(a.store.Settings())
-		if err != nil {
-			return "", err
-		}
-		if raw, err = keepParts(raw, o); err != nil {
-			return "", err
-		}
-		doc.Settings = raw
-	}
-	if o.Appearance || o.Settings {
-		if b, err := os.ReadFile(a.androidPrefsPath()); err == nil && json.Valid(b) {
-			doc.Android = b
-		}
-	}
-	plain, err := json.MarshalIndent(doc, "", "  ")
+	out, err := a.backupBytes(o)
 	if err != nil {
 		return "", err
-	}
-	out := plain
-	if o.Password != "" {
-		if out, err = vault.Encrypt(plain, o.Password); err != nil {
-			return "", err
-		}
 	}
 	path, err := wruntime.SaveFileDialog(a.ctx, wruntime.SaveDialogOptions{
 		Title:           i18n.T("导出配置"),
@@ -135,6 +105,43 @@ func (a *App) ExportBackup(o BackupOptions) (string, error) {
 	}
 	a.log(i18n.T("已导出配置: ") + path)
 	return path, nil
+}
+
+// backupBytes makes a backup document of the parts o asks for, sealed with
+// o.Password when it has one.
+func (a *App) backupBytes(o BackupOptions) ([]byte, error) {
+	doc := backupDoc{App: "NextBox", Version: 2, Platform: backupPlatform}
+	if o.Nodes {
+		a.store.Flush()
+		raw, err := a.store.ExportData()
+		if err != nil {
+			return nil, err
+		}
+		doc.Profiles = raw
+	}
+	if o.Rules || o.Appearance || o.Settings {
+		raw, err := json.Marshal(a.store.Settings())
+		if err != nil {
+			return nil, err
+		}
+		if raw, err = keepParts(raw, o); err != nil {
+			return nil, err
+		}
+		doc.Settings = raw
+	}
+	if o.Appearance || o.Settings {
+		if b, err := os.ReadFile(a.androidPrefsPath()); err == nil && json.Valid(b) {
+			doc.Android = b
+		}
+	}
+	plain, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if o.Password != "" {
+		return vault.Encrypt(plain, o.Password)
+	}
+	return plain, nil
 }
 
 // ChooseBackup asks for a backup file; "" when cancelled.
@@ -315,6 +322,7 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	a.emitState()
 	a.emitProfiles(a.store.CurrentGroupID())
 	go a.restartIfRunning()
+	a.dropIncoming(path)
 	msg := i18n.T("已导入：") + strings.Join(done, i18n.T("、"))
 	a.log(msg)
 	return msg, nil

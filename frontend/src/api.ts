@@ -81,6 +81,8 @@ export interface Settings {
   backgroundOpacity?: number
   /** how much the picture is blurred: "" a little, "none", "strong" */
   backgroundBlur?: string
+  /** turns off the daily backup on this computer */
+  noLocalBackup?: boolean
   subUserAgent: string
   subUpdateByProxy: boolean
   subAutoUpdate: boolean
@@ -144,6 +146,8 @@ export interface Scene {
   id: string
   enabled: boolean
   target: Target
+  /** only these services of the scene (sceneServices); none = the whole category */
+  only?: string[]
 }
 
 export interface Policy {
@@ -157,6 +161,8 @@ export interface Policy {
   /** auto: the lowest latency; speed: the fastest download (NextBox picks it); select: the user's pick */
   mode: 'auto' | 'speed' | 'fallback' | 'select'
   selected?: number
+  /** the member the user fixed in an automatic group (0 = none): kept while the tests go on */
+  pinned?: number
   /** minutes between the tests of an automatic group (0 = 10; a speed group at least 30) */
   interval?: number
   /** '' tests every interval; 'daily' at times ("HH:MM") */
@@ -349,12 +355,71 @@ export interface UnlockResult {
   note?: string
 }
 
+/** A daily backup on this computer. */
+export interface LocalBackup {
+  name: string
+  time: number
+  size: number
+}
+
+/** Where WebDAV backups go (webdav.Config). auto: '' off, 'change', 'daily'. */
+export interface WebDAVConfig {
+  url: string
+  user: string
+  password: string
+  dir: string
+  auto?: '' | 'change' | 'daily'
+  backupPassword?: string
+}
+
+export interface WebDAVState {
+  last: number
+  hash: string
+  error: string
+}
+
+export interface WebDAVFile {
+  name: string
+  size: number
+  modified: string
+  device: string
+}
+
+/** An open 局域网分享 of this computer. */
+export interface ShareView {
+  code: string
+  uri: string
+  qr: string
+  addrs: string[]
+  port: number
+  expires: number
+}
+
+/** A device sharing on the network (lanshare.Meta). */
+export interface ShareMeta {
+  id: string
+  device: string
+  platform: string
+  port: number
+  secret: boolean
+  host: string
+  summary: { groups: number; nodes: number; policies: number; rules: number; settings: boolean }
+}
+
+/** A network adapter of this computer (config.Interface). */
+export interface NetInterface {
+  name: string
+  addrs: string[]
+}
+
 export interface Profile {
   id: number
   groupId: number
   name: string
   type: string
   outbound: Outbound
+  /** the network adapter it dials through; '' = the default one */
+  interface?: string
   latency: number
   latencyError?: string
   /** how the latency was measured */
@@ -616,6 +681,8 @@ export const api = {
   importLinksFile: (path: string, groupId: number) => call<string>('ImportLinksFile', path, groupId),
   testHotkey: (combo: string) => call<void>('TestHotkey', combo),
   saveProfile: (p: Profile) => call<Profile>('SaveProfile', p),
+  networkInterfaces: () => call<NetInterface[]>('NetworkInterfaces'),
+  setNodesInterface: (ids: number[], nic: string) => call<void>('SetNodesInterface', ids, nic),
   deleteProfiles: (ids: number[]) => call<void>('DeleteProfiles', ids),
   deleteUnavailable: (groupId: number) => call<number>('DeleteUnavailable', groupId),
   findDuplicates: () => call<DupSet[] | null>('FindDuplicates'),
@@ -674,6 +741,8 @@ export const api = {
   savePolicy: (p: Policy) => call<Policy>('SavePolicy', p),
   deletePolicy: (id: number) => call<void>('DeletePolicy', id),
   selectPolicyNode: (id: number, node: number) => call<void>('SelectPolicyNode', id, node),
+  /** fixes a member of an automatic group; 0 lets go */
+  pinPolicyNode: (id: number, node: number) => call<void>('PinPolicyNode', id, node),
 
   getExitInfo: () => call<ExitInfo>('GetExitInfo'),
   refreshExit: () => call<void>('RefreshExit'),
@@ -684,6 +753,21 @@ export const api = {
   chooseBackup: () => call<string>('ChooseBackup'),
   inspectBackup: (path: string, password: string) => call<BackupInfo>('InspectBackup', path, password),
   importBackup: (path: string, o: BackupOptions) => call<string>('ImportBackup', path, o),
+  localBackups: () => call<LocalBackup[]>('LocalBackups'),
+  openLocalBackup: (name: string) => call<string>('OpenLocalBackup', name),
+  openLocalBackupDir: () => call<void>('OpenLocalBackupDir'),
+  getWebDAV: () => call<WebDAVConfig>('GetWebDAV'),
+  saveWebDAV: (c: WebDAVConfig) => call<void>('SaveWebDAV', c),
+  testWebDAV: (c: WebDAVConfig) => call<void>('TestWebDAV', c),
+  getWebDAVState: () => call<WebDAVState>('GetWebDAVState'),
+  webDAVBackupNow: () => call<string>('WebDAVBackupNow'),
+  webDAVList: () => call<WebDAVFile[]>('WebDAVList'),
+  webDAVRestore: (name: string) => call<{ path: string; password: string }>('WebDAVRestore', name),
+  startShare: (all: boolean) => call<ShareView>('StartShare', all),
+  shareStatus: () => call<{ status: string; peer?: string }>('ShareStatus'),
+  stopShare: () => call<void>('StopShare'),
+  findShares: () => call<ShareMeta[]>('FindShares'),
+  receiveShare: (host: string, code: string) => call<string>('ReceiveShare', host, code),
   setEncryption: (mode: string, password: string) => call<void>('SetEncryption', mode, password),
   unlock: (password: string) => call<void>('Unlock', password),
   restartAsAdmin: () => call<void>('RestartAsAdmin'),

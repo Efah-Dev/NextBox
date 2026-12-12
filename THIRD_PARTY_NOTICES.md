@@ -7,11 +7,11 @@ It includes or redistributes the following third-party software.
 
 | Component | Version | License | Source |
 |---|---|---|---|
-| sing-box (proxy core, `core/sing-box.exe`) | 1.14.7 (stable) | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.14.7 |
-| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab (the version sing-box 1.14.7 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
+| sing-box (proxy core, `core/sing-box.exe`) | 1.14.8 (stable) | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.14.8 |
+| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab (the version sing-box 1.14.8 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
 | Noto Sans SC (UI font, embedded in `NextBox.exe`) | 5.3.1 (@fontsource-variable) | SIL Open Font License 1.1 | https://github.com/notofonts/noto-cjk |
 
-`core/sing-box.exe` is built **without modification** from the official sing-box v1.14.7 source
+`core/sing-box.exe` is built **without modification** from the official sing-box v1.14.8 source
 (`stable` branch) by `scripts/build-core.ps1`, with fewer build tags than the official release (only the features NextBox uses). Its complete corresponding source code is available
 at the link above. The sing-box license adds: *"no derivative work may use the name or imply
 association with this application without prior consent."* NextBox is an independent project and is
@@ -33,6 +33,7 @@ The full license texts are included in the release package under `licenses/`.
 | yaml.v3 (`gopkg.in/yaml.v3`) | MIT and Apache-2.0 |
 | Gorilla WebSocket (`github.com/gorilla/websocket` v1.5.3, the gost-plugin relay) | BSD-2-Clause |
 | smux (`github.com/xtaci/smux` v1.5.50, the gost-plugin relay) | MIT |
+| rsc.io/qr (`rsc.io/qr` v0.2.0, the QR code of LAN sharing) | BSD-3-Clause |
 | Go extended libraries (`golang.org/x/sys`, `x/net`, `x/crypto`, `x/text`) | BSD-3-Clause |
 | Vue 3 (`vue`) | MIT |
 | maxminddb-golang (`github.com/oschwald/maxminddb-golang`) | ISC |

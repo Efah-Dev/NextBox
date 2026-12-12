@@ -25,7 +25,8 @@ import TargetSelect from '../../components/TargetSelect.vue'
 import AdSourceSelect from '../../components/AdSourceSelect.vue'
 import RuleSetEditor from './RuleSetEditor.vue'
 import { api, type Rule, type RouteMatch, type RouteView, type Settings } from '../../api'
-import { serviceOf } from '../../services'
+import { sceneServiceOptions, sceneServices, serviceOf } from '../../services'
+import MultiPick from '../../components/MultiPick.vue'
 import { useDragSort } from '../../drag'
 import { useCloseUp } from '../../motion/closeup'
 import {
@@ -46,6 +47,16 @@ const mirrors = [
 ]
 
 const sceneOf = (id: string) => form.scenes.find((s) => s.id === id)
+// a scene narrowed to some of its services (AI 服务: only Claude); all or
+// none picked is the whole category
+const onlyOf = (id: string) => sceneOf(id)?.only ?? []
+function setOnly(id: string, v: string[]) {
+  const sc = sceneOf(id)
+  if (!sc) return
+  const all = sceneServices[id] ?? []
+  const picked = all.filter((s) => v.includes(s))
+  sc.only = picked.length === all.length ? [] : picked
+}
 const ruleMode = computed(() => form.routeMode === 'rule')
 // how "bypass mainland China" resolves names (see ResolveDns.vue)
 const resolveLabel = computed(() =>
@@ -468,13 +479,14 @@ const verdict = computed(() => {
             v-for="(x, k) in pathItems"
             :key="rowKey(x.r)"
             class="stn"
-            :class="[stnClass(x.i + 1), pathSorter.classes(k), { android: x.r.kind === 'package', fresh: x.r === freshRule }]"
-            :style="pathSorter.style(k)"
+            :class="[stnClass(x.i + 1), { android: x.r.kind === 'package', fresh: x.r === freshRule, lifted: pathSorter.classes(k)['sort-lifted'] }]"
             @pointerdown="pathSorter.start($event, k)"
             @focusout="leaveFresh($event, x.r)"
           >
+            <!-- only the step itself moves while dragged: the numbers and
+                 the line stay, so the step slides between them -->
             <span class="no">{{ k + 2 }}</span>
-            <div class="box">
+            <div class="box" :class="pathSorter.classes(k)" :style="pathSorter.style(k)">
               <Icon class="grip" name="grip" :size="14" :stroke="3" :title="t('拖动调整顺序')" />
 
               <template v-if="x.r.kind === 'ads'">
@@ -493,7 +505,16 @@ const verdict = computed(() => {
 
               <template v-else-if="x.r.kind === 'scene'">
                 <div class="what">
-                  <b><span class="tag">{{ t('场景') }}</span>{{ sceneInfo(x.r.values[0]).label }}</b>
+                  <b><span class="tag">{{ t('场景') }}</span>{{ sceneInfo(x.r.values[0]).label }}<MultiPick
+                    v-if="sceneServices[x.r.values[0]] && sceneOf(x.r.values[0])"
+                    class="only"
+                    :model-value="onlyOf(x.r.values[0])"
+                    :options="sceneServiceOptions(x.r.values[0])"
+                    :placeholder="t('全部服务')"
+                    :title="t('只让选中的服务走这个场景')"
+                    @update:model-value="setOnly(x.r.values[0], $event)"
+                    @pointerdown.stop
+                  /></b>
                   <span class="sub">{{ skipNote(x.r) || sceneInfo(x.r.values[0]).desc }}<template v-if="x.r.values[0] === 'cn' && sceneOf('cn')?.enabled && !skipNote(x.r)"> · {{ resolveLabel }}</template></span>
                 </div>
                 <span v-if="x.r.values[0] === 'cn'" class="to to-direct">{{ t('直连') }}</span>
@@ -535,7 +556,14 @@ const verdict = computed(() => {
         <div class="scenes">
           <div v-for="sc in cardScenes" :key="sc.id" class="scene" :class="{ on: sceneOf(sc.id)?.enabled, hit: hitScene(sc.id) }">
             <div class="scene-top">
-              <b>{{ sc.label }}</b>
+              <b>{{ sc.label }}<MultiPick
+                v-if="sceneServices[sc.id] && sceneOf(sc.id)"
+                class="only"
+                :model-value="onlyOf(sc.id)"
+                :options="sceneServiceOptions(sc.id)"
+                :placeholder="t('全部服务')"
+                @update:model-value="setOnly(sc.id, $event)"
+              /></b>
               <Switch v-if="sceneOf(sc.id)" v-model="sceneOf(sc.id)!.enabled" />
             </div>
             <div class="faint small ellipsis">{{ sc.desc }}</div>
@@ -702,6 +730,22 @@ const verdict = computed(() => {
 /* the steps that can be hidden: leaving ones fade where they are (nb-list-out-abs) */
 .steps {
   position: relative;
+}
+/* the services of a scene, a small pick beside its name (MultiPick has two
+   roots, so the scope reaches it only through :deep) */
+b :deep(.only) {
+  display: inline-flex;
+  vertical-align: 1px;
+  margin-left: 8px;
+  height: 22px;
+  min-height: 22px;
+  max-width: 150px;
+  padding: 0 22px 0 8px;
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.stn.lifted {
+  z-index: 5;
 }
 .stn {
   --h: 50px;

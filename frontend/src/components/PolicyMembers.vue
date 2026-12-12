@@ -8,6 +8,7 @@
 import { computed, ref, toRef, watch } from 'vue'
 import { t } from '../i18n'
 import Flag from './Flag.vue'
+import Icon from './Icon.vue'
 import TestButton from './TestButton.vue'
 import SortChip from './SortChip.vue'
 import ResultCells from './ResultCells.vue'
@@ -70,11 +71,12 @@ function testSpd() {
       v-for="n in shown"
       :key="n.id"
       class="member"
-      :class="{ now: now === n.id, pickable: p.mode === 'select' }"
-      :title="p.mode === 'select' ? t('使用这个节点') : n.name"
+      :class="{ now: now === n.id, pickable: true, pinned: !!p.pinned && p.pinned === n.id }"
+      :title="p.mode === 'select' ? t('使用这个节点') : p.pinned === n.id ? t('已固定。点「恢复自动」让分组重新自动选择') : t('固定使用这个节点（测试照常进行）')"
       @click="emit('pick', n.id)"
     >
-      <Flag :code="n.country" :size="13" />
+      <Icon v-if="p.pinned === n.id" name="pin" :size="12" class="pin" />
+      <Flag v-else :code="n.country" :size="13" />
       <span class="ellipsis">{{ bareName(n.name) }}</span>
       <ResultCells :node="n" quiet />
     </button>
@@ -124,6 +126,9 @@ function testSpd() {
 .member.pickable:hover {
   border-color: var(--accent-line);
   color: var(--text);
+}
+.member .pin {
+  color: var(--accent);
 }
 .member.now {
   border-color: var(--accent);

@@ -200,6 +200,19 @@ html.has-bg .pages {
 }
 html.has-bg .side {
   background: color-mix(in srgb, var(--card-base) calc(var(--glass) + 8%), transparent);
+  backdrop-filter: none;
+}
+/* the blur behind the side panels (App.vue sideBlur): under the pages, so it
+   does not move or wait while they do */
+html.has-bg .pages.side-blur::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 264px;
+  backdrop-filter: blur(12px);
+  pointer-events: none;
 }
 
 /* Mica (Windows 11, Settings.mica): the window is see-through where the page

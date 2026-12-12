@@ -549,6 +549,8 @@ func clashProxy(raw map[string]any) (*Node, error) {
 		if u := p.s("username"); u != "" {
 			ob["username"], ob["password"] = u, p.s("password")
 		}
+	case "mieru":
+		return nil, errNoMieru()
 	default:
 		return nil, fmt.Errorf(i18n.T("不支持的协议 %s"), p.s("type"))
 	}

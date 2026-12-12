@@ -169,6 +169,9 @@ type Scene struct {
 	ID      string `json:"id"`
 	Enabled bool   `json:"enabled"`
 	Target  string `json:"target"`
+	// Only picks some services of the scene (config.SceneDef.Services) by
+	// their IDs; empty = the whole category.
+	Only []string `json:"only,omitempty"`
 }
 
 // DefaultScenes lists every scene in display order with its default state.
@@ -192,6 +195,7 @@ func mergeScenes(have []Scene) []Scene {
 	for i, d := range out {
 		if s, ok := byID[d.ID]; ok {
 			out[i].Enabled = s.Enabled
+			out[i].Only = s.Only
 			if s.Target != "" && d.ID != "cn" { // bypassing mainland China always goes direct
 				out[i].Target = s.Target
 			}
@@ -595,6 +599,10 @@ type Policy struct {
 	// Selected is the member chosen by the user (PolicySelect), or the one the
 	// last download test picked (PolicySpeed), which a new connection starts with.
 	Selected int64 `json:"selected,omitempty"`
+	// Pinned is the member the user fixed in an automatic group (v2.7): the
+	// group keeps it while the tests go on, until the user lets go or it
+	// fails twice in a row. 0 = none.
+	Pinned int64 `json:"pinned,omitempty"`
 	// Interval is how often (minutes) an automatic group tests its members;
 	// 0 = DefaultPolicyInterval.
 	Interval int `json:"interval,omitempty"`
@@ -648,6 +656,9 @@ func (p Policy) Automatic() bool {
 // Picked reports whether NextBox picks the member itself (a selector it
 // moves) rather than the core (a urltest): download speed and fallback.
 func (p Policy) Picked() bool { return p.Mode == PolicySpeed || p.Mode == PolicyFallback }
+
+// IsPinned reports whether the user fixed a member of this automatic group.
+func (p Policy) IsPinned() bool { return p.Pinned != 0 && p.Automatic() }
 
 // TestInterval is how often (minutes) an automatic policy group tests its
 // members (when it is not on a daily schedule).

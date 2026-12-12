@@ -573,6 +573,7 @@ onMounted(() => {
             <div class="label"><span class="hint">{{ t('支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址') }}</span></div>
             <div class="control"><input v-model.lazy="form.directDns" class="input mono" placeholder="https://223.5.5.5/dns-query" /></div>
           </div>
+          <p v-if="/^[a-z0-9]+:\/\/[^/\d]*[a-z][^/]*/i.test(form.directDns)" class="faint dns-boot">{{ t('写成域名的 DNS 会先用 DNS 复写里给它写的 IP；没写时用 223.5.5.5 查它自己的地址') }}</p>
         </Reveal>
         <div class="form-row">
           <div class="label">{{ t('启用 IPv6') }}</div>
@@ -763,6 +764,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.dns-boot {
+  margin: -4px 0 8px;
+  font-size: 11.5px;
+  text-align: right;
+}
 .nav {
   flex: 1;
   min-height: 0;

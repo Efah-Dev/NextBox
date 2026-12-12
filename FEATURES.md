@@ -67,7 +67,7 @@
 
 | | |
 |---|---|
-| 版本 | **sing-box 1.14.7**，`stable` 分支（标签 [`v1.14.7`](https://github.com/SagerNet/sing-box/tree/v1.14.7)） |
+| 版本 | **sing-box 1.14.8**，`stable` 分支（标签 [`v1.14.8`](https://github.com/SagerNet/sing-box/tree/v1.14.8)） |
 | 编译环境 | Go 1.27.3，`windows/amd64`，CGO 关闭 |
 | 编译标签 | `with_gvisor, with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
 
@@ -135,6 +135,7 @@ NextBox 生成 sing-box **1.12 及以上**格式的配置，可以把 `core/` �
 
 ## 各版本新增
 
+- **2.7.0**：分组代理固定节点、局域网分享、WebDAV 备份、本机自动备份、节点出站网卡、场景单独选服务、记住搜索和窗口大小、sing-box 1.14.8
 - **2.6.0**：智能解析、DNS 查询路径、分组代理卡片测速排序、日志复制、应用内更新、解锁检测、WARP 节点、Snell、规则指定单个节点、屏蔽广告规则来源、启动页信息卡片、节点域名 DNS、sing-box 1.14.7
 - **2.5.0**：托盘菜单、全局快捷键、拖入导入、网格视图、下载测速、用分组代理连接、sing-box 1.14.5
 - **2.4.0**：Clash 订阅转换、订阅专属 DNS、DNS 复写、连接页右键加入规则、测速后按延迟排序、更新订阅保留顺序、备份包含外观

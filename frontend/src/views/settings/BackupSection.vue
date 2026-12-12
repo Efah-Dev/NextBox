@@ -12,6 +12,51 @@ import { api, type BackupInfo } from '../../api'
 import { loadProfiles, state } from '../../state'
 import { confirmDialog, promptDialog, run, toast } from '../../util'
 import { refreshPolicies } from '../../policies'
+import WebDAVDialog from '../../components/WebDAVDialog.vue'
+import RestoreDialog from '../../components/RestoreDialog.vue'
+import ShareDialog from '../../components/ShareDialog.vue'
+import ReceiveDialog from '../../components/ReceiveDialog.vue'
+import { patchSettings } from '../../state'
+import { agoText } from '../../util'
+
+// ---- backups kept for you: this computer (daily), WebDAV ----
+const localOn = computed({
+  get: () => !state.app?.settings.noLocalBackup,
+  set: (v) => run(() => patchSettings({ noLocalBackup: !v })),
+})
+const restoreFrom = ref<'local' | 'webdav'>('local')
+const restoreOpen = ref(false)
+function restore(from: 'local' | 'webdav') {
+  restoreFrom.value = from
+  restoreOpen.value = true
+}
+const webdavOpen = ref(false)
+const webdav = reactive({ ready: false, auto: '', last: 0, error: '', busy: false })
+async function loadWebDAV() {
+  try {
+    const [c, st] = await Promise.all([api.getWebDAV(), api.getWebDAVState()])
+    Object.assign(webdav, { ready: !!c.url, auto: c.auto ?? '', last: st.last, error: st.error })
+  } catch {
+    /* not there yet */
+  }
+}
+loadWebDAV()
+async function backupNow() {
+  webdav.busy = true
+  await run(() => api.webDAVBackupNow(), t('已备份到 WebDAV'))
+  webdav.busy = false
+  loadWebDAV()
+}
+const webdavNote = computed(() => {
+  if (!webdav.ready) return t('坚果云、Nextcloud、群晖等，手机和电脑可以互相恢复')
+  if (webdav.error) return t('上次备份失败：{0}', webdav.error)
+  const auto = webdav.auto === 'change' ? t('改动后自动备份') : webdav.auto === 'daily' ? t('每天自动备份') : t('手动备份')
+  return webdav.last ? t('{0} · 上次备份 {1}', auto, agoText(webdav.last)) : auto
+})
+
+// ---- 局域网分享 ----
+const shareOpen = ref(false)
+const receiveOpen = ref(false)
 
 
 // ---- encryption at rest ----
@@ -99,8 +144,8 @@ watch(
   },
   { immediate: true },
 )
-function openFile(path: string) {
-  Object.assign(imp, { path, password: '', info: null, error: '', busy: false, replace: false })
+function openFile(path: string, password = '') {
+  Object.assign(imp, { path, password, info: null, error: '', busy: false, replace: false })
   importOpen.value = true
   inspect()
 }
@@ -154,6 +199,30 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
       </div>
     </div>
     <div class="form-row">
+      <div class="label">{{ t('本机自动备份') }}<span class="hint">{{ t('每天第一次运行时保存一份，保留最近 7 份') }}</span></div>
+      <div class="control">
+        <button class="btn small" @click="restore('local')"><Icon name="backup" :size="13" /> {{ t('恢复…') }}</button>
+        <Switch v-model="localOn" />
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="label">WebDAV<span class="hint" :class="{ bad: !!webdav.error }">{{ webdavNote }}</span></div>
+      <div class="control">
+        <template v-if="webdav.ready">
+          <button class="btn small" @click="restore('webdav')"><Icon name="cloud" :size="13" /> {{ t('恢复…') }}</button>
+          <button class="btn small" :disabled="webdav.busy" @click="backupNow"><Icon name="upload" :size="13" :class="{ spin: webdav.busy }" /> {{ t('立即备份') }}</button>
+        </template>
+        <button class="btn small" @click="webdavOpen = true"><Icon name="settings" :size="13" /> {{ webdav.ready ? t('设置') : t('设置…') }}</button>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="label">{{ t('局域网分享') }}<span class="hint">{{ t('同一个局域网里，电脑和手机直接互传配置') }}</span></div>
+      <div class="control">
+        <button class="btn small" @click="receiveOpen = true"><Icon name="download" :size="13" /> {{ t('从手机接收') }}</button>
+        <button class="btn small" @click="shareOpen = true"><Icon name="qr" :size="13" /> {{ t('分享到手机') }}</button>
+      </div>
+    </div>
+    <div class="form-row">
       <div class="label">{{ t('加密保存节点和订阅') }}<span class="hint">{{ t('防止 profiles.json 被直接读取') }}</span></div>
       <div class="control"><span class="spacer" /><Switch v-model="encOn" /></div>
     </div>
@@ -178,6 +247,11 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
         {{ t('加密能防止别人拷走文件夹、网盘同步或误发文件时泄露节点；防不了已在这台电脑上运行的恶意软件。内核配置不再写入磁盘。') }}
       </p>
     </div>
+
+    <WebDAVDialog v-model="webdavOpen" @saved="loadWebDAV" />
+    <RestoreDialog v-model="restoreOpen" :source="restoreFrom" @pick="(path, pw) => openFile(path, pw)" />
+    <ShareDialog v-model="shareOpen" />
+    <ReceiveDialog v-model="receiveOpen" @pick="(path) => openFile(path)" />
 
     <!-- export -->
     <Modal v-model="exportOpen" :title="t('导出配置')" :width="460">
@@ -259,6 +333,9 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
 </template>
 
 <style scoped>
+.hint.bad {
+  color: var(--bad);
+}
 .modes {
   display: flex;
   flex-direction: column;

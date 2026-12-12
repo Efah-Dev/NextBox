@@ -402,6 +402,7 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 		if prev, ok := old[p.Type+"|"+p.Name]; ok {
 			p.ID = prev.ID
 			p.Upload, p.Download = prev.Upload, prev.Download
+			p.Interface = prev.Interface
 			// the server may have moved: keep the country and the test results
 			// only for an unchanged outbound
 			if sameOutbound(prev.Outbound, p.Outbound) {
@@ -744,6 +745,18 @@ func (s *Store) DeletePolicy(id int64) error {
 }
 
 // SetPolicySelected records the node chosen in a policy group in select mode.
+// SetPolicyPinned fixes a member of an automatic policy group; 0 lets go.
+func (s *Store) SetPolicyPinned(id, node int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.policyLocked(id)
+	if p == nil {
+		return errors.New(i18n.T("分组代理不存在"))
+	}
+	p.Pinned = node
+	return s.saveDataLocked()
+}
+
 func (s *Store) SetPolicySelected(id, node int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -822,6 +835,18 @@ func (s *Store) UseSubscriptionDNS(id int64, on bool) error {
 	if g.Clash.SubDNS {
 		d := *g.SuggestedDNS
 		g.DNS = &d
+	}
+	return s.saveDataLocked()
+}
+
+// SetInterface sets the network adapter of nodes ("" = the default one).
+func (s *Store) SetInterface(ids []int64, nic string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if p := s.profileLocked(id); p != nil && !p.IsChain() {
+			p.Interface = nic
+		}
 	}
 	return s.saveDataLocked()
 }

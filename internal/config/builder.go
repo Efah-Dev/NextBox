@@ -64,6 +64,9 @@ type Input struct {
 	// DNSTrace, when set, receives the DNS query path (dnspath.go): the
 	// steps of the DNS rules made, in order.
 	DNSTrace *[]DNSStep
+	// MissingNIC, when set, gets the names of the nodes bound to a network
+	// adapter this computer does not have now (they use the default one).
+	MissingNIC *[]string
 }
 
 // TagProbe is the inbound of the home page's exit check: a local proxy port
@@ -140,6 +143,7 @@ func Build(in Input) (map[string]any, error) {
 				}
 				continue // a node that cannot be used: leave it out
 			}
+			bindInterface(obs, n, nodeInterface(n, in.Member), in.MissingNIC)
 			if err := nodes.apply(obs, groups); err != nil {
 				return nil, err
 			}
@@ -189,7 +193,16 @@ func Build(in Input) (map[string]any, error) {
 			policyTags[pi.Policy.ID] = tag
 			// a download-speed group is a selector too: NextBox tests it and
 			// picks its member (autotest.Choose), starting from the last pick
-			if pi.Policy.Mode == store.PolicySelect || pi.Policy.Picked() {
+			// so is a group with a member the user fixed
+			pinned := false
+			if pi.Policy.IsPinned() {
+				for _, m := range ordered {
+					if m.ID == pi.Policy.Pinned {
+						def, pinned = tags[m.ID], true
+					}
+				}
+			}
+			if pi.Policy.Mode == store.PolicySelect || pi.Policy.Picked() || pinned {
 				if def == "" {
 					def = members[0]
 				}
@@ -540,7 +553,7 @@ func Build(in Input) (map[string]any, error) {
 			"rules":                   routeRules,
 			"rule_set":                ruleSets,
 			"final":                   final,
-			"auto_detect_interface":   true,
+			"auto_detect_interface":   bindDefault(s),
 			"find_process":            s.FindProcess || usesProcess(entries),
 			"default_domain_resolver": TagDNSDirect,
 		},
@@ -552,6 +565,7 @@ func Build(in Input) (map[string]any, error) {
 			"cache_file": cacheFile,
 		},
 	}
+	withBootstrap(cfg, s.DNSOverrides)
 	withEndpoints(cfg)
 	if err := withGost(cfg); err != nil {
 		return nil, err
@@ -936,6 +950,7 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		if err != nil {
 			return nil, err
 		}
+		bindInterface(obs, n, nodeInterface(n, member), nil)
 		if err := resolve.apply(obs, groups); err != nil {
 			return nil, err
 		}
@@ -964,13 +979,24 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		"route": map[string]any{
 			"rules":                   rules,
 			"final":                   TagDirect,
-			"auto_detect_interface":   true,
+			"auto_detect_interface":   bindDefault(s),
 			"default_domain_resolver": TagDNSDirect,
 		},
 		"experimental": map[string]any{
 			"clash_api": map[string]any{"external_controller": clashAPI, "secret": secret},
 		},
 	}
+	// with the TUN on, the system's default route is the TUN: the tests bind
+	// to the adapter behind it, or their connections would go through the
+	// running core (and its fake addresses)
+	if s.TunEnabled {
+		if nic := physicalDefault(); nic != "" {
+			route := cfg["route"].(map[string]any)
+			delete(route, "auto_detect_interface")
+			route["default_interface"] = nic
+		}
+	}
+	withBootstrap(cfg, s.DNSOverrides)
 	withEndpoints(cfg)
 	if err := withGost(cfg); err != nil {
 		return nil, err
@@ -1083,7 +1109,15 @@ func AutoTestGroups(in Input, cfg map[string]any) []autotest.Group {
 			continue
 		}
 		g := autotest.Group{Tag: tag, Policy: p.ID, Every: time.Duration(p.TestInterval()) * time.Minute, Times: p.DailyTimes()}
-		if p.Picked() {
+		pinned := false
+		if p.IsPinned() {
+			for _, m := range pi.Members {
+				if t := ntags[m.ID]; m.ID == p.Pinned && t != "" && inConfig[t] {
+					pinned = true
+				}
+			}
+		}
+		if p.Picked() || pinned {
 			g.Speed, g.Fallback = p.Mode == store.PolicySpeed, p.Mode == store.PolicyFallback
 			g.Members = map[int64]string{}
 			for _, m := range pi.Members {
@@ -1093,6 +1127,9 @@ func AutoTestGroups(in Input, cfg map[string]any) []autotest.Group {
 				}
 			}
 			_, g.HasPick = g.Members[p.Selected]
+			if pinned {
+				g.Pinned = p.Pinned
+			}
 		}
 		// every automatic group is tested right after connecting: until its
 		// first test the core uses what the last results said (startMembers)

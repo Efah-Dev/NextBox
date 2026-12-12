@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import Modal from '../components/Modal.vue'
 import Switch from '../components/Switch.vue'
 import Segmented from '../components/Segmented.vue'
+import NicSelect from '../components/NicSelect.vue'
 import { api, type Outbound, type Profile } from '../api'
 import { run, typeName } from '../util'
 import { nodesAdded } from '../state'
@@ -107,6 +108,7 @@ const types = Object.keys(protocolFields)
 
 const mode = ref<'form' | 'json'>('form')
 const name = ref('')
+const nic = ref('')
 const ob = ref<Outbound>({})
 const jsonText = ref('')
 const jsonError = ref('')
@@ -116,6 +118,7 @@ watch(open, (v) => {
   mode.value = 'form'
   jsonError.value = ''
   name.value = props.profile?.name ?? ''
+  nic.value = props.profile?.interface ?? ''
   ob.value = props.profile
     ? JSON.parse(JSON.stringify(props.profile.outbound))
     : { type: 'vless', server: '', server_port: 443, uuid: '' }
@@ -234,8 +237,8 @@ const modeModel = computed({ get: () => mode.value, set: switchMode })
 async function save() {
   if (mode.value === 'json' && !applyJSON()) return
   const p: Profile = props.profile
-    ? { ...props.profile, name: name.value, outbound: ob.value }
-    : { id: 0, groupId: props.groupId, name: name.value, type: ob.value.type, outbound: ob.value, latency: 0, upload: 0, download: 0 }
+    ? { ...props.profile, name: name.value, outbound: ob.value, interface: nic.value }
+    : { id: 0, groupId: props.groupId, name: name.value, type: ob.value.type, outbound: ob.value, interface: nic.value, latency: 0, upload: 0, download: 0 }
   const r = await run(() => api.saveProfile(p), t('已保存'))
   if (!r) return
   open.value = false
@@ -314,6 +317,13 @@ async function save() {
       <div v-if="jsonError" class="error">{{ jsonError }}</div>
     </template>
 
+    <div class="section">
+      <div class="form-row">
+        <div class="label">{{ t('出站网卡') }}<div class="faint hint">{{ t('多块网卡（如电信和移动两条宽带）时，指定这个节点走哪一块') }}</div></div>
+        <div class="control"><NicSelect v-model="nic" /></div>
+      </div>
+    </div>
+
     <template #footer>
       <button class="btn" @click="open = false">{{ t('取消') }}</button>
       <button class="btn primary" @click="save">{{ t('保存') }}</button>
@@ -366,5 +376,10 @@ async function save() {
   margin-top: 8px;
   color: var(--bad);
   font-size: 12px;
+}
+.hint {
+  font-size: 11.5px;
+  font-weight: 400;
+  margin-top: 2px;
 }
 </style>
