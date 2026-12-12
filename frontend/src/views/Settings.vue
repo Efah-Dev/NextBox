@@ -600,8 +600,18 @@ onMounted(() => {
           </div>
         </div>
         <div class="form-row">
-          <div class="label">{{ t('通过代理更新订阅') }}<span class="hint">{{ t('仅在已连接时生效') }}</span></div>
-          <div class="control"><Switch v-model="form.subUpdateByProxy" /></div>
+          <div class="label">{{ t('获取订阅') }}<span class="hint">{{ t('自动：已连接时经代理，失败再直连') }}</span></div>
+          <div class="control">
+            <Segmented
+              :model-value="form.subFetch || (form.subUpdateByProxy ? 'proxy' : '')"
+              :options="[
+                { value: '', label: t('自动') },
+                { value: 'direct', label: t('总是直连') },
+                { value: 'proxy', label: t('总是经代理') },
+              ]"
+              @update:model-value="(v: string) => ((form.subFetch = v), (form.subUpdateByProxy = v === 'proxy'))"
+            />
+          </div>
         </div>
         <div class="form-row">
           <div class="label">{{ t('托盘菜单显示的分组') }}<span class="hint">{{ t('不勾的分组不出现在托盘菜单里') }}</span></div>

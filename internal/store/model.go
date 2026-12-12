@@ -109,6 +109,9 @@ type Group struct {
 	// has no usage keeps the old one, which the apps then show with its age.
 	UsageAt int64 `json:"usageAt,omitempty"`
 	Default bool  `json:"default,omitempty"` // placeholder group created automatically
+	// Excluded are nodes of the subscription ("type|name") the user deleted as
+	// dead and asked not to bring back: updates leave them out (v2.7).
+	Excluded []string `json:"excluded,omitempty"`
 	// ManualOrder is set when the nodes of a subscription were reordered by
 	// hand (dragged or sorted), so that an update can ask before resetting it.
 	ManualOrder bool `json:"manualOrder,omitempty"`
@@ -340,6 +343,10 @@ type Settings struct {
 
 	SubUserAgent     string `json:"subUserAgent"`
 	SubUpdateByProxy bool   `json:"subUpdateByProxy"`
+	// SubFetch is how subscriptions are downloaded (v2.7): "" (auto: through
+	// the proxy while connected, direct if that fails), "direct" or "proxy"
+	// (while connected). SubUpdateByProxy of earlier versions means "proxy".
+	SubFetch string `json:"subFetch,omitempty"`
 	SubAutoUpdate    bool   `json:"subAutoUpdate"`   // refresh subscriptions in the background
 	SubUpdateHours   int    `json:"subUpdateHours"`  // ... once they are older than this
 	AutoCheckUpdate  bool   `json:"autoCheckUpdate"` // before 2.6.0; see UpdateMode

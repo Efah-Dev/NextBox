@@ -1,6 +1,10 @@
 // Package lanshare passes a backup from one NextBox to another on the same
 // network, without any server in between (局域网分享).
 //
+// A computer always connects out (its firewall would stop a phone coming
+// in): a phone shares (the computer fetches) or waits to receive (the
+// computer pushes, ModeReceive).
+//
 // The sharing side serves the backup once, sealed with a key made from a
 // six-digit code and, when the other side scans a QR code, a random secret
 // in it. It answers discovery broadcasts so that a computer can list the
@@ -48,15 +52,17 @@ const (
 
 // Meta describes a share, before the code is given.
 type Meta struct {
-	App      string  `json:"app"`
-	ID       string  `json:"id"`
-	Device   string  `json:"device"`
-	Platform string  `json:"platform"` // "windows" or "android"
-	Port     int     `json:"port"`
-	Salt     string  `json:"salt"`
-	Secret   bool    `json:"secret"` // the key needs the secret of the QR code too
-	Summary  Summary `json:"summary"`
-	Host     string  `json:"host,omitempty"` // filled in by Discover: where it answered from
+	App      string   `json:"app"`
+	ID       string   `json:"id"`
+	Device   string   `json:"device"`
+	Platform string   `json:"platform"` // "windows" or "android"
+	Port     int      `json:"port"`
+	Addrs    []string `json:"addrs"` // the device's LAN addresses
+	Mode     string   `json:"mode"`  // ModeShare or ModeReceive
+	Salt     string   `json:"salt"`
+	Secret   bool     `json:"secret"` // the key needs the secret of the QR code too
+	Summary  Summary  `json:"summary"`
+	Host     string   `json:"host,omitempty"` // filled in by Discover: where it answered from
 }
 
 // Summary is what the share holds, to show before taking it.
@@ -67,6 +73,12 @@ type Summary struct {
 	Rules    int  `json:"rules"`
 	Settings bool `json:"settings"`
 }
+
+// What a device on the network offers.
+const (
+	ModeShare   = "share"   // it serves a backup (Fetch)
+	ModeReceive = "receive" // it waits for one (Push)
+)
 
 // Status of a share.
 const (
@@ -85,23 +97,47 @@ type Share struct {
 	Addrs   []string  `json:"addrs"` // this device's LAN addresses
 	Expires time.Time `json:"expires"`
 
-	meta   Meta
-	sealed []byte
-	key    []byte
-	srv    *http.Server
-	udp    net.PacketConn
-	mu     sync.Mutex
-	status string
-	tries  int
-	peer   string
-	done   chan struct{}
-	once   sync.Once
+	meta     Meta
+	sealed   []byte
+	received []byte // ModeReceive: what was pushed
+	key      []byte
+	srv      *http.Server
+	udp      net.PacketConn
+	mu       sync.Mutex
+	status   string
+	tries    int
+	peer     string
+	done     chan struct{}
+	once     sync.Once
 }
 
 // Start opens a share of data. withSecret puts a random secret in the QR
 // code (the other side scans it); without it the code alone opens it (the
 // other side types it).
 func Start(data []byte, sum Summary, device, platform string, withSecret bool) (*Share, error) {
+	return start(ModeShare, data, sum, device, platform, withSecret, nil)
+}
+
+// StartWith is Start with the device's LAN addresses given (Android cannot
+// list its interfaces; nil looks them up).
+func StartWith(data []byte, sum Summary, device, platform string, withSecret bool, addrs []string) (*Share, error) {
+	return start(ModeShare, data, sum, device, platform, withSecret, addrs)
+}
+
+// Receive waits for another NextBox to push a backup with the code shown
+// here (a computer sending to a phone). Received gives it once Done.
+func Receive(device, platform string, addrs []string) (*Share, error) {
+	return start(ModeReceive, nil, Summary{}, device, platform, false, addrs)
+}
+
+// Received is what was pushed to a receiving share (nil before).
+func (s *Share) Received() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.received
+}
+
+func start(mode string, data []byte, sum Summary, device, platform string, withSecret bool, addrs []string) (*Share, error) {
 	code, err := randomCode()
 	if err != nil {
 		return nil, err
@@ -122,23 +158,32 @@ func Start(data []byte, sum Summary, device, platform string, withSecret bool) (
 	if err != nil {
 		return nil, err
 	}
-	sealed, err := seal(key, data)
-	if err != nil {
-		return nil, err
+	var sealed []byte
+	if mode == ModeShare {
+		if sealed, err = seal(key, data); err != nil {
+			return nil, err
+		}
+	}
+	if len(addrs) == 0 {
+		addrs = LocalAddrs()
+	}
+	if addrs == nil {
+		addrs = []string{}
 	}
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
 		return nil, err
 	}
 	s := &Share{
-		Code: code, Secret: secret, Port: ln.Addr().(*net.TCPAddr).Port, Addrs: LocalAddrs(),
+		Code: code, Secret: secret, Port: ln.Addr().(*net.TCPAddr).Port, Addrs: addrs,
 		Expires: time.Now().Add(TTL), sealed: sealed, key: key, status: Waiting, done: make(chan struct{}),
 	}
-	s.meta = Meta{App: "NextBox", ID: hex.EncodeToString(id), Device: device, Platform: platform, Port: s.Port,
+	s.meta = Meta{App: "NextBox", ID: hex.EncodeToString(id), Device: device, Platform: platform, Port: s.Port, Addrs: addrs, Mode: mode,
 		Salt: base64.RawURLEncoding.EncodeToString(salt), Secret: withSecret, Summary: sum}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/nb/meta", s.serveMeta)
 	mux.HandleFunc("/nb/data", s.serveData)
+	mux.HandleFunc("/nb/push", s.servePush)
 	s.srv = &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go s.srv.Serve(ln)
 	// discovery: a port of its own; a second share on this device just is
@@ -159,12 +204,13 @@ func Start(data []byte, sum Summary, device, platform string, withSecret bool) (
 
 // URI is what the QR code holds: the first address, the code and the secret.
 func (s *Share) URI() string {
-	host := "127.0.0.1"
-	if len(s.Addrs) > 0 {
-		host = s.Addrs[0]
-	}
 	q := url.Values{}
-	q.Set("h", net.JoinHostPort(host, strconv.Itoa(s.Port)))
+	for _, a := range s.Addrs {
+		q.Add("h", net.JoinHostPort(a, strconv.Itoa(s.Port)))
+	}
+	if len(s.Addrs) == 0 {
+		q.Set("h", net.JoinHostPort("127.0.0.1", strconv.Itoa(s.Port)))
+	}
 	q.Set("c", s.Code)
 	if s.Secret != "" {
 		q.Set("k", s.Secret)
@@ -212,7 +258,7 @@ func (s *Share) serveMeta(w http.ResponseWriter, r *http.Request) {
 
 func (s *Share) serveData(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	if s.status != Waiting {
+	if s.status != Waiting || s.meta.Mode != ModeShare {
 		s.mu.Unlock()
 		http.Error(w, "gone", http.StatusGone)
 		return
@@ -235,6 +281,51 @@ func (s *Share) serveData(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Write(s.sealed)
+	s.finish(Done)
+}
+
+// servePush takes the backup a computer sends to a receiving share.
+func (s *Share) servePush(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "post", http.StatusMethodNotAllowed)
+		return
+	}
+	s.mu.Lock()
+	if s.status != Waiting || s.meta.Mode != ModeReceive {
+		s.mu.Unlock()
+		http.Error(w, "gone", http.StatusGone)
+		return
+	}
+	want := proof(s.key, s.meta.ID)
+	got, _ := hex.DecodeString(r.URL.Query().Get("proof"))
+	if !hmac.Equal(want, got) {
+		s.tries++
+		left := MaxTries - s.tries
+		s.mu.Unlock()
+		if left <= 0 {
+			s.finish(Failed)
+		}
+		w.Header().Set("X-Tries-Left", strconv.Itoa(max(left, 0)))
+		http.Error(w, "wrong code", http.StatusForbidden)
+		return
+	}
+	s.mu.Unlock()
+	sealed, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+	if err != nil {
+		http.Error(w, "read", http.StatusBadRequest)
+		return
+	}
+	plain, err := open(s.key, sealed)
+	if err != nil {
+		http.Error(w, "damaged", http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	s.received = plain
+	s.status = Done
+	s.peer, _, _ = net.SplitHostPort(r.RemoteAddr)
+	s.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 	s.finish(Done)
 }
 
@@ -289,7 +380,20 @@ func Discover(ctx context.Context, wait time.Duration) ([]Meta, error) {
 	return out, nil
 }
 
-// ParseURI reads a QR code made by URI.
+// ParseURIHosts reads a QR code made by URI: every address it names.
+func ParseURIHosts(s string) (hosts []string, code, secret string, ok bool) {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, scheme+"?") {
+		return nil, "", "", false
+	}
+	q, err := url.ParseQuery(strings.TrimPrefix(s, scheme+"?"))
+	if err != nil || len(q["h"]) == 0 || len(q.Get("c")) != 6 {
+		return nil, "", "", false
+	}
+	return q["h"], q.Get("c"), q.Get("k"), true
+}
+
+// ParseURI reads a QR code made by URI (its first address).
 func ParseURI(s string) (host, code, secret string, ok bool) {
 	s = strings.TrimSpace(s)
 	if !strings.HasPrefix(s, scheme+"?") {
@@ -326,11 +430,101 @@ func Inspect(ctx context.Context, host string) (Meta, error) {
 	return m, nil
 }
 
+// Reach asks each of hosts in turn (a device's addresses, its first
+// reachable one wins) what it offers.
+func Reach(ctx context.Context, hosts []string) (Meta, error) {
+	var last error = errors.New(i18n.T("连不上对方：请确认两台设备在同一个局域网，对方还在分享"))
+	for _, h := range hosts {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		c, cancel := context.WithTimeout(ctx, 4*time.Second)
+		m, err := Inspect(c, h)
+		cancel()
+		if err == nil {
+			return m, nil
+		}
+		last = err
+	}
+	return Meta{}, last
+}
+
+// hostsOf is where a device can be reached: the address it answered from,
+// then the others it named.
+func hostsOf(m Meta) []string {
+	out := []string{m.Host}
+	for _, a := range m.Addrs {
+		h := net.JoinHostPort(a, strconv.Itoa(m.Port))
+		if h != m.Host {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// HostsOf lists where a found device can be reached.
+func HostsOf(m Meta) []string { return hostsOf(m) }
+
+// Push sends data to a receiving device (one of hosts) with the code it
+// shows.
+func Push(ctx context.Context, hosts []string, code string, data []byte) (Meta, error) {
+	m, err := Reach(ctx, hosts)
+	if err != nil {
+		return m, err
+	}
+	if m.Mode != ModeReceive {
+		return m, errors.New(i18n.T("对方没有在等待接收"))
+	}
+	salt, err := base64.RawURLEncoding.DecodeString(m.Salt)
+	if err != nil {
+		return m, errors.New(i18n.T("对方不是 NextBox 的分享"))
+	}
+	key, err := deriveKey(strings.ReplaceAll(strings.TrimSpace(code), " ", ""), "", salt)
+	if err != nil {
+		return m, err
+	}
+	sealed, err := seal(key, data)
+	if err != nil {
+		return m, err
+	}
+	u := "http://" + m.Host + "/nb/push?proof=" + hex.EncodeToString(proof(key, m.ID))
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(string(sealed)))
+	resp, err := client().Do(req)
+	if err != nil {
+		return m, errors.New(i18n.T("连不上对方：请确认两台设备在同一个局域网，对方还在分享"))
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusNoContent, http.StatusOK:
+		return m, nil
+	case http.StatusForbidden:
+		if resp.Header.Get("X-Tries-Left") == "0" {
+			return m, errors.New(i18n.T("配对码输错太多次，这次分享已作废"))
+		}
+		return m, fmt.Errorf(i18n.T("配对码不对（还能试 %s 次）"), resp.Header.Get("X-Tries-Left"))
+	default:
+		return m, errors.New(i18n.T("对方的分享已结束"))
+	}
+}
+
+// FetchAny is Fetch trying each of hosts.
+func FetchAny(ctx context.Context, hosts []string, code, secret string) ([]byte, Meta, error) {
+	m, err := Reach(ctx, hosts)
+	if err != nil {
+		return nil, m, err
+	}
+	return Fetch(ctx, m.Host, code, secret)
+}
+
 // Fetch takes the backup of the share at host with code (and the QR secret).
 func Fetch(ctx context.Context, host, code, secret string) ([]byte, Meta, error) {
 	m, err := Inspect(ctx, host)
 	if err != nil {
 		return nil, m, err
+	}
+	if m.Mode == ModeReceive {
+		return nil, m, errors.New(i18n.T("对方在等待接收，不是在分享"))
 	}
 	if m.Secret && secret == "" {
 		return nil, m, errors.New(i18n.T("这个分享需要扫码导入"))

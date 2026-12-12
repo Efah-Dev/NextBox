@@ -14,8 +14,7 @@ import { confirmDialog, promptDialog, run, toast } from '../../util'
 import { refreshPolicies } from '../../policies'
 import WebDAVDialog from '../../components/WebDAVDialog.vue'
 import RestoreDialog from '../../components/RestoreDialog.vue'
-import ShareDialog from '../../components/ShareDialog.vue'
-import ReceiveDialog from '../../components/ReceiveDialog.vue'
+import LanDialog from '../../components/LanDialog.vue'
 import { patchSettings } from '../../state'
 import { agoText } from '../../util'
 
@@ -48,15 +47,19 @@ async function backupNow() {
   loadWebDAV()
 }
 const webdavNote = computed(() => {
-  if (!webdav.ready) return t('坚果云、Nextcloud、群晖等，手机和电脑可以互相恢复')
+  if (!webdav.ready) return t('坚果云、Nextcloud、群晖等，手机和电脑可互相恢复')
   if (webdav.error) return t('上次备份失败：{0}', webdav.error)
   const auto = webdav.auto === 'change' ? t('改动后自动备份') : webdav.auto === 'daily' ? t('每天自动备份') : t('手动备份')
   return webdav.last ? t('{0} · 上次备份 {1}', auto, agoText(webdav.last)) : auto
 })
 
 // ---- 局域网分享 ----
-const shareOpen = ref(false)
-const receiveOpen = ref(false)
+const lanOpen = ref(false)
+const lanMode = ref<'receive' | 'send'>('receive')
+function lan(mode: 'receive' | 'send') {
+  lanMode.value = mode
+  lanOpen.value = true
+}
 
 
 // ---- encryption at rest ----
@@ -218,8 +221,8 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
     <div class="form-row">
       <div class="label">{{ t('局域网分享') }}<span class="hint">{{ t('同一个局域网里，电脑和手机直接互传配置') }}</span></div>
       <div class="control">
-        <button class="btn small" @click="receiveOpen = true"><Icon name="download" :size="13" /> {{ t('从手机接收') }}</button>
-        <button class="btn small" @click="shareOpen = true"><Icon name="qr" :size="13" /> {{ t('分享到手机') }}</button>
+        <button class="btn small" @click="lan('receive')"><Icon name="download" :size="13" /> {{ t('从手机接收') }}</button>
+        <button class="btn small" @click="lan('send')"><Icon name="upload" :size="13" /> {{ t('发送到手机') }}</button>
       </div>
     </div>
     <div class="form-row">
@@ -250,8 +253,7 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
 
     <WebDAVDialog v-model="webdavOpen" @saved="loadWebDAV" />
     <RestoreDialog v-model="restoreOpen" :source="restoreFrom" @pick="(path, pw) => openFile(path, pw)" />
-    <ShareDialog v-model="shareOpen" />
-    <ReceiveDialog v-model="receiveOpen" @pick="(path) => openFile(path)" />
+    <LanDialog v-model="lanOpen" :mode="lanMode" @pick="(path) => openFile(path)" />
 
     <!-- export -->
     <Modal v-model="exportOpen" :title="t('导出配置')" :width="460">
@@ -335,6 +337,11 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
 <style scoped>
 .hint.bad {
   color: var(--bad);
+}
+/* the WebDAV note can be long: it wraps */
+.form-row > .label .hint {
+  white-space: normal;
+  overflow: visible;
 }
 .modes {
   display: flex;

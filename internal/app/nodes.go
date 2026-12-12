@@ -156,18 +156,25 @@ func (a *App) UpdateSubscription(groupID int64) (string, error) {
 	return a.applySubscription(groupID, res)
 }
 
-// fetchSubscription downloads a subscription with the group's User-Agent
-// (or the default one), through the core when the settings say so.
+// fetchSubscription downloads a subscription with the group's User-Agent.
+// While connected it goes through the proxy (a subscription site may be
+// blocked here), and directly when that fails; Settings.SubFetch can make
+// it always direct or always proxied.
 func (a *App) fetchSubscription(url, userAgent string) (*sub.Result, error) {
 	s := a.store.Settings()
-	if userAgent == "" {
-		userAgent = s.SubUserAgent
+	mode := s.SubFetch
+	if mode == "" && s.SubUpdateByProxy {
+		mode = "proxy"
 	}
-	proxy := ""
-	if s.SubUpdateByProxy && a.isRunning() {
-		proxy = "http://" + proxyAddr(s)
+	if mode == "direct" || !a.isRunning() {
+		return sub.Fetch(a.ctx, url, userAgent, "")
 	}
-	return sub.Fetch(a.ctx, url, userAgent, proxy)
+	res, err := sub.Fetch(a.ctx, url, userAgent, "http://"+proxyAddr(s))
+	if err != nil && mode == "" {
+		a.log(i18n.T("经代理获取订阅失败，改为直连: ") + err.Error())
+		return sub.Fetch(a.ctx, url, userAgent, "")
+	}
+	return res, err
 }
 
 // applySubscription puts a downloaded subscription into its group.
@@ -363,17 +370,6 @@ func (a *App) runningNode() int64 {
 		return 0
 	}
 	return a.runningID
-}
-
-// DeleteUnavailable removes nodes whose last latency test failed.
-func (a *App) DeleteUnavailable(groupID int64) (int, error) {
-	var ids []int64
-	for _, p := range a.store.Profiles(groupID) {
-		if p.Latency < 0 {
-			ids = append(ids, p.ID)
-		}
-	}
-	return len(ids), a.DeleteProfiles(ids)
 }
 
 // SortGroup sorts a group's nodes and remembers it (store.SortGroup): by a
@@ -697,4 +693,45 @@ func (a *App) SetNodesInterface(ids []int64, nic string) error {
 		go a.restartIfRunning()
 	}
 	return nil
+}
+
+// DeadNodes says what deleting the dead nodes of a group would remove: the
+// nodes whose last test failed (names, the first few) and how many nodes
+// were never tested.
+func (a *App) DeadNodes(groupID int64) map[string]any {
+	dead, untested := a.store.Dead(groupID)
+	names := []string{}
+	for i, p := range dead {
+		if i == 5 {
+			break
+		}
+		names = append(names, p.Name)
+	}
+	return map[string]any{"count": len(dead), "names": names, "untested": untested}
+}
+
+// DeleteDeadNodes deletes the nodes of a group whose last test failed;
+// exclude keeps them out of later updates of the subscription.
+func (a *App) DeleteDeadNodes(groupID int64, exclude bool) (int, error) {
+	dead, _ := a.store.Dead(groupID)
+	if len(dead) == 0 {
+		return 0, nil
+	}
+	if exclude {
+		if err := a.store.Exclude(groupID, dead); err != nil {
+			return 0, err
+		}
+	}
+	ids := make([]int64, len(dead))
+	for i, p := range dead {
+		ids[i] = p.ID
+	}
+	return len(ids), a.DeleteProfiles(ids)
+}
+
+// ReorderGroups saves the order the groups were dragged into.
+func (a *App) ReorderGroups(ids []int64) error {
+	err := a.store.ReorderGroups(ids)
+	a.emitState()
+	return err
 }

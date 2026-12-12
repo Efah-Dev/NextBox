@@ -8,7 +8,6 @@ import (
 	"nextbox/internal/clash"
 	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
-	"nextbox/internal/lanshare"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,7 +47,6 @@ type App struct {
 	nodeTags       map[int64]string     // outbound tags of every node in the running core
 	policyTags     map[int64]string     // outbound tags of the policy groups in the running core
 	pinFails       map[int64]int        // failed tests in a row of the members users fixed, by policy group
-	share          *lanshare.Share      // the open 局域网分享, see share.go
 	maximiseOnShow bool                 // the window was left maximised (winplace.go)
 	routeRules     []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
 	startedAt      time.Time

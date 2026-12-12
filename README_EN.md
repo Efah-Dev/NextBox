@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.8-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.9-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -38,22 +38,27 @@ Rules and backups work with [NextBox for Android](https://github.com/Efah-Dev/Ne
 **New**
 
 - A node can be fixed in a policy group: latency, download-speed and ordered groups let you pick a member; tests go on but the group no longer switches by itself. "Back to automatic", or two failed tests of the fixed node in a row, lets the group pick again
-- LAN sharing: Settings → Data and backup can share the configuration to a phone (scan to import) or receive from one (nearby phones that share are listed; enter the pairing code). A share lasts 5 minutes, ends after one transfer and is encrypted
+- LAN sharing: Settings → Data and backup receives a configuration from a phone or sends one to a phone (nearby phones are listed; enter the code the phone shows). The computer always connects out, so the Windows firewall is never in the way. A share lasts 5 minutes, ends after one transfer and is encrypted
 - WebDAV backups: back up now, restore from the server, or back up automatically after changes or daily; backups can be encrypted and work on phone and computer alike
-- Daily local backup: one is saved the first time NextBox runs each day, the last 7 are kept and can be restored
+- Daily local backup: one is saved the first time NextBox runs each day; the last 7 are kept and can be restored or deleted
 - Nodes can use a given network adapter (node editor, or several at once), for computers with more than one connection
-- The "AI services" and "Streaming" scenes can be narrowed to some services (only Claude through the proxy, say)
+- The "AI services" and "Streaming" scenes can be narrowed to some services (only Claude through the proxy, say); site categories show the services' icons
+- Right-click a group in the side bar for its menu (update, edit, copy the subscription link, delete dead nodes, delete the group), and drag groups to reorder them; the grid view can be sorted by dragging too
+- Deleting dead nodes shows which go first, and can keep them out of later updates of the subscription
 - The node page keeps each group's search and opens the group or policy groups seen last; the window's size, place and maximised state are kept too
 
 **Improvements**
 
-- sing-box core updated to 1.14.8
+- sing-box core updated to 1.14.9
+- While connected, subscriptions are fetched through the proxy, and directly if that fails (or always direct, or always proxied); a notice shows the progress and time while fetching and turns into the result
 - Without TUN, connections follow the system's routes to pick the adapter: static routes and the IPv6 preference apply
+- The "Exit and unlock" card stretches with the window, and shows where the exit is when there is room
 - The tray menu's opening, page and folding animations are shorter and smoother
 - Dragging a step of the route path moves only the step; the numbers stay
 - Node regions cover every country and region (the EU, Estonia and more), and lower-case codes (`us-01`, `[tw]`) are recognised
 - Telegram rules also match Telegram's own IP ranges
 - mieru nodes say on import that the core does not support them
+- Hovering the status dot in the title bar explains its colour: green for the system proxy, red for TUN mode
 
 **Fixes**
 
@@ -235,7 +240,7 @@ You need 64-bit Windows 10 / 11 and the WebView2 runtime (built into Windows 11)
 
 ## sing-box core
 
-`core/sing-box.exe` in the release is built from the official sing-box 1.14.8 source without changes, with only the features NextBox uses,
+`core/sing-box.exe` in the release is built from the official sing-box 1.14.9 source without changes, with only the features NextBox uses,
 about half the size of the official build. `libcronet.dll` is the network library NaiveProxy needs. NextBox writes sing-box 1.12+ configs,
 so a newer official core works too; see [Features and FAQ](FEATURES_EN.md#sing-box-core).
 

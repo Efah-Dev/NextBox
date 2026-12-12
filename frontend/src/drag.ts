@@ -17,12 +17,16 @@ interface Options {
   /** presses on these (buttons, inputs) never start a drag */
   ignore?: string
   onDrop: (from: number, to: number) => void
+  /** the items are laid out in a grid (rows of columns), not one column */
+  grid?: () => boolean
 }
 
 export function useDragSort(o: Options) {
-  const drag = reactive({ active: false, settling: false, from: -1, to: -1, dy: 0, pitch: 0 })
-  let pending: { index: number; y: number } | null = null
+  const drag = reactive({ active: false, settling: false, from: -1, to: -1, dx: 0, dy: 0, pitch: 0, pitchX: 0, cols: 1 })
+  let pending: { index: number; y: number; x: number } | null = null
   let startY = 0
+  let startX = 0
+  let lastX = 0
   let startScroll = 0
   let lastY = 0
   let raf = 0
@@ -31,8 +35,9 @@ export function useDragSort(o: Options) {
   function start(e: PointerEvent, index: number) {
     if (e.button !== 0 || !o.enabled()) return
     if (o.ignore && (e.target as HTMLElement).closest(o.ignore)) return
-    pending = { index, y: e.clientY }
+    pending = { index, y: e.clientY, x: e.clientX }
     lastY = e.clientY
+    lastX = e.clientX
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
@@ -43,11 +48,24 @@ export function useDragSort(o: Options) {
     if (!el || !pending) return
     const items = el.querySelectorAll<HTMLElement>(o.item)
     if (items.length < 2) return
-    drag.pitch = items[1].offsetTop - items[0].offsetTop
+    drag.cols = 1
+    drag.pitchX = 0
+    if (o.grid?.()) {
+      // a grid: the columns are the items of the first row
+      let cols = 1
+      while (cols < items.length && items[cols].offsetTop === items[0].offsetTop) cols++
+      drag.cols = cols
+      drag.pitchX = cols > 1 ? items[1].offsetLeft - items[0].offsetLeft : 0
+      drag.pitch = items.length > cols ? items[cols].offsetTop - items[0].offsetTop : items[0].offsetHeight
+    } else {
+      drag.pitch = items[1].offsetTop - items[0].offsetTop
+    }
     drag.from = drag.to = pending.index
     drag.dy = 0
+    drag.dx = 0
     drag.active = true
     startY = pending.y
+    startX = pending.x
     startScroll = el.scrollTop
     document.body.classList.add('sorting')
     raf = requestAnimationFrame(autoScroll)
@@ -55,7 +73,8 @@ export function useDragSort(o: Options) {
 
   function move(e: PointerEvent) {
     lastY = e.clientY
-    if (!drag.active && pending && Math.abs(e.clientY - pending.y) > 4) begin()
+    lastX = e.clientX
+    if (!drag.active && pending && Math.hypot(e.clientY - pending.y, e.clientX - pending.x) > 4) begin()
     if (drag.active) place()
   }
 
@@ -63,7 +82,14 @@ export function useDragSort(o: Options) {
     const el = o.container.value
     if (!el) return
     drag.dy = lastY - startY + (el.scrollTop - startScroll)
-    drag.to = Math.max(0, Math.min(o.count() - 1, Math.round(drag.from + drag.dy / drag.pitch)))
+    drag.dx = drag.cols > 1 ? lastX - startX : 0
+    if (drag.cols > 1) {
+      const row = Math.floor(drag.from / drag.cols) + Math.round(drag.dy / drag.pitch)
+      const col = Math.max(0, Math.min(drag.cols - 1, (drag.from % drag.cols) + Math.round(drag.dx / (drag.pitchX || 1))))
+      drag.to = Math.max(0, Math.min(o.count() - 1, row * drag.cols + col))
+    } else {
+      drag.to = Math.max(0, Math.min(o.count() - 1, Math.round(drag.from + drag.dy / drag.pitch)))
+    }
   }
 
   // scroll the list while the pointer is held near its top or bottom edge
@@ -103,11 +129,17 @@ export function useDragSort(o: Options) {
   /** Inline style for the item at index. */
   function style(index: number): Record<string, string> | undefined {
     if (!drag.active) return undefined
-    const { from, to, pitch } = drag
-    if (index === from) return { translate: `0 ${drag.dy}px` }
-    if (from < to && index > from && index <= to) return { translate: `0 ${-pitch}px` }
-    if (from > to && index >= to && index < from) return { translate: `0 ${pitch}px` }
-    return undefined
+    const { from, to, pitch, cols, pitchX } = drag
+    if (index === from) return { translate: `${drag.dx}px ${drag.dy}px` }
+    let target = index
+    if (from < to && index > from && index <= to) target = index - 1
+    if (from > to && index >= to && index < from) target = index + 1
+    if (target === index) return undefined
+    // the place it slides to: the next one up or down the list (in a grid,
+    // the end of the row above or the start of the row below)
+    const x = ((target % cols) - (index % cols)) * pitchX
+    const y = (Math.floor(target / cols) - Math.floor(index / cols)) * pitch
+    return { translate: `${x}px ${y}px` }
   }
 
   /** Classes for the item at index (see style.css: .sort-lifted, .sort-shift). */

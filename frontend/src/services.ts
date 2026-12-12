@@ -74,5 +74,5 @@ export const sceneServices: Record<string, string[]> = {
 
 /** The choices of a scene's services, named. */
 export function sceneServiceOptions(scene: string) {
-  return (sceneServices[scene] ?? []).map((id) => ({ value: id, label: services.find((s) => s.id === id)?.name ?? id }))
+  return (sceneServices[scene] ?? []).map((id) => ({ value: id, label: services.find((s) => s.id === id)?.name ?? id, icon: id }))
 }

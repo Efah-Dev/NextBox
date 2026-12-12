@@ -84,3 +84,41 @@ func TestDiscover(t *testing.T) {
 	}
 	t.Skipf("no broadcast answer here (firewall?): %+v", found)
 }
+
+// A computer pushes to a phone that waits: the code the phone shows opens
+// it; a wrong one counts as a try; the backup arrives once.
+func TestPushToReceiver(t *testing.T) {
+	r, err := Receive("phone", "android", []string{"10.255.255.1", "127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Stop()
+	hosts := []string{net.JoinHostPort("10.255.255.1", strconv.Itoa(r.Port)), net.JoinHostPort("127.0.0.1", strconv.Itoa(r.Port))}
+	ctx := context.Background()
+	wrong := "000000"
+	if r.Code == wrong {
+		wrong = "111111"
+	}
+	if _, err := Push(ctx, hosts, wrong, []byte("x")); err == nil {
+		t.Fatal("pushed with a wrong code")
+	}
+	m, err := Push(ctx, hosts, r.Code, []byte(`{"app":"NextBox"}`))
+	if err != nil || m.Mode != ModeReceive {
+		t.Fatalf("push: %v %+v", err, m)
+	}
+	if st, _ := r.Status(); st != Done || string(r.Received()) != `{"app":"NextBox"}` {
+		t.Fatalf("status %s, got %q", st, r.Received())
+	}
+	if _, _, err := Fetch(ctx, hosts[1], r.Code, ""); err == nil {
+		t.Fatal("fetched from a receiver")
+	}
+	s, _ := StartWith([]byte("y"), Summary{}, "pc", "windows", true, []string{"192.0.2.1", "127.0.0.1"})
+	defer s.Stop()
+	hs, code, secret, ok := ParseURIHosts(s.URI())
+	if !ok || len(hs) != 2 {
+		t.Fatalf("uri hosts %v", hs)
+	}
+	if got, _, err := FetchAny(ctx, hs, code, secret); err != nil || string(got) != "y" {
+		t.Fatalf("fetch any: %v %s", err, got)
+	}
+}

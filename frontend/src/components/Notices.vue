@@ -2,20 +2,27 @@
 // The messages in the bottom right corner (toast() in util.ts). Each one
 // closes when its time bar runs out; hovering it stops the bar.
 import Icon from './Icon.vue'
+import { onUnmounted, ref } from 'vue'
 import { closeToast, toasts } from '../util'
+import { t } from '../i18n'
 
-const icon = { info: 'info', success: 'check', error: 'warn' } as const
+const icon = { info: 'info', success: 'check', error: 'warn', busy: 'refresh' } as const
+// a busy notice shows how long it has been running
+const now = ref(Date.now())
+const tick = setInterval(() => (now.value = Date.now()), 1000)
+onUnmounted(() => clearInterval(tick))
+const took = (since: number) => t('已用 {0} 秒', Math.max(0, Math.round((now.value - since) / 1000)))
 </script>
 
 <template>
   <div class="notices">
     <TransitionGroup name="nb-notice">
       <div v-for="n in toasts" :key="n.id" class="notice" :class="n.kind" role="status">
-        <span class="ic"><Icon :name="icon[n.kind]" :size="13" :stroke="2.4" /></span>
-        <span class="text">{{ n.text }}</span>
+        <span class="ic"><Icon :name="icon[n.kind]" :size="13" :stroke="2.4" :class="{ spin: n.kind === 'busy' }" /></span>
+        <span class="text">{{ n.text }}<small v-if="n.kind === 'busy' && n.since" class="took">{{ took(n.since) }}</small></span>
         <button v-if="n.action" class="act" @click="n.action.run">{{ n.action.label }}</button>
         <button class="x" :aria-label="'×'" @click="closeToast(n.id)"><Icon name="close" :size="11" :stroke="2.4" /></button>
-        <span class="life" :style="{ '--life': n.ms + 'ms' }" @animationend="closeToast(n.id)" />
+        <span v-if="n.kind !== 'busy'" :key="n.kind" class="life" :style="{ '--life': n.ms + 'ms' }" @animationend="closeToast(n.id)" />
       </div>
     </TransitionGroup>
   </div>
@@ -113,6 +120,12 @@ const icon = { info: 'info', success: 'check', error: 'warn' } as const
   background: var(--accent);
   transform-origin: left;
   animation: life var(--life) linear forwards;
+}
+.took {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-3);
 }
 .success .life {
   background: var(--good);

@@ -6,12 +6,15 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { t } from '../i18n'
 import { pinyinInitials } from '../pinyin'
+import ServiceIcon from './ServiceIcon.vue'
 
 export interface PickOption {
   value: string
   label: string
   /** more words the search finds it by (other languages, aliases), lower case */
   keywords?: string
+  /** a service whose icon goes before the label (ServiceIcon) */
+  icon?: string
 }
 
 defineOptions({ inheritAttrs: false })
@@ -36,7 +39,7 @@ const summary = computed(() => {
 
 // values that are not in the list come first, so they can be unticked too
 const rows = computed(() => {
-  const own = model.value.filter((v) => v && !props.options.some((o) => o.value === v)).map((v) => ({ value: v, label: v }))
+  const own = model.value.filter((v) => v && !props.options.some((o) => o.value === v)).map((v): PickOption => ({ value: v, label: v }))
   const all = [...own, ...props.options]
   const q = query.value.trim().toLowerCase()
   if (!q) return all
@@ -149,6 +152,7 @@ onBeforeUnmount(() => listen(false))
         <div class="pick-list">
           <label v-for="o in rows" :key="o.value" class="pick-row" :class="{ on: model.includes(o.value) }">
             <input type="checkbox" :checked="model.includes(o.value)" @change="toggle(o.value)" />
+            <ServiceIcon v-if="o.icon" :id="o.icon" :label="o.label" :size="16" />
             <span class="name">{{ o.label }}</span>
             <span v-if="o.label !== o.value" class="code mono">{{ o.value }}</span>
           </label>

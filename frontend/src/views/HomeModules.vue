@@ -12,7 +12,7 @@ import Flag from '../components/Flag.vue'
 import ExitPill from '../components/ExitPill.vue'
 import { api } from '../api'
 import { onScreen, selectedProfile, settings, state } from '../state'
-import { bareName, nodeCountry } from '../country'
+import { bareName, countryName, nodeCountry } from '../country'
 import { exitOf, matchLabel } from '../connRules'
 import { agoText, formatBytes } from '../util'
 import { checkUnlock, unlockDialog, unlockServices, unlockTest, unlockText } from '../unlock'
@@ -109,6 +109,12 @@ const network = computed(() => {
   const org = shortOrg(e.org ?? '')
   return { text: org ? `AS${e.asn} ${org}` : `AS${e.asn}`, full: `AS${e.asn} ${e.org ?? ''}`.trim() }
 })
+// the exit's country and network, a line of its own on a tall card
+const where = computed(() => {
+  const e = state.exit
+  if (!e?.country || e.checking) return ''
+  return [countryName(e.country), network.value?.full].filter(Boolean).join(' · ')
+})
 // every service, checked or not: the card keeps its shape before a check
 const services = computed(() =>
   unlockServices.list.map((sv) => {
@@ -127,6 +133,8 @@ const services = computed(() =>
         </button>
       </template>
       <ExitPill v-if="running" />
+      <!-- a taller card: where the exit is, so the card has no empty middle -->
+      <div v-if="running && where" class="where faint ellipsis" :title="where">{{ where }}</div>
       <div v-else class="offline">
         <Flag v-if="node" :code="nodeCountry(node, settings).code" :size="13" />
         <b class="ellipsis">{{ node ? bareName(node.name) : t('未选择节点') }}</b>
@@ -321,7 +329,8 @@ const services = computed(() =>
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 12px;
+  /* a taller card spreads its rows instead of leaving an empty middle */
+  gap: clamp(10px, 5cqh, 22px);
   overflow: hidden;
   container-type: size;
 }
@@ -412,13 +421,27 @@ const services = computed(() =>
 .svc {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 16px;
+  gap: clamp(4px, 2cqh, 10px) 16px;
+}
+.where {
+  display: none;
+  font-size: 12px;
+  margin-top: -4px;
+}
+/* tall enough: the exit's place on a line of its own, not in the footer */
+@container (min-height: 250px) {
+  .mods .where {
+    display: block;
+  }
+  .mods .foot .asn {
+    display: none;
+  }
 }
 .svc-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: clamp(26px, 3.6vh, 36px);
+  height: clamp(26px, 9cqh, 42px);
   font-size: 12.5px;
 }
 .svc-row > .ellipsis {

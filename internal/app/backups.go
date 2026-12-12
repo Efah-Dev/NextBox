@@ -72,6 +72,9 @@ func (a *App) OpenLocalBackup(name string) (string, error) {
 	return a.incoming(plain, name)
 }
 
+// DeleteLocalBackup removes a backup of this computer ("" removes all).
+func (a *App) DeleteLocalBackup(name string) error { return backups.Delete(a.dataDir(), name) }
+
 // OpenLocalBackupDir shows the folder of the backups.
 func (a *App) OpenLocalBackupDir() error {
 	os.MkdirAll(a.localBackupDir(), 0o700)

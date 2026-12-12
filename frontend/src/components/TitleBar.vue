@@ -124,7 +124,7 @@ const modeLabel = { system: t('系统代理'), tun: t('TUN 模式'), '': t('已�
       <span
         class="dot"
         :class="state.app?.running ? 'on ' + state.app.proxyMode : ''"
-        :title="state.app?.running ? modeLabel[state.app.proxyMode] : t('未连接')"
+        :title="state.app?.running ? t('已连接 · {0}（绿色：系统代理，红色：TUN 模式）', modeLabel[state.app.proxyMode]) : t('未连接')"
       />
     </div>
 

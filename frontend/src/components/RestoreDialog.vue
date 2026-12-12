@@ -4,7 +4,7 @@
 import { ref, watch } from 'vue'
 import { t } from '../i18n'
 import { api, type LocalBackup, type WebDAVFile } from '../api'
-import { formatBytes, run } from '../util'
+import { confirmDialog, formatBytes, run } from '../util'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 
@@ -41,6 +41,18 @@ async function pickLocal(b: LocalBackup) {
     emit('pick', path, '')
   }
 }
+// a backup of this computer, or all of them, deleted (asked first)
+async function remove(b?: LocalBackup) {
+  const ok = await confirmDialog(
+    b ? t('删除这份备份') : t('删除全部本机备份'),
+    b ? t('删除 {0} 的备份？删除后无法恢复。', day(b.time)) : t('删除全部 {0} 份本机备份？删除后无法恢复。', local.value.length),
+    true,
+    t('删除'),
+  )
+  if (!ok) return
+  await run(() => api.deleteLocalBackup(b?.name ?? ''), t('已删除'))
+  local.value = (await api.localBackups()) ?? []
+}
 async function pickRemote(f: WebDAVFile) {
   busy.value = f.name
   const r = await run(() => api.webDAVRestore(f.name))
@@ -63,6 +75,7 @@ async function pickRemote(f: WebDAVFile) {
           <Icon name="backup" :size="15" />
           <span class="grow"><b>{{ day(b.time) }}</b><span class="faint">{{ formatBytes(b.size) }}</span></span>
           <span class="go">{{ busy === b.name ? t('正在打开…') : t('恢复') }}</span>
+          <span class="del" :title="t('删除')" @click.stop="remove(b)"><Icon name="trash" :size="13" /></span>
         </button>
         <div v-if="!local.length" class="faint empty">{{ t('还没有本机备份') }}</div>
       </template>
@@ -77,6 +90,7 @@ async function pickRemote(f: WebDAVFile) {
     </div>
     <template #footer>
       <button v-if="source === 'local'" class="btn" @click="run(() => api.openLocalBackupDir())"><Icon name="folder" :size="13" /> {{ t('打开文件夹') }}</button>
+      <button v-if="source === 'local' && local.length" class="btn danger-text" @click="remove()"><Icon name="trash" :size="13" /> {{ t('全部删除') }}</button>
       <span class="spacer" />
       <button class="btn" @click="open = false">{{ t('关闭') }}</button>
     </template>
@@ -121,6 +135,18 @@ async function pickRemote(f: WebDAVFile) {
 .go {
   font-size: 12px;
   color: var(--accent);
+}
+.del {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--text-3);
+}
+.del:hover {
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
+  color: var(--bad);
 }
 .empty {
   padding: 18px 0;

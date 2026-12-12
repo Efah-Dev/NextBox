@@ -276,7 +276,11 @@ export const geosites = (() => {
       if (!out.some((o) => o.value === value)) out.push({ value, label: sv.name })
     }
   }
-  return out
+  // the service's icon next to its category
+  return out.map((o) => {
+    const sv = services.find((s) => s.sets.includes(o.value))
+    return sv ? Object.assign(o, { icon: sv.id }) : o
+  })
 })()
 
 // IP regions: every country and region sing-geoip has a rule-set for

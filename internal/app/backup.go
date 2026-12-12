@@ -56,7 +56,7 @@ var appearanceSettings = []string{
 var portableSettings = []string{
 	"remoteDns", "directDns", "dnsOverrides", "enableIpv6", "sniff",
 	"testUrl", "testTimeout", "testConcurrency", "testMode",
-	"subUserAgent", "subUpdateByProxy", "subAutoUpdate", "subUpdateHours",
+	"subUserAgent", "subUpdateByProxy", "subFetch", "subAutoUpdate", "subUpdateHours",
 	"countrySource", "autoCheckUpdate", "updateMode", "sortAfterTest",
 	"speedTestUrl", "speedTestSeconds", "speedTestMb",
 }

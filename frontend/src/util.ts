@@ -119,7 +119,10 @@ export function agoText(at: number): string {
 export interface Toast {
   id: number
   text: string
-  kind: 'info' | 'success' | 'error'
+  /** busy: a spinner that stays until busyToast's done replaces it */
+  kind: 'info' | 'success' | 'error' | 'busy'
+  /** busy: when it started (ms), for the time shown */
+  since?: number
   /** a button in the notice, such as 撤销 */
   action?: { label: string; run: () => void }
   /** how long it stays (ms); hovering it pauses the time */
@@ -143,6 +146,25 @@ export function toast(text: string, kind: Toast['kind'] = 'info', action?: Toast
   const ms = kind === 'error' || action ? 6000 : text.length > 60 ? 4500 : 3500
   toasts.push({ id, text, kind, ms, action: action && { label: action.label, run: () => (closeToast(id), action.run()) } })
   while (toasts.length > MAX_TOASTS) toasts.shift()
+}
+
+/**
+ * A notice that stays while something runs (downloading a subscription
+ * takes a while): a spinner and the time so far. done() turns it, in place,
+ * into the result.
+ */
+export function busyToast(text: string) {
+  const id = ++toastSeq
+  toasts.push({ id, text, kind: 'busy', ms: 0, since: Date.now() })
+  while (toasts.length > MAX_TOASTS) toasts.shift()
+  return {
+    done(result: string, kind: 'success' | 'error' | 'info' = 'success') {
+      const n = toasts.find((x) => x.id === id)
+      if (!n) return toast(result, kind)
+      Object.assign(n, { text: result, kind, ms: kind === 'error' ? 6000 : 3500, since: undefined })
+    },
+    close: () => closeToast(id),
+  }
 }
 
 /** Runs an async action and reports its result / error as a toast. */

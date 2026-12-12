@@ -197,3 +197,19 @@ func AutoDue(c webdav.Config, st State, hash string) (due, force bool) {
 	}
 	return false, false
 }
+
+// Delete removes a daily backup ("" removes all of them).
+func Delete(dataDir, name string) error {
+	if name == "" {
+		for _, b := range List(dataDir) {
+			if err := os.Remove(filepath.Join(Dir(dataDir), b.Name)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if name != filepath.Base(name) || !strings.HasPrefix(name, "auto-") {
+		return errors.New(i18n.T("不是有效的备份文件"))
+	}
+	return os.Remove(filepath.Join(Dir(dataDir), name))
+}

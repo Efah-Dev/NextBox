@@ -67,7 +67,7 @@
 
 | | |
 |---|---|
-| Version | **sing-box 1.14.8**, `stable` branch (tag [`v1.14.8`](https://github.com/SagerNet/sing-box/tree/v1.14.8)) |
+| Version | **sing-box 1.14.9**, `stable` branch (tag [`v1.14.9`](https://github.com/SagerNet/sing-box/tree/v1.14.9)) |
 | Toolchain | Go 1.27.3, `windows/amd64`, CGO off |
 | Build tags | `with_gvisor, with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
 
@@ -135,7 +135,7 @@ Switching to another group, editing a node or changing settings such as the rout
 
 ## What each version added
 
-- **2.7.0**: fixed nodes in policy groups, LAN sharing, WebDAV backups, daily local backups, outbound adapters for nodes, single services in scenes, the search and window size kept, sing-box 1.14.8
+- **2.7.0**: fixed nodes in policy groups, LAN sharing, WebDAV backups, daily local backups, outbound adapters for nodes, single services in scenes, the search and window size kept, sing-box 1.14.9
 - **2.6.0**: smart resolve, the DNS query path, tests and sorting on policy group cards, copying logs, in-app updates, unlock check, WARP nodes, Snell, rules to a single node, ad-blocking lists, home page cards, node domain DNS, sing-box 1.14.7
 - **2.5.0**: tray menu, hotkeys, drag-and-drop import, grid view, download speed test, connecting through a policy group, sing-box 1.14.5
 - **2.4.0**: Clash conversion, subscription DNS, DNS overrides, rules from the connections page, sorting by latency after a test, updates keep the order, appearance in backups

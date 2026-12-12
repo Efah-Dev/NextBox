@@ -13,7 +13,7 @@ import { api, rt } from '../api'
 import { askNewClash } from '../clashImport'
 import { policies, policyMode, refreshPolicies } from '../policies'
 import { currentGroup, nodesAdded, onScreen, patchSettings, selectedProfile, settings, sortChosen, state, testNodes } from '../state'
-import { formatBytes, formatDuration, formatSpeed, groupName, latencyClass, latencyText, run, serverOf, toast, typeName } from '../util'
+import { formatBytes, formatDuration, formatSpeed, groupName, latencyClass, latencyText, run, serverOf, toast, typeName, busyToast } from '../util'
 
 const busy = ref(false)
 // a policy group used for the connection, and the member it uses
@@ -97,7 +97,8 @@ async function importClipboard() {
 
 // the nodes keep their order; new ones are added at the end
 async function updateAll() {
-  const ok = await run(() => api.updateAllSubscriptions(), (m) => m)
+  const note = busyToast(t('正在更新全部订阅…'))
+  const ok = await api.updateAllSubscriptions().then((m) => (note.done(m), m), (e) => (note.done((e as Error).message, 'error'), undefined))
   if (ok !== undefined) askNewClash((state.app?.groups ?? []).map((g) => g.id))
 }
 

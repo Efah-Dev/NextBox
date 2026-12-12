@@ -6,6 +6,7 @@ import (
 	"nextbox/internal/i18n"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -396,8 +397,15 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 	}
 	fresh := make([]*Profile, 0, len(list))
 	byID := map[int64]*Profile{}
+	excluded := map[string]bool{}
+	for _, k := range g.Excluded {
+		excluded[k] = true
+	}
 	for _, p := range list {
 		p := p
+		if excluded[p.Type+"|"+p.Name] {
+			continue // deleted as dead, not to come back
+		}
 		p.GroupID = groupID
 		if prev, ok := old[p.Type+"|"+p.Name]; ok {
 			p.ID = prev.ID
@@ -848,5 +856,71 @@ func (s *Store) SetInterface(ids []int64, nic string) error {
 			p.Interface = nic
 		}
 	}
+	return s.saveDataLocked()
+}
+
+// Dead lists the nodes of a group whose last test failed (timed out, could
+// not be resolved or connected), and how many were never tested.
+func (s *Store) Dead(groupID int64) (dead []Profile, untested int) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, p := range s.data.Profiles {
+		if p.GroupID != groupID || p.IsChain() {
+			continue
+		}
+		switch {
+		case p.Latency < 0:
+			dead = append(dead, *p)
+		case p.Latency == 0 && p.TestedAt == 0:
+			untested++
+		}
+	}
+	return dead, untested
+}
+
+// DeleteDead deletes the nodes of a group whose last test failed; exclude
+// keeps them out of later updates of the subscription. It returns how many.
+func (s *Store) DeleteDead(groupID int64, exclude bool) (int, error) {
+	dead, _ := s.Dead(groupID)
+	if len(dead) == 0 {
+		return 0, nil
+	}
+	ids := make([]int64, len(dead))
+	for i, p := range dead {
+		ids[i] = p.ID
+	}
+	if exclude {
+		if err := s.Exclude(groupID, dead); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), s.DeleteProfiles(ids)
+}
+
+// Exclude keeps nodes of a subscription out of its later updates.
+func (s *Store) Exclude(groupID int64, nodes []Profile) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.groupLocked(groupID)
+	if g == nil || g.URL == "" {
+		return nil
+	}
+	for _, p := range nodes {
+		if k := p.Type + "|" + p.Name; !slices.Contains(g.Excluded, k) {
+			g.Excluded = append(g.Excluded, k)
+		}
+	}
+	return s.saveDataLocked()
+}
+
+// ClearExcluded lets an update bring back every node of a subscription.
+func (s *Store) ClearExcluded(groupID int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.groupLocked(groupID)
+	if g == nil {
+		return errors.New(i18n.T("分组不存在"))
+	}
+	g.Excluded = nil
 	return s.saveDataLocked()
 }

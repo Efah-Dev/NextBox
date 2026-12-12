@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/sing--box-1.14.8-5B6678" alt="sing-box">
+  <img src="https://img.shields.io/badge/sing--box-1.14.9-5B6678" alt="sing-box">
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
@@ -38,22 +38,27 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 **新功能**
 
 - 分组代理里可以固定一个节点：延迟最低、下载最快、按顺序的分组都能点选节点，测试照常进行但不会自动切换；点「恢复自动」或固定的节点连续两次测试失败时恢复自动选择
-- 局域网分享：「设置 → 数据与备份」可以把配置分享到手机（手机扫码导入），也可以从手机接收（自动列出附近正在分享的手机，输入配对码）；分享 5 分钟内有效、传完即关、内容加密
+- 局域网分享：「设置 → 数据与备份」可以从手机接收配置，也可以发送到手机（自动列出附近的手机，输入手机显示的配对码）；电脑总是主动连接，不受 Windows 防火墙影响；分享 5 分钟内有效、传完即关、内容加密
 - WebDAV 备份：可以立即备份、从云端恢复，也可以在改动后或每天自动备份；备份可加密，手机和电脑通用
-- 本机自动备份：每天第一次运行时保存一份，保留最近 7 份，可以一键恢复
+- 本机自动备份：每天第一次运行时保存一份，保留最近 7 份，可以恢复或删除
 - 节点可以指定出站网卡（节点编辑，或多选后批量设置），适合电脑接了多条宽带
-- 「AI 服务」「流媒体」场景可以只选其中几个服务（例如只让 Claude 走代理）
+- 「AI 服务」「流媒体」场景可以只选其中几个服务（例如只让 Claude 走代理）；选择网站分类时显示服务图标
+- 右键左侧的分组打开菜单（更新、编辑、复制订阅链接、删除失效节点、删除分组），按住拖动可以调整分组顺序；网格视图也能拖动排序
+- 删除失效节点前显示将删除哪些节点，并可选择更新订阅后不再导入
 - 节点页每个分组的搜索词会保留，重开软件回到上次查看的分组或分组代理；窗口大小、位置和最大化状态也会记住
 
 **改进**
 
-- sing-box 内核更新到 1.14.8
+- sing-box 内核更新到 1.14.9
+- 已连接时经代理获取订阅，失败再直连（也可以选总是直连或总是经代理）；获取订阅时右下角一直显示进度和已用时间，完成后在原处显示结果
 - 没有开 TUN 时，连接按系统路由表选择网卡，静态路由和 IPv6 优先级生效
+- 「落地与解锁」卡片的内容随窗口高度伸缩，窗口够高时多显示落地位置和网络
 - 托盘菜单的打开、切换页面和折叠动画重新调整，更短更顺
 - 拖动路由路径时只移动规则本身，序号保持不动
 - 节点地区识别覆盖所有国家和地区（新增欧盟、爱沙尼亚等），小写代码（如 `us-01`、`[tw]`）也能识别
 - Telegram 规则同时匹配 Telegram 官方 IP 段
 - mieru 节点导入时说明内核不支持
+- 标题栏的状态点悬停时说明颜色：绿色是系统代理，红色是 TUN 模式
 
 **修复**
 
@@ -233,7 +238,7 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 
 ## sing-box 内核
 
-发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.8 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
+发布包里的 `core/sing-box.exe` 由官方 sing-box 1.14.9 源码编译，没有任何修改，只编入 NextBox 用到的功能，体积约为官方版的一半。
 `libcronet.dll` 是 NaiveProxy 需要的网络库。NextBox 生成的是 sing-box 1.12 及以上的配置格式，也可以换成更新的官方内核，
 详见 [功能与常见问题](FEATURES.md#sing-box-内核)。
 

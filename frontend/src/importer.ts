@@ -6,7 +6,7 @@ import { t } from './i18n'
 import { api, type Classified } from './api'
 import { askNewClash } from './clashImport'
 import { nodesAdded, state } from './state'
-import { choiceDialog, httpWarning, promptDialog, run, toast } from './util'
+import { choiceDialog, httpWarning, promptDialog, run, toast, busyToast } from './util'
 
 let busy = false
 
@@ -52,17 +52,19 @@ async function addSubscription(c: Classified, text: string) {
   const warn = httpWarning(url)
   if (warn) toast(warn)
   if (c.named) {
-    const ok = await run(() => api.addSubscriptionAuto(url, c.name ?? ''), (r) => r.message ?? '')
+    const note = busyToast(t('正在获取订阅「{0}」…', c.name || url))
+    const ok = await api.addSubscriptionAuto(url, c.name ?? '').then((r) => (note.done(r.message ?? ''), r), (e) => (note.done((e as Error).message, 'error'), undefined))
     if (ok) added()
     return
   }
-  toast(t('正在读取订阅…'))
-  const r = await run(() => api.addSubscriptionAuto(url, ''))
+  const note = busyToast(t('正在获取订阅…'))
+  const r = await api.addSubscriptionAuto(url, '').then((x) => x, (e) => (note.done((e as Error).message, 'error'), undefined))
   if (!r) return
   if (!r.needName) {
-    toast(r.message ?? '', 'success')
+    note.done(r.message ?? '')
     return added()
   }
+  note.close()
   const name = await promptDialog(t('添加订阅'), [{ label: t('分组名称'), value: r.suggest ?? '', placeholder: t('例如：机场 A') }], t('订阅没有提供名称，请为它的分组起个名字。'))
   if (!name) return
   if (await run(() => api.addSubscription(name[0], url), (m) => m)) added()

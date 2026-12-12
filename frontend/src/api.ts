@@ -85,6 +85,8 @@ export interface Settings {
   noLocalBackup?: boolean
   subUserAgent: string
   subUpdateByProxy: boolean
+  /** '' auto (proxy while connected, then direct), 'direct' or 'proxy' */
+  subFetch?: string
   subAutoUpdate: boolean
   subUpdateHours: number
   autoCheckUpdate: boolean
@@ -385,16 +387,6 @@ export interface WebDAVFile {
   device: string
 }
 
-/** An open 局域网分享 of this computer. */
-export interface ShareView {
-  code: string
-  uri: string
-  qr: string
-  addrs: string[]
-  port: number
-  expires: number
-}
-
 /** A device sharing on the network (lanshare.Meta). */
 export interface ShareMeta {
   id: string
@@ -403,6 +395,9 @@ export interface ShareMeta {
   port: number
   secret: boolean
   host: string
+  addrs?: string[]
+  /** 'share': it shares (take it); 'receive': it waits for one (send to it) */
+  mode?: string
   summary: { groups: number; nodes: number; policies: number; rules: number; settings: boolean }
 }
 
@@ -684,7 +679,6 @@ export const api = {
   networkInterfaces: () => call<NetInterface[]>('NetworkInterfaces'),
   setNodesInterface: (ids: number[], nic: string) => call<void>('SetNodesInterface', ids, nic),
   deleteProfiles: (ids: number[]) => call<void>('DeleteProfiles', ids),
-  deleteUnavailable: (groupId: number) => call<number>('DeleteUnavailable', groupId),
   findDuplicates: () => call<DupSet[] | null>('FindDuplicates'),
   deleteDuplicates: () => call<number>('DeleteDuplicates'),
   sortGroup: (groupId: number, by: SortKey | '', dir: SortDir) => call<void>('SortGroup', groupId, by, dir),
@@ -763,11 +757,13 @@ export const api = {
   webDAVBackupNow: () => call<string>('WebDAVBackupNow'),
   webDAVList: () => call<WebDAVFile[]>('WebDAVList'),
   webDAVRestore: (name: string) => call<{ path: string; password: string }>('WebDAVRestore', name),
-  startShare: (all: boolean) => call<ShareView>('StartShare', all),
-  shareStatus: () => call<{ status: string; peer?: string }>('ShareStatus'),
-  stopShare: () => call<void>('StopShare'),
+  sendToPhone: (host: string, hosts: string[], code: string, all: boolean) => call<string>('SendToPhone', host, hosts, code, all),
+  reorderGroups: (ids: number[]) => call<void>('ReorderGroups', ids),
+  deadNodes: (groupId: number) => call<{ count: number; names: string[]; untested: number }>('DeadNodes', groupId),
+  deleteDeadNodes: (groupId: number, exclude: boolean) => call<number>('DeleteDeadNodes', groupId, exclude),
+  deleteLocalBackup: (name: string) => call<void>('DeleteLocalBackup', name),
   findShares: () => call<ShareMeta[]>('FindShares'),
-  receiveShare: (host: string, code: string) => call<string>('ReceiveShare', host, code),
+  receiveShare: (host: string, hosts: string[], code: string) => call<string>('ReceiveShare', host, hosts, code),
   setEncryption: (mode: string, password: string) => call<void>('SetEncryption', mode, password),
   unlock: (password: string) => call<void>('Unlock', password),
   restartAsAdmin: () => call<void>('RestartAsAdmin'),

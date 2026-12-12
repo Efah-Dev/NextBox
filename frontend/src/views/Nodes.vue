@@ -16,7 +16,7 @@ import NodeEditor from './NodeEditor.vue'
 import NicDialog from '../components/NicDialog.vue'
 import ChainEditor from './ChainEditor.vue'
 import DupDialog from './DupDialog.vue'
-import { api, rt, type Profile, type TestMode } from '../api'
+import { api, rt, type Group, type Profile, type TestMode } from '../api'
 import { askClash, askNewClash, clashReading } from '../clashImport'
 import { editGroupDialog } from '../groupEdit'
 import { importText } from '../importer'
@@ -30,7 +30,7 @@ import { clearing, clearResults, startSpeedTest, currentGroup, latencyTest, node
 import { bareName, countryMatches, countryTitle, nodeCountry } from '../country'
 import { moveItem, useDragSort } from '../drag'
 import { transportLabel,
-  agoText, confirmDialog, formatBytes, formatSpeed, groupName, shortTime, httpWarning, latencyClass, latencyText, promptDialog, run, serverOf, toast, typeName,
+  agoText, busyToast, choiceDialog, confirmDialog, formatBytes, formatSpeed, groupName, shortTime, httpWarning, latencyClass, latencyText, promptDialog, run, serverOf, toast, typeName,
   type MenuItem,
 } from '../util'
 
@@ -112,7 +112,9 @@ const sorter = useDragSort({
   container: listEl,
   item: '.node',
   count: () => state.profiles.length,
-  enabled: () => !query.value.trim() && view.value === 'list' && !picked.value && state.profiles.length > 1,
+  enabled: () => !query.value.trim() && !picked.value && state.profiles.length > 1,
+  // the grid sorts too: the cards make way along the rows
+  grid: () => view.value === 'grid',
   ignore: '.node-actions, button',
   onDrop: (from, to) => {
     moveItem(state.profiles, from, to)
@@ -151,7 +153,8 @@ async function addSubscription() {
   ], t('支持 Base64 链接列表、Clash / Clash.Meta YAML 与 sing-box JSON 格式。'))
   if (!r) return
   updating.value = true
-  const ok = await run(() => api.addSubscription(r[0], r[1]), (m) => m)
+  const note = busyToast(t('正在获取订阅「{0}」…', r[0] || r[1]))
+  const ok = await api.addSubscription(r[0], r[1]).then((m) => (note.done(m), m), (e) => (note.done((e as Error).message, 'error'), undefined))
   updating.value = false
   if (ok) {
     nodesAdded()
@@ -162,20 +165,49 @@ async function addSubscription() {
 // the nodes keep their order; new ones are added at the end
 async function updateSubscription() {
   updating.value = true
-  const ok = await run(() => api.updateSubscription(groupId.value), (m) => m)
+  const note = busyToast(t('正在更新订阅「{0}」…', groupName(currentGroup.value)))
+  const ok = await api.updateSubscription(groupId.value).then((m) => (note.done(m), m), (e) => (note.done((e as Error).message, 'error'), undefined))
   updating.value = false
   if (ok !== undefined) askNewClash([groupId.value])
 }
+
+// ---- the groups in the side bar: a right-click menu, and dragging to reorder
+const groupsEl = ref<HTMLElement>()
+const groupSorter = useDragSort({
+  container: groupsEl,
+  item: '.nav-item.grp',
+  count: () => state.app?.groups.length ?? 0,
+  enabled: () => (state.app?.groups.length ?? 0) > 1,
+  onDrop: (from, to) => {
+    const ids = (state.app?.groups ?? []).map((g) => g.id)
+    moveItem(ids, from, to)
+    run(() => api.reorderGroups(ids))
+  },
+})
+const groupMenu = ref<{ x: number; y: number; g: Group } | null>(null)
+const groupMenuItems = computed<CtxItem[]>(() => {
+  const g = groupMenu.value?.g
+  if (!g) return []
+  return [
+    ...(g.url ? [{ label: t('更新订阅'), icon: 'refresh', action: () => run(() => api.updateSubscription(g.id), (m) => m) }] : []),
+    { label: t('编辑分组'), icon: 'edit', action: () => editGroupDialog(g) },
+    ...(g.url ? [{ label: t('复制订阅链接'), icon: 'link', action: () => rt.clipboardSet(g.url).then(() => toast(t('已复制'), 'success')) }] : []),
+    { sep: true },
+    { label: t('删除失效节点'), icon: 'trash', danger: true, action: () => deleteUnavailable(g.id) },
+    { label: t('删除分组'), icon: 'trash', danger: true, action: () => deleteGroup(g) },
+  ]
+})
 
 function editGroup() {
   if (currentGroup.value) editGroupDialog(currentGroup.value)
 }
 
-async function deleteGroup() {
-  const g = currentGroup.value
+async function deleteGroup(other?: Group) {
+  const g = other ?? currentGroup.value
   if (!g) return
-  let msg = t('确定删除“{0}”及其中的 {1} 个节点吗？', groupName(g), state.profiles.length)
-  msg += await chainNote(state.profiles.map((p) => p.id))
+  const here = g.id === groupId.value
+  let msg = here ? t('确定删除“{0}”及其中的 {1} 个节点吗？', groupName(g), state.profiles.length) : t('确定删除“{0}”及其中的节点吗？', groupName(g))
+  if (here) msg += await chainNote(state.profiles.map((p) => p.id))
   if (await confirmDialog(t('删除分组'), msg, true)) {
     run(() => api.deleteGroup(g.id), t('分组已删除'))
   }
@@ -405,10 +437,28 @@ async function copyLinks(ids: number[]) {
 
 const dupOpen = ref(false)
 
-async function deleteUnavailable() {
-  if (await confirmDialog(t('删除失效节点'), t('将删除本分组中最近一次测试失败的节点。'), true)) {
-    run(() => api.deleteUnavailable(groupId.value), (n) => t('已删除 {0} 个节点', n))
+// the nodes whose last test failed; asked first, with how many go, and
+// whether an update of the subscription may bring them back
+async function deleteUnavailable(gid = groupId.value) {
+  const d = await api.deadNodes(gid).catch(() => null)
+  if (!d) return
+  if (!d.count) {
+    toast(d.untested ? t('没有测试失败的节点；还有 {0} 个节点没测过，建议先测一遍', d.untested) : t('没有测试失败的节点'))
+    return
   }
+  const g = state.app?.groups.find((x) => x.id === gid)
+  let msg = t('将删除 {0} 个最近测试失败的节点：{1}', d.count, d.names.join('、') + (d.count > d.names.length ? t(' 等') : ''))
+  if (d.untested) msg += '\n\n' + t('还有 {0} 个节点没测过，建议先测一遍。', d.untested)
+  let exclude = false
+  if (g?.url) {
+    const r = await choiceDialog(t('删除失效节点'), msg, [
+      { value: 'delete', label: t('只删除（更新订阅后会回来）') },
+      { value: 'exclude', label: t('删除，更新订阅后也不再导入') },
+    ], 'delete', { confirmText: t('删除 {0} 个', d.count) })
+    if (r === null) return
+    exclude = r === 'exclude'
+  } else if (!(await confirmDialog(t('删除失效节点'), msg, true, t('删除 {0} 个', d.count)))) return
+  run(() => api.deleteDeadNodes(gid, exclude), (n) => t('已删除 {0} 个节点', n))
 }
 
 function openTestSettings() {
@@ -485,8 +535,8 @@ const moreItems = computed<MenuItem[]>(() => [
   { label: t('编辑分组'), icon: 'edit', action: editGroup },
   ...(currentGroup.value?.url ? [{ label: t('导入 Clash 设置'), icon: 'layers', action: () => askClash(groupId.value, true) }] : []),
   { label: t('删除重复节点'), icon: 'trash', danger: true, action: () => (dupOpen.value = true) },
-  { label: t('删除失效节点'), icon: 'trash', danger: true, action: deleteUnavailable },
-  { label: t('删除分组'), icon: 'trash', danger: true, action: deleteGroup },
+  { label: t('删除失效节点'), icon: 'trash', danger: true, action: () => deleteUnavailable() },
+  { label: t('删除分组'), icon: 'trash', danger: true, action: () => deleteGroup() },
 ])
 
 // ---- right-click menu of a node (the only way to its actions in the grid,
@@ -575,13 +625,16 @@ function boltTitle(p: Profile) {
     <aside class="side">
       <div class="groups-wrap">
         <div class="side-title">{{ t('分组') }}</div>
-        <div class="nav-list scroll groups">
+        <div ref="groupsEl" class="nav-list scroll groups" :class="{ 'sort-settling': groupSorter.drag.settling }">
           <div
-            v-for="g in state.app?.groups"
+            v-for="(g, gi) in state.app?.groups"
             :key="g.id"
-            class="nav-item"
-            :class="{ active: g.id === groupId && !showPolicies }"
-            @click="selectGroup(g.id)"
+            class="nav-item grp"
+            :class="[{ active: g.id === groupId && !showPolicies }, groupSorter.classes(gi)]"
+            :style="groupSorter.style(gi)"
+            @pointerdown="groupSorter.start($event, gi)"
+            @click="!groupSorter.wasDragged() && selectGroup(g.id)"
+            @contextmenu.prevent="groupMenu = { x: $event.clientX, y: $event.clientY, g }"
           >
             <Icon :name="g.url ? 'rss' : 'folder'" :size="16" />
             <span class="ellipsis">{{ groupName(g) }}</span>
@@ -733,7 +786,7 @@ function boltTitle(p: Profile) {
           <span />
         </div>
       </div>
-      <div ref="listEl" class="list scroll" :class="{ 'sort-settling': sorter.drag.settling, sortable: !query.trim() && view === 'list' && !picked, grid: view === 'grid', picking: !!picked }">
+      <div ref="listEl" class="list scroll" :class="{ 'sort-settling': sorter.drag.settling, sortable: !query.trim() && !picked, grid: view === 'grid', picking: !!picked }">
         <div
           v-for="(p, i) in filtered"
           :key="p.id"
@@ -822,6 +875,7 @@ function boltTitle(p: Profile) {
     <NicDialog v-model="nicOpen" :ids="pickedIds" @done="stopPicking" />
     <ChainEditor v-model="chainOpen" :profile="editingChain" :group-id="groupId" />
     <DupDialog v-model="dupOpen" />
+    <ContextMenu v-if="groupMenu" :items="groupMenuItems" :x="groupMenu.x" :y="groupMenu.y" @close="groupMenu = null" />
     <ContextMenu v-if="nodeMenu" :items="nodeMenuItems" :x="nodeMenu.x" :y="nodeMenu.y" @close="nodeMenu = null" />
     <ContextMenu v-if="sortCtx" :items="sortCtxItems" :x="sortCtx.x" :y="sortCtx.y" @close="sortCtx = null" />
     <PolicyEditor v-model="policyEditorOpen" :policy="null" />
