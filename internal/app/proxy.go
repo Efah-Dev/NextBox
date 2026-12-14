@@ -85,6 +85,20 @@ func (a *App) restartIfRunning() error {
 	return a.Connect()
 }
 
+// restartQuietly is restartIfRunning for a member the user picked in a policy
+// group: the tests every automatic group has right after connecting are
+// skipped (the last results stand); the groups' own clock goes on.
+func (a *App) restartQuietly() error {
+	a.mu.Lock()
+	a.quietStart = true
+	a.mu.Unlock()
+	err := a.restartIfRunning()
+	a.mu.Lock()
+	a.quietStart = false
+	a.mu.Unlock()
+	return err
+}
+
 func (a *App) startLocked() error {
 	a.stopLocked()
 	s := a.store.Settings()
@@ -229,7 +243,14 @@ func (a *App) startLocked() error {
 	a.tunActive = s.TunEnabled
 	a.startedAt = time.Now()
 	a.liveUp, a.liveDown, a.sessionUp, a.sessionDown = 0, 0, 0, 0
-	a.autoTest = a.startAutoTest(proc, config.AutoTestGroups(in, cfg), s.TestTimeout)
+	groups := config.AutoTestGroups(in, cfg)
+	if a.quietStart {
+		// a restart for a member the user picked: the last results stand
+		for i := range groups {
+			groups[i].Now = false
+		}
+	}
+	a.autoTest = a.startAutoTest(proc, groups, s.TestTimeout)
 	trafficCtx, cancel := context.WithCancel(a.ctx)
 	a.stopTraffic = cancel
 	a.mu.Unlock()

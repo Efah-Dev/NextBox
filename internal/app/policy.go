@@ -220,7 +220,7 @@ func (a *App) PinPolicyNode(id, node int64) error {
 	}
 	a.mu.Lock()
 	delete(a.pinFails, id)
-	proc, tag, nodeTag := a.proc, a.policyTags[id], a.nodeTags[node]
+	proc, tag, nodeTag, lastTag := a.proc, a.policyTags[id], a.nodeTags[node], a.nodeTags[p.Selected]
 	a.mu.Unlock()
 	a.emitState()
 	if proc == nil || tag == "" {
@@ -232,9 +232,13 @@ func (a *App) PinPolicyNode(id, node int64) error {
 			return nil
 		}
 	case node == 0 && p.Picked():
-		return nil // the next test picks again
+		// back to NextBox's last pick; the next test picks again
+		if lastTag != "" {
+			proc.API.SelectProxy(a.ctx, tag, lastTag)
+		}
+		return nil
 	}
-	return a.restartIfRunning()
+	return a.restartQuietly()
 }
 
 // SelectPolicyNode picks the node of a policy group in select mode. A running
@@ -252,7 +256,7 @@ func (a *App) SelectPolicyNode(id, node int64) error {
 	if nodeTag != "" && proc.API.SelectProxy(a.ctx, tag, nodeTag) == nil {
 		return nil
 	}
-	return a.restartIfRunning()
+	return a.restartQuietly()
 }
 
 // ---------------------------------------------------------------- rule tester

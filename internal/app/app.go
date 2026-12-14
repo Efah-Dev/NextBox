@@ -47,6 +47,7 @@ type App struct {
 	nodeTags       map[int64]string     // outbound tags of every node in the running core
 	policyTags     map[int64]string     // outbound tags of the policy groups in the running core
 	pinFails       map[int64]int        // failed tests in a row of the members users fixed, by policy group
+	quietStart     bool                 // the next start skips the tests at the start (restartQuietly)
 	maximiseOnShow bool                 // the window was left maximised (winplace.go)
 	routeRules     []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
 	startedAt      time.Time
