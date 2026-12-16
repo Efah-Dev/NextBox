@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Source of docs/preview.png and docs/preview-en.png (the README hero image).
-  The two windows are the real frontend (frontend/dist) running on mock.js, so
+  The window is the real frontend (frontend/dist) running on mock.js, so
   this page only works when served by render.mjs:
 
     node docs/render/render.mjs
@@ -38,13 +38,11 @@
     background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.9);
     box-shadow: 0 6px 20px rgba(120,90,160,.10); backdrop-filter: blur(12px); }
 
-  /* an app window: the iframe keeps the real window size and is scaled down */
-  .win { position: absolute; width: 1000px; height: 640px; transform-origin: top left; border-radius: 14px; overflow: hidden;
+  /* the app window at its real size (1080 × 680) */
+  .win { position: absolute; width: 1080px; height: 680px; border-radius: 14px; overflow: hidden;
     box-shadow: 0 50px 110px rgba(60,40,100,.30), 0 16px 36px rgba(60,40,100,.18), 0 0 0 1px rgba(19,60,130,.10); }
   .win iframe { width: 100%; height: 100%; border: 0; display: block; }
-  .w1 { left: 728px; top: 76px; }
-  .w2 { left: 1004px; top: 500px; transform: scale(.76); z-index: 2;
-    box-shadow: 0 60px 120px rgba(20,16,50,.45), 0 18px 40px rgba(20,16,50,.30), 0 0 0 1px rgba(255,255,255,.10); }
+  .w1 { left: 700px; top: 180px; }
 </style>
 </head>
 <body>
@@ -71,16 +69,15 @@
     <p class="tag" data-en="A Windows proxy client powered by sing-box,&lt;br&gt;with routing you can read">基于 sing-box 内核的 Windows 代理客户端，<br>分流规则一目了然</p>
     <div class="chips">
       <span class="chip" data-en="Route path · tester">路由路径 · 试一试</span>
-      <span class="chip" data-en="Rule sets">规则集</span>
+      <span class="chip" data-en="Policy groups">分组代理</span>
       <span class="chip" data-en="Clash subscriptions">Clash 订阅转换</span>
-      <span class="chip" data-en="DNS overrides">DNS 复写</span>
-      <span class="chip" data-en="Exit IP · ASN">落地 IP · ASN</span>
-      <span class="chip" data-en="Backups shared with Android">备份与 Android 互通</span>
+      <span class="chip" data-en="Unlock check">解锁检测</span>
+      <span class="chip" data-en="WebDAV backups">WebDAV 备份</span>
+      <span class="chip" data-en="Works with Android">与 Android 互通</span>
     </div>
   </div>
 
   <div class="win w1"><iframe data-src="/?theme=light&page=home"></iframe></div>
-  <div class="win w2"><iframe data-src="/?theme=dark&page=connections"></iframe></div>
 
 <script>
   const en = new URLSearchParams(location.search).get('lang') === 'en'

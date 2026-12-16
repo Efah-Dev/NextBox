@@ -1,0 +1,68 @@
+<!doctype html>
+<!--
+  Source of docs/screens.png and docs/screens-en.png (the README page tour).
+  Four windows of the real frontend (frontend/dist) running on mock.js, so
+  this page only works when served by render.mjs:
+
+    node docs/render/render.mjs
+
+  Add ?lang=en for the English version. All data shown is made up.
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>NextBox screens</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1800px; height: 1300px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    background:
+      radial-gradient(900px 700px at 20% 10%, rgba(244,114,182,.22), transparent 65%),
+      radial-gradient(900px 800px at 100% 100%, rgba(124,155,255,.26), transparent 60%),
+      linear-gradient(135deg, #fdf5fa 0%, #f3f0fb 55%, #eaf0ff 100%);
+    color: #1d2a3b;
+    display: grid; grid-template-columns: 842px 842px; gap: 40px 24px; padding: 40px 46px; align-content: start;
+  }
+  .shot h2 { font-size: 24px; font-weight: 700; letter-spacing: .2px; }
+  .shot h2 em { font-style: normal; background: linear-gradient(90deg, #f472b6, #8b8cf8); -webkit-background-clip: text; color: transparent; margin-right: 10px; }
+  .shot p { margin: 4px 0 14px; font-size: 17px; color: #5b6678; height: 24px; }
+  /* the iframe keeps the real window size (1080 × 680) and is scaled down */
+  .frame { width: 842px; height: 530px; border-radius: 12px; overflow: hidden; position: relative;
+    box-shadow: 0 34px 80px rgba(60,40,100,.24), 0 10px 26px rgba(60,40,100,.14), 0 0 0 1px rgba(19,60,130,.10); }
+  .frame.dark { box-shadow: 0 40px 90px rgba(20,16,50,.38), 0 12px 30px rgba(20,16,50,.24), 0 0 0 1px rgba(255,255,255,.10); }
+  .frame iframe { width: 1080px; height: 680px; border: 0; display: block; transform: scale(.7796); transform-origin: top left; }
+</style>
+</head>
+<body>
+  <div class="shot">
+    <h2><em>01</em><span data-en="Route path">路由路径</span></h2>
+    <p data-en="Rules in one ordered path: drag to reorder, and the tester marks the step a site stops at">规则按顺序排成一条路径，拖动调整；「试一试」标出网址停在哪一步</p>
+    <div class="frame"><iframe data-src="/?theme=light&page=settings&section=route"></iframe></div>
+  </div>
+  <div class="shot">
+    <h2><em>02</em><span data-en="Policy groups">分组代理</span></h2>
+    <p data-en="Lowest latency, fastest download or in order; pin a node and the tests go on">延迟最低、下载最快或按顺序，也可以固定一个节点，测试照常进行</p>
+    <div class="frame dark"><iframe data-src="/?theme=dark&page=nodes&section=policy"></iframe></div>
+  </div>
+  <div class="shot">
+    <h2><em>03</em><span data-en="Connections">连接</span></h2>
+    <p data-en="The rule each connection matched and the node it left through">每个连接命中的规则和出口节点，右键即可加入规则</p>
+    <div class="frame dark"><iframe data-src="/?theme=dark&page=connections"></iframe></div>
+  </div>
+  <div class="shot">
+    <h2><em>04</em><span data-en="Data and backup">数据与备份</span></h2>
+    <p data-en="WebDAV, daily local backups and LAN sharing with the phone">WebDAV、本机自动备份，以及和手机之间的局域网分享</p>
+    <div class="frame"><iframe data-src="/?theme=light&page=settings&section=backup"></iframe></div>
+  </div>
+
+<script>
+  const en = new URLSearchParams(location.search).get('lang') === 'en'
+  if (en) {
+    document.documentElement.lang = 'en'
+    document.querySelectorAll('[data-en]').forEach((el) => (el.innerHTML = el.dataset.en))
+  }
+  document.querySelectorAll('iframe').forEach((f) => (f.src = f.dataset.src + (en ? '&lang=en' : '')))
+</script>
+</body>
+</html>

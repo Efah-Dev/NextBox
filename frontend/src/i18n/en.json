@@ -14,6 +14,7 @@
   "AES-256 加密，和 Android 版的备份格式相同。忘记密码将无法恢复。": "AES-256, the same backup format as the Android version. A forgotten password cannot be recovered.",
   "AI 服务": "AI services",
   "AI 服务（境外）": "AI services (outside China)",
+  "Telegram（域名 + IP 段）": "Telegram (domains + IP ranges)",
   "HEX 颜色值": "HEX colour",
   "HTTP 与 SOCKS5 共用": "Shared by HTTP and SOCKS5",
   "HTTP 协议不安全：订阅内容以明文传输，可能被窃听或篡改，建议使用 HTTPS 地址": "HTTP is insecure: the subscription is sent in plain text and can be read or altered. Use an HTTPS URL if possible.",

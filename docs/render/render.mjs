@@ -1,11 +1,13 @@
-// Renders docs/preview.png (Chinese) and docs/preview-en.png (English), the
-// README hero images, with headless Chrome or Edge.
+// Renders the README images with headless Chrome or Edge:
+//   docs/preview.png, preview-en.png   the hero image (preview.html)
+//   docs/screens.png, screens-en.png   four pages of the app (gallery.html)
 //
 //   cd frontend && npm install && npm run build && cd ..
 //   node docs/render/render.mjs
 //
-// The page (preview.html) shows the real frontend from frontend/dist twice,
-// driven by a fake backend (mock.js) instead of the Go application.
+// The pages show the real frontend from frontend/dist in iframes, driven by a
+// fake backend (mock.js) instead of the Go application.
+// --serve only serves them (PORT sets the port), to look at them in a browser.
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -55,19 +57,29 @@ const server = http.createServer((req, res) => {
   }
   res.writeHead(200, { 'Content-Type': types[path.extname(file)] ?? 'application/octet-stream' }).end(body)
 })
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-const base = `http://127.0.0.1:${server.address().port}/render/preview.html`
+await new Promise((resolve) => server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', resolve))
+const base = `http://127.0.0.1:${server.address().port}/render/`
+
+// --serve keeps the page up for a browser instead of rendering it
+if (process.argv.includes('--serve')) {
+  console.log(`${base}preview.html, ${base}gallery.html   (add ?lang=en for English; Ctrl+C to stop)`)
+  await new Promise(() => {})
+}
 
 // a profile of its own, so that a browser that is already open is left alone
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nextbox-render-'))
 try {
-  for (const [name, query] of [['preview.png', ''], ['preview-en.png', '?lang=en']]) {
+  const shots = [
+    ['preview.png', 'preview.html', 1040], ['preview-en.png', 'preview.html?lang=en', 1040],
+    ['screens.png', 'gallery.html', 1300], ['screens-en.png', 'gallery.html?lang=en', 1300],
+  ]
+  for (const [name, page, height] of shots) {
     const out = path.join(docs, name)
     fs.rmSync(out, { force: true })
     // not spawnSync: that would block the server above
     await run(browser, [
       '--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', '--no-first-run',
-      `--user-data-dir=${profile}`, '--window-size=1800,1040', '--virtual-time-budget=6000', `--screenshot=${out}`, base + query,
+      `--user-data-dir=${profile}`, `--window-size=1800,${height}`, '--virtual-time-budget=12000', `--screenshot=${out}`, base + page,
     ])
     if (!fs.existsSync(out)) throw new Error(`${name} was not written`)
     console.log(`${name}  ${(fs.statSync(out).size / 1024).toFixed(0)} KB`)
