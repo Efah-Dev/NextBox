@@ -33,6 +33,7 @@ import { transportLabel,
   agoText, busyToast, choiceDialog, confirmDialog, formatBytes, formatSpeed, groupName, shortTime, httpWarning, latencyClass, latencyText, promptDialog, run, serverOf, toast, typeName,
   type MenuItem,
 } from '../util'
+import { showSkipped } from '../skipped'
 
 // The search of each group stays (on this computer) until cleared: a group
 // of hundreds of nodes is often narrowed to the same few. Which view was
@@ -638,7 +639,16 @@ function boltTitle(p: Profile) {
           >
             <Icon :name="g.url ? 'rss' : 'folder'" :size="16" />
             <span class="ellipsis">{{ groupName(g) }}</span>
-            <span v-if="g.id === groupId" class="count">{{ state.profiles.length }}</span>
+            <button
+              v-if="g.skipped?.count"
+              class="skipped"
+              :title="t('上次更新有 {0} 个节点没有导入，点击查看原因', g.skipped.count)"
+              @pointerdown.stop
+              @click.stop="showSkipped(g.skipped)"
+            >
+              {{ t('{0} 个未导入', g.skipped.count) }}
+            </button>
+            <span v-if="g.id === groupId" class="count" :class="{ after: g.skipped?.count }">{{ state.profiles.length }}</span>
           </div>
           <NavIndicator :at="showPolicies ? 'policies' : groupId" />
           <template v-if="policies.list.length">

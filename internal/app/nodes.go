@@ -215,6 +215,8 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	}
 	// the addresses its hosts give its own nodes, always used for them
 	g.NodeHosts = res.NodeHosts()
+	// what this update left out, kept with the subscription (shown on its row)
+	g.Skipped = store.SummariseSkipped(res.Skipped)
 	a.store.UpdateGroup(g)
 	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(profiles))
 	if hadNodes && added+removed > 0 {
@@ -522,6 +524,15 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 				base.Result(r)
 			}
 			return p
+		}
+		// With the TUN up a TCP handshake from this program is answered by the
+		// TUN itself, at once, whatever the node: every node would read 1 ms (or,
+		// with fake addresses and nothing behind them, time out). The nodes are
+		// then measured by a request through each of them, like the ones a
+		// handshake cannot measure.
+		if mode == "tcp" && s.TunEnabled && a.isRunning() {
+			mode = "url"
+			a.log(i18n.T("TUN 已开启：TCP 握手会被 TUN 接管，本次改用 URL 测试"))
 		}
 		if mode == "tcp" {
 			// nodes a TCP handshake cannot measure get a URL test instead

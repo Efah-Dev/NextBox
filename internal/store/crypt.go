@@ -157,7 +157,16 @@ func (s *Store) ExportData() ([]byte, error) {
 	if s.locked {
 		return nil, errors.New(i18n.T("配置已锁定"))
 	}
-	return json.Marshal(&s.data)
+	// without what the subscriptions' last updates skipped: that describes an
+	// update on this computer, not the node list
+	d := s.data
+	d.Groups = make([]*Group, len(s.data.Groups))
+	for i, g := range s.data.Groups {
+		c := *g
+		c.Skipped = nil
+		d.Groups[i] = &c
+	}
+	return json.Marshal(&d)
 }
 
 // DataSummary counts what a node list holds.

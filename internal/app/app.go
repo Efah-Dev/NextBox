@@ -476,5 +476,8 @@ func (a *App) skipNote(skipped []string) string {
 		}
 		a.log(i18n.T("已跳过 ") + reason)
 	}
-	return fmt.Sprintf(i18n.T("，跳过 %d 条（%s）"), len(skipped), skipped[0])
+	// the whole list, by reason, for the window: its message gets a button
+	// that shows which nodes were left out and why
+	wruntime.EventsEmit(a.ctx, "import-skipped", store.SummariseSkipped(skipped))
+	return fmt.Sprintf(i18n.T("，%d 个未导入"), len(skipped))
 }

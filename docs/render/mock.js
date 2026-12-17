@@ -6,6 +6,7 @@
 //   lang=en          English
 //   theme=dark       dark theme
 //   page=nodes|connections|logs|settings
+//   skipped=1                            the example subscription's last update left nodes out
 //   section=route|policy|dns|backup|…   the settings section (page=settings)
 (() => {
   const q = new URLSearchParams(location.search)
@@ -109,13 +110,28 @@
   ]
 
   const state = {
-    version: '2.7.0', running: true, runningId: tokyo.id, selectedId: tokyo.id, selectedPolicy: 0, currentGroupId: 1,
+    version: '2.7.1', running: true, runningId: tokyo.id, selectedId: tokyo.id, selectedPolicy: 0, currentGroupId: 1,
     startedAt: now - (42 * 60 + 18) * 1000, testing: false, proxyMode: 'system', elevated: false, serviceReady: true,
     coreFound: true, corePath: 'core\\sing-box.exe', dataDir: 'config', settings, locked: false, encryption: 'windows', micaSupported: true,
     groups: [
       {
         id: 1, name: tr('示例订阅', 'Example'), url: 'https://example.com/sub', updatedAt: sec - 3 * 3600, usageAt: sec - 3 * 3600,
         usage: { upload: 3.2 * GB, download: 41.5 * GB, total: 200 * GB, expire: sec + 86 * 86400 },
+        // skipped=1: the last update left nodes out (the mark on the row, the list behind it)
+        ...(q.get('skipped') ? { skipped: {
+          count: 7,
+          reasons: [
+            { reason: tr('XHTTP 是 Xray 专有的传输方式，sing-box 内核不支持，请在服务端改用 TCP / WS / gRPC / HTTPUpgrade', 'XHTTP is a transport of Xray only; sing-box does not support it'), count: 4 },
+            { reason: tr('VLESS 加密（encryption=mlkem768x25519plus）是 Xray 专有功能，sing-box 内核不支持', 'VLESS encryption is an Xray-only feature that sing-box does not support'), count: 2 },
+            { reason: tr('不支持的 ss 插件 xray-plugin', 'Unsupported ss plugin xray-plugin'), count: 1 },
+          ],
+          items: [
+            { name: 'HK 01 XHTTP', reason: tr('XHTTP 是 Xray 专有的传输方式，sing-box 内核不支持，请在服务端改用 TCP / WS / gRPC / HTTPUpgrade', 'XHTTP is a transport of Xray only') },
+            { name: 'HK 02 XHTTP', reason: tr('XHTTP 是 Xray 专有的传输方式，sing-box 内核不支持，请在服务端改用 TCP / WS / gRPC / HTTPUpgrade', 'XHTTP is a transport of Xray only') },
+            { name: 'JP 01', reason: tr('VLESS 加密（encryption=mlkem768x25519plus）是 Xray 专有功能，sing-box 内核不支持', 'VLESS encryption is an Xray-only feature') },
+            { name: 'US 03 SS', reason: tr('不支持的 ss 插件 xray-plugin', 'Unsupported ss plugin xray-plugin') },
+          ],
+        } } : {}),
       },
       { id: 2, name: tr('自建节点', 'My servers'), url: '' },
     ],
@@ -178,9 +194,9 @@
     UnlockServices: () => services.map(([id, name]) => ({ id, name })),
     AdBlockSources: () => [{ id: '', name: tr('内置规则', 'Built-in'), url: '', note: '' }],
     GetUpdateState: () => ({ phase: '', version: '', done: 0, total: 0 }),
-    CheckUpdate: () => ({ app: { current: '2.7.0', latest: '2.7.0', hasUpdate: false }, core: { current: '1.14.9', latest: '1.14.9', hasUpdate: false } }),
+    CheckUpdate: () => ({ app: { current: '2.7.1', latest: '2.7.1', hasUpdate: false }, core: { current: '1.14.9', latest: '1.14.9', hasUpdate: false } }),
     TakeUpdated: () => null,
-    GetServiceInfo: () => ({ installed: true, running: true, version: '2.7.0' }),
+    GetServiceInfo: () => ({ installed: true, running: true, version: '2.7.1' }),
     GetAutoStartStatus: () => ({ enabled: true, ok: true }),
     NetworkInterfaces: () => [],
     ListAdapters: () => [],
@@ -190,13 +206,20 @@
     DNSPath: () => [],
     DNSOverrideHits: () => [],
     ChainsUsing: () => [],
+    // skipped=1: updating the example subscription leaves nodes out again
+    UpdateSubscription: () => {
+      const sub = state.groups[0]
+      if (!sub.skipped) return tr('“示例订阅”更新完成：23 个节点', '"Example" updated: 23 nodes')
+      emit('import-skipped', sub.skipped)
+      return tr('“示例订阅”更新完成：23 个节点，7 个未导入', '"Example" updated: 23 nodes, 7 not imported')
+    },
   }
+  const listeners = {}
+  const emit = (name, data) => (listeners[name] ?? []).forEach((cb) => cb(data))
   // every other call succeeds and does nothing
   const handler = { get: (target, name) => (...args) => Promise.resolve(target[name]?.(...args)) }
   window.go = { app: { App: new Proxy(app, handler) } }
 
-  const listeners = {}
-  const emit = (name, data) => (listeners[name] ?? []).forEach((cb) => cb(data))
   window.runtime = {
     EventsOn(name, cb) {
       ;(listeners[name] ??= []).push(cb)
