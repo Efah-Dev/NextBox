@@ -41,6 +41,20 @@ The full license texts are included in the release package under `licenses/`.
 | Simple Icons (brand icons of the services, `frontend/src/serviceIcons.ts`) | CC0-1.0 (https://simpleicons.org); the brands belong to their owners |
 | Other indirect Go modules (see `go.mod` / `go.sum`) | MIT / BSD / Apache-2.0 |
 
+## The Qt interface (3.0 Beta)
+
+The interface of the 3.0 Beta (`ui/`, packaged in `runtime/`) uses the following in addition.
+
+| Component | License | How it is used |
+|---|---|---|
+| Qt 6.12.1, open-source edition: Core, Gui, Network, OpenGL, Qml, QmlModels, QmlMeta, QmlWorkerScript, Quick, Quick Controls 2, Quick Templates 2, Quick Shapes, Quick Effects, Svg, with the `windows` platform plugin and the image format and icon plugins | LGPL-3.0 | The unmodified libraries of the Qt Project's release, as separate DLLs in `runtime/`, linked dynamically: they can be replaced by another build of the same version. Source: https://code.qt.io and https://download.qt.io |
+| GCC runtime from MinGW-w64 (`libstdc++-6.dll`, `libgcc_s_seh-1.dll`) | GPL-3.0-or-later with the GCC Runtime Library Exception | Unmodified, in `runtime/` |
+| winpthreads (`libwinpthread-1.dll`) | MIT and BSD-3-Clause | Unmodified, in `runtime/` |
+| Twemoji flag artwork (`ui/assets/flags/*.svg`, drawn from the colour layers of the Twemoji Country Flags font by `ui/tools/gen-flags.mjs`) | CC-BY-4.0, Copyright Twitter, Inc and other contributors | Compiled into `NextBoxUi.exe` |
+| OpenCC conversion tables through opencc-js (the Traditional Chinese of the interface's texts is converted from the Simplified text when the translation table is built) | Apache-2.0 | Build time only; the converted texts are in `ui/i18n/strings.json` |
+
+The Qt interface does not bundle Noto Sans SC: it uses the font when the system has it.
+
 ## Rule-set data
 
 | Data | License | Source |
