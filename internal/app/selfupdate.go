@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"nextbox/internal/i18n"
 	"nextbox/internal/selfupdate"
 	"nextbox/internal/update"
@@ -66,7 +64,7 @@ func (a *App) setUpdateState(st UpdateState) {
 	a.upd.mu.Lock()
 	a.upd.state = st
 	a.upd.mu.Unlock()
-	wruntime.EventsEmit(a.ctx, "update-state", st)
+	a.emit("update-state", st)
 }
 
 // GetUpdateState returns where an update stands.

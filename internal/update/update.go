@@ -85,7 +85,7 @@ func Latest(ctx context.Context, client *http.Client, repo string) (Release, err
 
 // Newer reports whether version latest is newer than current. Versions look
 // like "1.14.4" or "v1.15.0-beta.2"; a pre-release is older than the release
-// it leads up to.
+// it leads up to, and pre-releases of one version are ordered among themselves.
 func Newer(latest, current string) bool {
 	l, lPre := parse(latest)
 	c, cPre := parse(current)
@@ -101,7 +101,34 @@ func Newer(latest, current string) bool {
 			return a > b
 		}
 	}
-	return cPre != "" && lPre == ""
+	if lPre == "" || cPre == "" {
+		return cPre != "" && lPre == ""
+	}
+	return preLess(cPre, lPre)
+}
+
+// preLess reports whether pre-release a comes before b ("beta.2" before
+// "beta.10", "beta.3" before "rc.1"): identifiers are compared one by one,
+// numbers as numbers, and the shorter of two equal starts comes first.
+func preLess(a, b string) bool {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
+	for i := 0; i < len(as) && i < len(bs); i++ {
+		if as[i] == bs[i] {
+			continue
+		}
+		an, aerr := strconv.Atoi(as[i])
+		bn, berr := strconv.Atoi(bs[i])
+		switch {
+		case aerr == nil && berr == nil:
+			return an < bn
+		case aerr == nil:
+			return true // a number comes before a word
+		case berr == nil:
+			return false
+		}
+		return as[i] < bs[i]
+	}
+	return len(as) < len(bs)
 }
 
 func parse(v string) (nums []int, pre string) {

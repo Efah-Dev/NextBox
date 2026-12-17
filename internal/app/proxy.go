@@ -21,8 +21,6 @@ import (
 	"nextbox/internal/service"
 	"nextbox/internal/store"
 	"nextbox/internal/sys"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // loadedNode is a node the running core was started with: its outbound tag,
@@ -107,7 +105,7 @@ func (a *App) startLocked() error {
 	viaService := s.TunEnabled && !sys.IsElevated()
 	if viaService {
 		if err := a.serviceUsable(); err != nil {
-			return err
+			return coded(CodeTunRights, err)
 		}
 	}
 	var node *store.Profile
@@ -120,7 +118,7 @@ func (a *App) startLocked() error {
 	// no node was ever chosen
 	policy, members, err := a.policyForConnect()
 	if err != nil {
-		return err
+		return coded(CodeConfig, err)
 	}
 	if policy.ID != 0 && node == nil {
 		node = &members[0]
@@ -164,7 +162,10 @@ func (a *App) startLocked() error {
 	in.MissingNIC = &missingNIC
 	cfg, err := config.Build(in)
 	if err != nil {
-		return err
+		if node == nil {
+			return coded(CodeNoNode, err)
+		}
+		return coded(CodeConfig, err)
 	}
 	a.watchLookups(in)
 	if len(missingNIC) > 0 {
@@ -200,7 +201,7 @@ func (a *App) startLocked() error {
 	}
 	if err != nil {
 		a.log(err.Error())
-		return err
+		return a.codeStart(err)
 	}
 
 	var nodeID int64
@@ -253,6 +254,8 @@ func (a *App) startLocked() error {
 	a.autoTest = a.startAutoTest(proc, groups, s.TestTimeout)
 	trafficCtx, cancel := context.WithCancel(a.ctx)
 	a.stopTraffic = cancel
+	// read here, under the lock: the loops started below change them
+	viaPolicy, autoTests := a.runningPolicy != 0, a.autoTest.Len() > 0
 	a.mu.Unlock()
 
 	if s.SystemProxy && !s.TunEnabled {
@@ -263,10 +266,10 @@ func (a *App) startLocked() error {
 	go a.trafficLoop(trafficCtx, proc)
 	go a.exitLoop(trafficCtx)
 	go a.policyLoop(trafficCtx)
-	if a.runningPolicy != 0 {
+	if viaPolicy {
 		go a.followPolicy()
 	}
-	if a.autoTest.Len() > 0 {
+	if autoTests {
 		go a.networkLoop(trafficCtx)
 	}
 	go a.watch(proc)
@@ -327,13 +330,13 @@ func (a *App) watch(proc *core.Process) {
 	}
 	a.log(msg)
 	a.emitState()
-	wruntime.EventsEmit(a.ctx, "error", msg)
+	a.emit("error", msg)
 }
 
 func (a *App) trafficLoop(ctx context.Context, proc *core.Process) {
 	for ctx.Err() == nil {
 		proc.API.StreamTraffic(ctx, func(up, down int64) {
-			wruntime.EventsEmit(a.ctx, "traffic", map[string]int64{"up": up, "down": down})
+			a.emit("traffic", map[string]int64{"up": up, "down": down})
 			// the node can change while the core keeps running
 			a.mu.Lock()
 			nodeID := a.runningID

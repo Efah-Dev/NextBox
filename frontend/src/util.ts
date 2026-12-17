@@ -1,5 +1,6 @@
 import { t } from './i18n'
 import { reactive } from 'vue'
+import { showSkipped, takeSkipped } from './skipped'
 
 export function formatBytes(n: number): string {
   if (!n || n < 0) return '0 B'
@@ -138,8 +139,16 @@ export function closeToast(id: number) {
   if (i >= 0) toasts.splice(i, 1)
 }
 
+/** The 查看 button of the message that follows an import which left nodes out. */
+function skippedAction(kind: Toast['kind']): Toast['action'] | undefined {
+  if (kind !== 'success' && kind !== 'info') return undefined
+  const s = takeSkipped()
+  return s ? { label: t('查看'), run: () => showSkipped(s) } : undefined
+}
+
 export function toast(text: string, kind: Toast['kind'] = 'info', action?: Toast['action']) {
   const id = ++toastSeq
+  action ??= skippedAction(kind)
   // the same message again (a repeated click) replaces the old one
   const same = toasts.findIndex((x) => x.text === text && x.kind === kind)
   if (same >= 0) toasts.splice(same, 1)
@@ -161,7 +170,8 @@ export function busyToast(text: string) {
     done(result: string, kind: 'success' | 'error' | 'info' = 'success') {
       const n = toasts.find((x) => x.id === id)
       if (!n) return toast(result, kind)
-      Object.assign(n, { text: result, kind, ms: kind === 'error' ? 6000 : 3500, since: undefined })
+      const action = skippedAction(kind)
+      Object.assign(n, { text: result, kind, ms: kind === 'error' || action ? 6000 : 3500, since: undefined, action: action && { label: action.label, run: () => (closeToast(id), action.run()) } })
     },
     close: () => closeToast(id),
   }

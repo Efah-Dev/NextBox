@@ -1,0 +1,102 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Effects
+import NextBox
+
+// A menu that opens at a point: items are { label, icon, danger, disabled,
+// separator, run }. It stays inside the window.
+Popup {
+    id: root
+    property var items: []
+    property real minWidth: 150
+    // with an icon on any item, every label starts at the same place
+    readonly property bool icons: items.some(i => !!i.icon)
+
+    // A click on what opened the menu, while it is open, closes it: the press
+    // closes it (it is outside the menu), and the click that follows, which
+    // would open it again, is passed over.
+    property Item opener
+    property bool passOver: false
+    onAboutToHide: Qt.callLater(function () { root.passOver = !!(root.opener && root.opener.pressed === true) })
+    Connections {
+        target: root.opener
+        ignoreUnknownSignals: true
+        function onPressedChanged() { if (!root.opener.pressed) Qt.callLater(function () { root.passOver = false }) }
+    }
+    function openAt(item, x, y) {
+        if (passOver && item === opener) { passOver = false; return }
+        opener = item
+        var p = item.mapToItem(Overlay.overlay, x, y)
+        root.x = Math.max(6, Math.min(p.x, Overlay.overlay.width - width - 6))
+        root.y = Math.max(6, Math.min(p.y, Overlay.overlay.height - height - 6))
+        open()
+    }
+
+    parent: Overlay.overlay
+    padding: 4
+    transformOrigin: Popup.TopLeft
+    width: Math.max(minWidth, column.widest + 8)
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    background: NextboxGlass { radius: Theme.radiusSm + 2; shadowBlur: 24; shadowY: 8 }
+    enter: Transition {
+        ParallelAnimation {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.fast; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: 240 * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeArrive }
+        }
+    }
+    exit: Transition {
+        ParallelAnimation {
+            NumberAnimation { property: "opacity"; to: 0; duration: Motion.leave; easing.type: Easing.InQuad }
+            NumberAnimation { property: "scale"; to: 0.97; duration: Motion.leave }
+        }
+    }
+
+    contentItem: Column {
+        id: column
+        // The widest entry sets the width of all. Measured from what each entry
+        // needs, again whenever that changes: a text gets its final weight, and
+        // with it its width, just after it is made, and a width taken once at
+        // that moment was too small (the longest entries ran over the edge).
+        property real widest: 0
+        function measure() {
+            var m = 0
+            for (var i = 0; i < children.length; i++) if (children[i].wants !== undefined) m = Math.max(m, children[i].wants)
+            widest = m
+        }
+        Repeater {
+            model: root.items
+            Item {
+                id: entry
+                required property var modelData
+                readonly property bool sep: !!modelData.separator
+                readonly property real wants: sep ? 0 : row.implicitWidth + 30
+                onWantsChanged: column.measure()
+                Component.onCompleted: column.measure()
+                width: Math.max(root.minWidth - 8, column.widest)
+                height: sep ? 9 : 30
+                opacity: modelData.disabled ? 0.45 : 1
+                Rectangle { visible: entry.sep; x: 6; y: 4; width: parent.width - 12; height: 1; color: Theme.line }
+                HoverHandler { id: hover; enabled: !entry.sep && !entry.modelData.disabled }
+                TapHandler {
+                    enabled: !entry.sep && !entry.modelData.disabled
+                    onTapped: { root.close(); entry.modelData.run() }
+                }
+                Rectangle { visible: !entry.sep; anchors.fill: parent; radius: 6; color: hover.hovered ? Theme.hover : "transparent" }
+                Row {
+                    id: row
+                    visible: !entry.sep
+                    x: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    Item {
+                        visible: root.icons
+                        width: 15; height: 15
+                        anchors.verticalCenter: parent.verticalCenter
+                        NextboxIcon { visible: !!entry.modelData.icon; name: entry.modelData.icon || ""; size: 15; color: label.color }
+                    }
+                    NextboxText { id: label; text: entry.modelData.label || ""; color: entry.modelData.danger ? Theme.bad : Theme.text }
+                }
+            }
+        }
+    }
+}

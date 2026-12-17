@@ -2,6 +2,7 @@ import { computed, reactive, ref } from 'vue'
 import { api, rt, type AppState, type ExitInfo, type LatencyResult, type SpeedResult, type LogBatch, type Profile, type Settings, type TestMode, type UpdateInfo } from './api'
 import { t } from './i18n'
 import { choiceDialog, confirmDialog, formatBytes, run, toast } from './util'
+import { noteSkipped, type SkipSummary } from './skipped'
 
 export type Page = 'home' | 'nodes' | 'connections' | 'logs' | 'settings'
 
@@ -313,6 +314,7 @@ export async function init() {
     speedTest.current = 0
     speedTest.waiting = new Set()
   })
+  rt.on('import-skipped', (s: SkipSummary | null) => noteSkipped(s))
   rt.on('latency-done', () => {
     latencyTest.mode = ''
     latencyTest.waiting = new Set()

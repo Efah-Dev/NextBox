@@ -6,8 +6,6 @@ import (
 	"slices"
 	"time"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"nextbox/internal/autotest"
 	"nextbox/internal/core"
 	"nextbox/internal/i18n"
@@ -101,22 +99,22 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 
 	// every member's latency
 	lat := map[int64]int{}
-	wruntime.EventsEmit(a.ctx, "latency-begin", a.testBegin(nodes, "url"))
+	a.emit("latency-begin", a.testBegin(nodes, "url"))
 	a.emitState()
 	core.TestURL(ctx, a.corePath(), a.cacheDir(), s, nodes, core.Progress{
-		Start: func(id int64) { wruntime.EventsEmit(a.ctx, "latency-start", id) },
+		Start: func(id int64) { a.emit("latency-start", id) },
 		Result: func(r core.LatencyResult) {
 			r.Kind = "url"
 			if !r.Skipped {
 				a.store.SetLatency(r.ID, r.Latency, r.Error, time.Now().Unix(), r.Kind)
 				lat[r.ID] = r.Latency
 			}
-			wruntime.EventsEmit(a.ctx, "latency", r)
+			a.emit("latency", r)
 		},
 		Member:   a.store.Profile,
 		GroupDNS: groupDNS,
 	})
-	wruntime.EventsEmit(a.ctx, "latency-done")
+	a.emit("latency-done")
 	if ctx.Err() != nil {
 		return
 	}
@@ -131,10 +129,10 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 				cand = append(cand, nodes[i])
 			}
 		}
-		wruntime.EventsEmit(a.ctx, "speed-begin", a.testBegin(cand, ""))
+		a.emit("speed-begin", a.testBegin(cand, ""))
 		core.TestSpeed(ctx, a.corePath(), a.cacheDir(), s, cand, core.SpeedProgress{
-			Start: func(id int64) { wruntime.EventsEmit(a.ctx, "speed-start", id) },
-			Tick:  func(r core.SpeedResult) { wruntime.EventsEmit(a.ctx, "speed-tick", r) },
+			Start: func(id int64) { a.emit("speed-start", id) },
+			Tick:  func(r core.SpeedResult) { a.emit("speed-tick", r) },
 			Result: func(r core.SpeedResult) {
 				a.setSpeed(r)
 				speed[r.ID] = r.Speed
@@ -142,7 +140,7 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 			Member:   a.store.Profile,
 			GroupDNS: groupDNS,
 		})
-		wruntime.EventsEmit(a.ctx, "speed-done")
+		a.emit("speed-done")
 		if ctx.Err() != nil {
 			return
 		}

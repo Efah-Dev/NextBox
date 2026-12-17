@@ -1,0 +1,345 @@
+// NextBox UI (Qt Quick). The prototype runs on mock data; the core process
+// and its pipe come with the next milestone.
+//
+//   --page home|nodes|connections|logs|settings   the page to open
+//   --dark                                        dark theme
+//   --size WxH                                    window size
+//   --text qt|native|curve                        text rendering to compare
+//   --mica                                        with --mock: Mica behind the window
+//   --mock                                        no core process: made-up figures, to work on the interface alone
+//   --pipe <name>                                 the core's pipe (default: the current user's); none is started
+//   --debug                                       open with the debug overlay
+//   --offline                                     start disconnected
+//   --probe <dir>                                 save screenshot.png and probe.txt there, then quit
+//   --probe-act connect|test|mode-rule|ads        with --probe --live: do what that click would do, after a second
+//   --probe-scroll                                with --probe: scroll the node list while measuring
+//   --probe-hide                                  with --probe: hide to the tray, measure, show again
+//   --probe-tray                                  with --probe: open the tray menu twice, save tray.png and the times
+
+#include "appinfo.h"
+#include "perfrecorder.h"
+
+#include <QFileInfo>
+#include <QSGRendererInterface>
+#include <QSurfaceFormat>
+#include <QIcon>
+#include <windows.h>
+#include "coreclient.h"
+#include "trayicon.h"
+#include "windowframe.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QScreen>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTextStream>
+#include <QTimer>
+
+
+using namespace Qt::StringLiterals;
+
+static QString option(const QStringList &args, const QString &name, const QString &fallback = {})
+{
+    const int i = args.indexOf(name);
+    return i >= 0 && i + 1 < args.size() ? args[i + 1] : fallback;
+}
+
+int main(int argc, char *argv[])
+{
+
+    const qint64 started = QDateTime::currentMSecsSinceEpoch();
+    // Animations advance by the time that has really passed. Qt's default
+    // driver steps by the refresh interval it assumes for the screen, which
+    // makes every animation run at the wrong speed when that guess is off
+    // (several screens with different rates, variable refresh).
+    // What the user chose to try (设置 → 诊断 → 渲染实验), read before anything of
+    // Qt is set up. This program is in NextBox's runtime folder.
+    wchar_t self[32768];
+    const DWORD selfLen = GetModuleFileNameW(nullptr, self, 32768);
+    QDir installPath(QFileInfo(QString::fromWCharArray(self, int(selfLen))).absolutePath());
+    installPath.cdUp();
+    const QString installRoot = installPath.absolutePath();
+    const QVariantMap chosen = PerfRecorder::loadOptions(installRoot);
+    auto choice = [&chosen](const char *key) { return chosen.value(QLatin1String(key)).toString(); };
+    QVariantMap active;
+
+    active.insert(u"animation"_s, choice("animation") == u"vsync" ? u"vsync"_s : u"elapsed"_s);
+    if (choice("animation") != u"vsync" && !qEnvironmentVariableIsSet("QSG_USE_SIMPLE_ANIMATION_DRIVER"))
+        qputenv("QSG_USE_SIMPLE_ANIMATION_DRIVER", "1");
+    if (!choice("renderLoop").isEmpty())
+        qputenv("QSG_RENDER_LOOP", choice("renderLoop").toLatin1());
+    active.insert(u"renderLoop"_s, qEnvironmentVariable("QSG_RENDER_LOOP", u"threaded"_s));
+    if (choice("backend") == u"d3d12") QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D12);
+    else if (choice("backend") == u"vulkan") QQuickWindow::setGraphicsApi(QSGRendererInterface::Vulkan);
+    else if (choice("backend") == u"opengl") QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    else QQuickWindow::setGraphicsApi(QSGRendererInterface::Direct3D11);
+    active.insert(u"backend"_s, choice("backend").isEmpty() ? u"d3d11"_s : choice("backend"));
+    if (choice("vsync") == u"off") {
+        QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+        format.setSwapInterval(0);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
+    active.insert(u"vsync"_s, choice("vsync") == u"off" ? u"off"_s : u"on"_s);
+    // The scene graph's texture atlas is 2048x2048 by default, far more than
+    // the few glyphs and marks of this interface need: 512 saves about 8 MB
+    // with native text and about 28 MB with Qt's own text rendering.
+    if (!qEnvironmentVariableIsSet("QSG_ATLAS_WIDTH")) {
+        qputenv("QSG_ATLAS_WIDTH", "512");
+        qputenv("QSG_ATLAS_HEIGHT", "512");
+    }
+    QGuiApplication app(argc, argv);
+    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/NextBox/launcher/icon.ico")));
+    app.setApplicationName(u"NextBox"_s);
+    app.setOrganizationName(u"NextBox"_s);
+    const QStringList args = app.arguments();
+
+    // One window per user: a second start shows the first and leaves. (Not for
+    // the probes, --mock or --pipe, which are for development.)
+    const bool single = !args.contains(u"--mock"_s) && !args.contains(u"--probe"_s) && !args.contains(u"--pipe"_s);
+    const QString lockName = u"NextBoxInterface-"_s + qEnvironmentVariable("USERNAME");
+    QLocalServer lock;
+    if (single) {
+        QLocalSocket other;
+        other.connectToServer(lockName);
+        if (other.waitForConnected(300)) {
+            other.write("show\n");
+            other.waitForBytesWritten(500);
+            return 0;
+        }
+        lock.listen(lockName);
+    }
+
+    // a see-through window, for Mica behind it (设置 → 外观); it costs nothing while the window paints itself opaque
+    if (choice("alpha") != u"off")
+        QQuickWindow::setDefaultAlphaBuffer(true);
+    active.insert(u"alpha"_s, choice("alpha") == u"off" ? u"off"_s : u"on"_s);
+    QQuickStyle::setStyle(u"Basic"_s);
+
+    // The system's text rendering (DirectWrite) is the default: it is what the
+    // web view of NextBox 2 drew with, it looks the same on every graphics
+    // card and at every scale, and it needs no glyph textures of its own
+    // (Qt's rendering kept 100 to 200 MB of them for Chinese, or chipped the
+    // corners of the strokes when they were made small enough to afford).
+    const QString text = option(args, u"--text"_s, choice("text").isEmpty() ? u"native"_s : choice("text"));
+    active.insert(u"text"_s, text);
+    PerfRecorder::instance()->setEnvironment(installRoot, active);
+    if (text == u"native")
+        QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+    else if (text == u"curve")
+        QQuickWindow::setTextRenderType(QQuickWindow::CurveTextRendering);
+    else
+        QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
+
+    // --font: another family, to measure what the text font costs
+    const QString family = option(args, u"--font"_s, u"Noto Sans SC"_s);
+    QFont font(family);
+    font.setPixelSize(13);
+    font.setWeight(QFont::Medium);
+    // the variable font takes its weight as an axis value (see NextboxText.qml)
+    const double weightScale = qEnvironmentVariableIsSet("NEXTBOX_WEIGHT_SCALE") ? qEnvironmentVariable("NEXTBOX_WEIGHT_SCALE").toDouble() : 1.0;
+    font.setVariableAxis(QFont::Tag("wght"), float(500 * 0.97 * weightScale)); // dark text: see NextboxText.qml
+    font.setHintingPreference(QFont::PreferNoHinting);
+    app.setFont(font);
+
+    // the first monospace family this machine has
+    QString mono = u"Consolas"_s;
+    for (const QString &family : {u"JetBrains Mono"_s, u"Cascadia Mono"_s, u"Consolas"_s}) {
+        if (QFontDatabase::hasFamily(family)) {
+            mono = family;
+            break;
+        }
+    }
+
+    auto *info = AppInfo::instance();
+    info->setMonoFamily(mono);
+    info->setWeightScale(weightScale);
+    // the probes measure the interface alone
+    const bool mock = args.contains(u"--mock"_s) || (args.contains(u"--probe"_s) && !args.contains(u"--live"_s));
+    info->setMock(mock);
+    if (!mock) {
+        const QString pipe = option(args, u"--pipe"_s);
+        // this program is in NextBox's runtime folder: the core is beside the folder
+        QDir up(app.applicationDirPath());
+        up.cdUp();
+        const QString installDir = up.absolutePath();
+        // started by the updater: the core records that the new version is up
+        QStringList forward;
+        for (const QString &arg : args)
+            if (arg.startsWith(u"--updated="_s) || arg == u"--update-failed"_s)
+                forward << arg;
+        CoreClient::instance()->setCoreArgs(forward);
+        CoreClient::instance()->start(pipe, pipe.isEmpty() ? installDir + u"/nextbox-core.exe"_s : QString());
+    }
+    info->setUiFamily(family);
+    info->setTextRendering(text);
+
+    QQmlApplicationEngine engine;
+    QSize size(1080, 680);
+    if (const QStringList wh = option(args, u"--size"_s).split(u'x'); wh.size() == 2)
+        size = QSize(wh[0].toInt(), wh[1].toInt());
+    engine.setInitialProperties({
+        {u"startPage"_s, option(args, u"--page"_s, u"home"_s)},
+        {u"startDark"_s, args.contains(u"--dark"_s)},
+        {u"startDebug"_s, args.contains(u"--debug"_s)},
+        {u"startOffline"_s, args.contains(u"--offline"_s)},
+        {u"width"_s, size.width()},
+        {u"height"_s, size.height()},
+    });
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
+                     Qt::QueuedConnection);
+    engine.loadFromModule("NextBox", "Main");
+    if (engine.rootObjects().isEmpty())
+        return 1;
+
+    auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+    info->attach(window, started);
+
+    // The scene graph stays when the window hides: letting it go and making it
+    // again lost the icons of the title bar and the weight of the text. Hidden
+    // to the tray, the pages are let go instead (PageStack).
+    WindowFrame::instance()->attach(window);
+    PerfRecorder::instance()->attach(window);
+    if (mock)
+        TrayIcon::instance()->attach(window);
+    QObject::connect(&lock, &QLocalServer::newConnection, window, [&lock, window] {
+        if (auto *c = lock.nextPendingConnection())
+            c->deleteLater();
+        QMetaObject::invokeMethod(window, "fromTray");
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, TrayIcon::instance(), &TrayIcon::remove);
+
+    if (const QString dir = option(args, u"--probe"_s); !dir.isEmpty()) {
+        QDir().mkpath(dir);
+        info->setSampling(true);
+        const bool scroll = args.contains(u"--probe-scroll"_s);
+        // --probe-steady: the figures cover only what comes after the start
+        if (args.contains(u"--probe-steady"_s))
+            QTimer::singleShot(900, info, [info] { info->resetFrames(); });
+        const bool longer = scroll || args.contains(u"--probe-act"_s) || args.contains(u"--probe-tray-hold"_s);
+        if (const QString act = option(args, u"--probe-act"_s); !act.isEmpty())
+            QTimer::singleShot(1000, window, [window, act] { QMetaObject::invokeMethod(window, "probeAct", Q_ARG(QVariant, act)); });
+        if (scroll)
+            QTimer::singleShot(900, window, [window] { QMetaObject::invokeMethod(window, "probeScroll"); });
+        if (args.contains(u"--probe-hide"_s)) {
+            auto lines = std::make_shared<QStringList>();
+            auto mem = [=](const char *what) {
+                lines->append(QStringLiteral("%1 private %2 MB, working set %3 MB").arg(QLatin1String(what)).arg(info->privateMb(), 0, 'f', 1).arg(info->workingSetMb(), 0, 'f', 1));
+            };
+            auto shownAt = std::make_shared<qint64>(0);
+            QTimer::singleShot(2200, window, [=] { mem("shown:"); QMetaObject::invokeMethod(window, "toTray"); });
+            QTimer::singleShot(6400, window, [=] {
+                mem("hidden for 4 s:");
+                *shownAt = QDateTime::currentMSecsSinceEpoch();
+                QObject::connect(window, &QQuickWindow::frameSwapped, window, [=] {
+                    if (*shownAt) {
+                        lines->append(QStringLiteral("shown again: first frame after %1 ms").arg(QDateTime::currentMSecsSinceEpoch() - *shownAt));
+                        *shownAt = 0;
+                    }
+                });
+                QMetaObject::invokeMethod(window, "fromTray");
+            });
+            QTimer::singleShot(8600, window, [=] {
+                mem("shown again:");
+                QFile f(dir + u"/hide.txt"_s);
+                if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                    QTextStream(&f) << lines->join(u'\n') << '\n';
+                window->grabWindow().save(dir + u"/screenshot.png"_s);
+                QCoreApplication::exit(0);
+            });
+            return app.exec();
+        }
+        // Mica switched on and off (--probe-act mica): the colour of a piece of the
+        // window's background on the screen, every few milliseconds. A flash shows
+        // as a value outside the range between the two states.
+        if (option(args, u"--probe-act"_s) == u"mica"_s) {
+            auto lines = std::make_shared<QStringList>();
+            auto clock = std::make_shared<QElapsedTimer>();
+            auto *watch = new QTimer(window);
+            watch->setInterval(8);
+            QObject::connect(watch, &QTimer::timeout, window, [=] {
+                const QPoint at = window->mapToGlobal(QPoint(int(window->width() * 0.5), int(window->height() - 6)));
+                const QImage shot = window->screen()->grabWindow(0, at.x(), at.y(), 12, 4).toImage();
+                long r = 0, g = 0, b = 0;
+                for (int y = 0; y < shot.height(); ++y)
+                    for (int x = 0; x < shot.width(); ++x) {
+                        const QRgb p = shot.pixel(x, y);
+                        r += qRed(p); g += qGreen(p); b += qBlue(p);
+                    }
+                const int n = qMax(1, shot.width() * shot.height());
+                lines->append(QStringLiteral("%1 ms  %2 %3 %4").arg(clock->elapsed()).arg(r / n).arg(g / n).arg(b / n));
+            });
+            QTimer::singleShot(600, window, [=] { clock->start(); watch->start(); });
+            // what the screen shows while Mica is on
+            QTimer::singleShot(1750, window, [=] { QGuiApplication::primaryScreen()->grabWindow(0).save(dir + u"/screen-on.png"_s); });
+            QTimer::singleShot(3600, window, [=] {
+                watch->stop();
+                QFile f(dir + u"/mica.txt"_s);
+                if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                    QTextStream(&f) << lines->join(u'\n') << '\n';
+                QGuiApplication::primaryScreen()->grabWindow(0).save(dir + u"/screen.png"_s);
+            });
+        }
+        // stills of a transition (--probe-act film:<action>, run five times slower)
+        if (option(args, u"--probe-act"_s).startsWith(u"film:"_s)) {
+            for (int i = 0; i < 8; ++i)
+                QTimer::singleShot(1000 + 60 + 240 * i, window, [=] { window->grabWindow().save(dir + QStringLiteral("/film%1.png").arg(i)); });
+        }
+        // the tray menu left open (--probe-tray-hold): is it still there after a click elsewhere?
+        if (args.contains(u"--probe-tray-hold"_s)) {
+            auto lines = std::make_shared<QStringList>();
+            auto note = [=](const char *what) {
+                QVariant shown;
+                QMetaObject::invokeMethod(window, "trayShown", Q_RETURN_ARG(QVariant, shown));
+                lines->append(QString::fromLatin1(what) + (shown.toBool() ? u" open"_s : u" closed"_s));
+            };
+            QTimer::singleShot(900, window, [=] { QMetaObject::invokeMethod(window, "openTray", Q_ARG(QVariant, -1), Q_ARG(QVariant, -1)); });
+            QTimer::singleShot(1700, window, [=] { note("before the click:"); });
+            QTimer::singleShot(3900, window, [=] {
+                note("after the click:");
+                QFile f(dir + u"/trayhold.txt"_s);
+                if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                    QTextStream(&f) << lines->join(u'\n') << '\n';
+            });
+        }
+        // the tray menu: the first opening creates it, the second only shows it
+        if (args.contains(u"--probe-tray"_s)) {
+            auto times = std::make_shared<QStringList>();
+            auto note = [=](const char *what) { times->append(QString::fromLatin1(what) + u" "_s + window->property("trayOpenMs").toString() + u" ms"_s); };
+            QTimer::singleShot(900, window, [=] { QMetaObject::invokeMethod(window, "openTray", Q_ARG(QVariant, -1), Q_ARG(QVariant, -1)); });
+            QTimer::singleShot(1500, window, [=] { note("tray menu, first opening:"); QMetaObject::invokeMethod(window, "probeTray", Q_ARG(QVariant, dir + u"/tray.png"_s)); });
+            QTimer::singleShot(1700, window, [=] {
+                QVariant place;
+                QMetaObject::invokeMethod(window, "trayPlace", Q_RETURN_ARG(QVariant, place));
+                times->append(u"tray menu at: "_s + place.toString());
+                QGuiApplication::primaryScreen()->grabWindow(0).save(dir + u"/screen.png"_s);
+            });
+            QTimer::singleShot(1900, window, [=] { QMetaObject::invokeMethod(window, "openTray", Q_ARG(QVariant, -1), Q_ARG(QVariant, -1)); });
+            QTimer::singleShot(2150, window, [=] { QMetaObject::invokeMethod(window, "openTray", Q_ARG(QVariant, -1), Q_ARG(QVariant, -1)); });
+            QTimer::singleShot(2550, window, [=] {
+                note("tray menu, opened again:");
+                QFile f(dir + u"/tray.txt"_s);
+                if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                    QTextStream(&f) << times->join(u'\n') << '\n';
+            });
+        }
+        QTimer::singleShot(longer ? 4200 : 2600, window, [=] {
+            window->grabWindow().save(dir + u"/screenshot.png"_s);
+            QFile f(dir + u"/probe.txt"_s);
+            if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+                QTextStream(&f) << info->summary() << '\n';
+            QCoreApplication::exit(0);
+        });
+    }
+
+    return app.exec();
+}

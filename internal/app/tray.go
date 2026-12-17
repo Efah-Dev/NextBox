@@ -17,7 +17,6 @@ import (
 	"nextbox/internal/sys"
 
 	"fyne.io/systray"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // trayState is the Windows notification-area icon and its right-click menu.
@@ -205,7 +204,7 @@ func (a *App) rebuildTray() {
 	if len(profiles) > trayNodeLimit {
 		add(trayItem{label: fmt.Sprintf(i18n.T("更多节点…（共 %d 个）"), len(profiles)), fn: func() {
 			a.ShowWindow()
-			wruntime.EventsEmit(a.ctx, "navigate", "nodes")
+			a.emit("navigate", "nodes")
 		}})
 	}
 	sep()
@@ -458,6 +457,22 @@ func accent2(s store.Settings) string {
 // It runs on the tray's thread, which must not wait: the menu window is
 // set up (the first time) and shown from another goroutine.
 func (a *App) openTrayMenu() {
+	if a.headless {
+		// the menu is the interface's: it draws it from the state it has, at
+		// the place of the click (the pointer may have moved on by the time
+		// the interface hears of it)
+		x, y := sys.CursorPos()
+		sys.AllowForeground()
+		if cs, ok := a.shell.(*coreShell); ok && cs.srv.Clients() == 0 {
+			// no interface is running: one is started for the menu alone
+			// (its report that it is ready must not bring the window up)
+			a.firstShow.Do(func() {})
+			cs.startInterface(fmt.Sprintf("--tray-menu=%d,%d", x, y))
+			return
+		}
+		a.emit("tray-menu", map[string]int{"x": x, "y": y})
+		return
+	}
 	if a.tray.popup == nil {
 		a.tray.popup = &trayPopup{onMessage: a.trayAction, files: a.ui, log: a.log}
 	}

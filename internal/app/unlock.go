@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"nextbox/internal/core"
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
@@ -45,7 +43,7 @@ func (a *App) CheckUnlock(ids []int64) error {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.testCancel = cancel
 	a.mu.Unlock()
-	wruntime.EventsEmit(a.ctx, "unlock-begin", a.testBegin(nodes, ""))
+	a.emit("unlock-begin", a.testBegin(nodes, ""))
 	a.emitState()
 	s := a.store.Settings()
 	go func() {
@@ -57,22 +55,22 @@ func (a *App) CheckUnlock(ids []int64) error {
 			if err := a.store.Flush(); err != nil {
 				log.Println("save unlock results:", err)
 			}
-			wruntime.EventsEmit(a.ctx, "unlock-done")
+			a.emit("unlock-done")
 			a.emitState()
 		}()
 		usable := nodes[:0:0]
 		for _, n := range nodes {
 			if err := a.chainError(n); err != nil {
-				wruntime.EventsEmit(a.ctx, "unlock", core.UnlockResult{ID: n.ID, Error: err.Error()})
+				a.emit("unlock", core.UnlockResult{ID: n.ID, Error: err.Error()})
 				continue
 			}
 			usable = append(usable, n)
 		}
 		err := core.CheckUnlock(ctx, a.corePath(), a.cacheDir(), s, usable, core.UnlockProgress{
-			Start: func(id int64) { wruntime.EventsEmit(a.ctx, "unlock-start", id) },
+			Start: func(id int64) { a.emit("unlock-start", id) },
 			Result: func(r core.UnlockResult) {
 				a.store.SetUnlock(r.ID, r.Results, r.At)
-				wruntime.EventsEmit(a.ctx, "unlock", r)
+				a.emit("unlock", r)
 			},
 			Member:   a.store.Profile,
 			GroupDNS: a.store.GroupDNS(),
@@ -80,7 +78,7 @@ func (a *App) CheckUnlock(ids []int64) error {
 		if err != nil && ctx.Err() == nil {
 			a.log(i18n.T("解锁检测失败: ") + err.Error())
 			for _, n := range usable {
-				wruntime.EventsEmit(a.ctx, "unlock", core.UnlockResult{ID: n.ID, Error: err.Error()})
+				a.emit("unlock", core.UnlockResult{ID: n.ID, Error: err.Error()})
 			}
 		}
 		a.clearCache()

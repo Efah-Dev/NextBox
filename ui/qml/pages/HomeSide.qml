@@ -1,0 +1,263 @@
+import QtQuick
+import NextBox
+import "../Format.js" as Format
+
+// The home page's side panel: the node in use, the routing mode, the quick
+// switches, and the connect button at the bottom.
+Rectangle {
+    id: root
+    signal openPage(string page)
+    color: Theme.panel
+    width: Theme.sideWidth
+
+    Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.cardBorder }
+
+    component SectionTitle: NextboxText {
+        x: 4
+        color: Theme.text3
+        font.pixelSize: Theme.fsSmall
+        font.weight: Font.DemiBold
+        font.letterSpacing: 0.5
+        bottomPadding: 8
+    }
+
+    Column {
+        id: col
+        x: 16; y: 18
+        width: parent.width - 32
+        spacing: 18
+
+        Column {
+            width: parent.width
+            SectionTitle { text: I18n.t("当前节点") }
+            Item {
+                id: hero
+                width: parent.width
+                height: heroCol.height + 28
+                HoverHandler { id: heroHover }
+                TapHandler { onTapped: root.openPage("nodes") }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: Theme.radius
+                    color: Theme.card
+                    border.width: 1
+                    border.color: heroHover.hovered ? Theme.accentLine : Theme.cardBorder
+                    Behavior on border.color { ColorAnimation { duration: Motion.base } }
+                }
+                Column {
+                    id: heroCol
+                    x: 14; y: 14
+                    width: parent.width - 48
+                    spacing: 6
+                    Row {
+                        spacing: 8
+                        NextboxBadge { visible: Session.hasNode; text: Session.node.type }
+                        NextboxText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            visible: Session.hasNode
+                            text: Format.latency(Session.node.latency)
+                            color: Theme.latencyColor(Session.node.latency)
+                            font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold
+                        }
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: 7
+                        NextboxFlag { id: heroFlag; code: Session.node.country; size: 18; anchors.verticalCenter: parent.verticalCenter }
+                        NextboxText {
+                            width: parent.width - heroFlag.width - 7
+                            text: Session.hasNode ? Session.node.name : I18n.t("尚未选择节点")
+                            color: Session.hasNode ? Theme.text : Theme.text2
+                            font.pixelSize: Theme.fsHero; font.weight: Font.Bold
+                        }
+                    }
+                    NextboxText {
+                        width: parent.width
+                        text: Session.hasNode ? Session.node.server : I18n.t("点击这里去选择一个节点")
+                        color: Theme.text3
+                        font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
+                    }
+                }
+                NextboxIcon { anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } name: "chevron"; size: 16; color: Theme.text3 }
+            }
+        }
+
+        Column {
+            width: parent.width
+            SectionTitle { text: I18n.t("路由模式") }
+            NextboxSegmented {
+                width: parent.width
+                value: Session.routeMode
+                options: [{ value: "global", label: I18n.t("全局代理") }, { value: "rule", label: I18n.t("规则分流") }, { value: "direct", label: I18n.t("全部直连") }]
+                onChosen: v => Session.setRouteMode(v)
+            }
+            Item {
+                width: parent.width
+                height: 24
+                Row {
+                    x: 4; y: 6
+                    spacing: 2
+                    NextboxText {
+                        id: hint
+                        text: Session.routeMode === "rule" ? I18n.t("按自定义规则分流") : Session.routeMode === "global" ? I18n.t("全部流量走代理") : I18n.t("不使用代理")
+                        color: hintHover.hovered && Session.routeMode === "rule" ? Theme.accent : Theme.text3
+                        font.pixelSize: 12
+                    }
+                    NextboxIcon { visible: Session.routeMode === "rule"; name: "chevron"; size: 11; color: hint.color; anchors.verticalCenter: parent.verticalCenter }
+                    HoverHandler { id: hintHover }
+                    TapHandler { enabled: Session.routeMode === "rule"; onTapped: { Session.settingsSection = "route"; root.openPage("settings") } }
+                }
+            }
+        }
+
+        Column {
+            width: parent.width
+            SectionTitle { text: I18n.t("快捷设置") }
+            Column {
+                width: parent.width
+                spacing: 2
+                Repeater {
+                    model: [
+                        { key: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
+                        { key: "allowLan", label: I18n.t("允许局域网连接"), icon: "nodes" },
+                        { key: "blockAds", label: I18n.t("屏蔽广告"), icon: "shield" },
+                        { key: "autoStart", label: I18n.t("开机自启"), icon: "power" },
+                        { key: "logToFile", label: I18n.t("记录日志到文件"), icon: "logs" }
+                    ]
+                    Item {
+                        id: row
+                        required property var modelData
+                        width: parent.width
+                        height: 34
+                        HoverHandler { id: rowHover }
+                        TapHandler { onTapped: Session.setQuick(row.modelData.key, !Session.quick[row.modelData.key]) }
+                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: rowHover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                        NextboxIcon { id: rowIcon; x: 10; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.icon; size: 16; color: Theme.text2 }
+                        NextboxText {
+                            anchors { left: rowIcon.right; leftMargin: 8; right: sw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            text: row.modelData.label
+                        }
+                        // the TUN cannot start without the service or administrator rights: said here, with the way out
+                        NextboxIcon {
+                            visible: row.modelData.key === "tun" && !Session.elevated && !Session.serviceReady && !AppInfo.mock
+                            anchors { right: sw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            name: "admin"; size: 15; color: adminHover.hovered ? Theme.accent : Theme.mid
+                            Accessible.role: Accessible.Button; Accessible.name: I18n.t("TUN 模式需要管理员权限")
+                            HoverHandler { id: adminHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: { Session.settingsSection = "tun"; Session.goPage("settings") } }
+                        }
+                        NextboxSwitch {
+                            id: sw
+                            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            checked: Session.quick[row.modelData.key]
+                            Accessible.name: row.modelData.label
+                            onToggled: on => Session.setQuick(row.modelData.key, on)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // the connect button
+    NextboxPressable {
+        id: launch
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
+        height: 68
+        pressScale: 0.98
+        enabled: !Session.busy
+        opacity: 1
+        Accessible.name: main.text
+        onClicked: Session.toggle()
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radius
+            visible: !Session.running
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: Theme.accent }
+                GradientStop { position: 1; color: Theme.launch2 }
+            }
+            opacity: Session.busy ? 0.8 : 1
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radius
+            visible: Session.running
+            color: Theme.card
+            border.width: 1.5
+            border.color: Theme.accent
+        }
+        // the sheen that crosses the button when the pointer comes over it
+        Item {
+            anchors.fill: parent
+            clip: true
+            Rectangle {
+                id: sheen
+                width: parent.width * 0.4
+                height: parent.height * 2
+                y: -parent.height / 2
+                rotation: 20
+                x: launch.hovered ? parent.width * 1.1 : -width * 1.4
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0) }
+                    GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.22) }
+                    GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+                }
+                Behavior on x { NumberAnimation { duration: 600 * Motion.k } }
+            }
+        }
+        Column {
+            anchors.centerIn: parent
+            spacing: 3
+            NextboxText {
+                id: main
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: Session.busy ? I18n.t("请稍候") : Session.running ? I18n.t("断开连接") : I18n.t("连接", "action")
+                color: Session.running ? Theme.accent : Theme.white
+                font.pixelSize: Theme.fsLaunch; font.weight: Font.Bold; font.letterSpacing: 2.2
+                leftPadding: 2.2
+            }
+            NextboxText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(implicitWidth, launch.width * 0.9)
+                text: Session.running ? (Session.proxyMode === "tun" ? I18n.t("TUN 模式") : Session.proxyMode === "system" ? I18n.t("系统代理") : I18n.t("仅本地端口")) + I18n.t(" · 已运行 ") + Format.duration(Session.now - Session.startedAt)
+                    : Session.hasNode ? Session.node.name : Session.routeMode === "direct" ? I18n.t("直连模式") : I18n.t("请先选择节点")
+                color: main.color
+                opacity: 0.85
+                font.pixelSize: Theme.fsSmall
+                tabular: true
+            }
+        }
+    }
+
+    // 已切换到规则分流: shown once, over the quick settings below the mode switch
+    Rectangle {
+        id: tip
+        visible: Session.ruleTip
+        z: 30
+        x: 16; y: 292
+        width: parent.width - 32
+        height: tipColumn.height + 24
+        radius: Theme.radius
+        color: Theme.cardSolid
+        border.width: 1
+        border.color: Theme.accentLine
+        Column {
+            id: tipColumn
+            x: 12; y: 12
+            width: parent.width - 24
+            spacing: 6
+            NextboxText { text: I18n.t("已切换到规则分流"); font.weight: Font.Bold }
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall; lineHeight: 1.35; text: I18n.t("默认绕过中国大陆的网站和 IP，其余走代理，无需配置。有其他需求可以自己添加规则。") }
+            Row {
+                anchors.right: parent.right
+                spacing: 6
+                NextboxButton { kind: "ghost"; small: true; text: I18n.t("知道了"); onClicked: Session.ruleTip = false }
+                NextboxButton { kind: "primary"; small: true; text: I18n.t("添加规则"); onClicked: { Session.ruleTip = false; Session.settingsSection = "route"; root.openPage("settings") } }
+            }
+        }
+    }
+}

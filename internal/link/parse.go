@@ -4,6 +4,7 @@ package link
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,6 +55,13 @@ func Parse(raw string) (*Node, error) {
 		n, err = parseVLESS(raw)
 	case "trojan":
 		n, err = parseTrojan(raw)
+	case "trojan-go":
+		// Trojan-Go's own link: Trojan with WebSocket; its second layer of
+		// Shadowsocks encryption is not in sing-box
+		if strings.Contains(strings.ToLower(raw), "encryption=ss") {
+			return nil, errors.New(i18n.T("Trojan-Go 的 Shadowsocks 二次加密 sing-box 内核不支持"))
+		}
+		n, err = parseTrojan("trojan" + raw[len("trojan-go"):])
 	case "hysteria2", "hy2":
 		n, err = parseHysteria2(raw)
 	case "hysteria":
@@ -69,6 +77,9 @@ func Parse(raw string) (*Node, error) {
 	case "naive+https", "naive+quic", "naive":
 		n, err = parseNaive(raw)
 	default:
+		if name, ok := noCore[strings.ToLower(scheme)]; ok {
+			return nil, errNoCore(name)
+		}
 		return nil, fmt.Errorf("%w: %s", unsupported(), scheme)
 	}
 	if err != nil {
@@ -365,6 +376,9 @@ func parseShadowsocks(raw string) (*Node, error) {
 		return nil, fmt.Errorf(i18n.T("sing-box 不支持 Shadowsocks 加密方式 %s"), method)
 	}
 	method = SSMethod(method)
+	if err := checkSS2022(method, password); err != nil {
+		return nil, err
+	}
 	ob := map[string]any{
 		"type":        "shadowsocks",
 		"server":      host,
@@ -388,6 +402,9 @@ func parseShadowsocks(raw string) (*Node, error) {
 		case "simple-obfs":
 			pname = "obfs-local"
 		}
+		if err := checkSSPlugin(pname, opts); err != nil {
+			return nil, err
+		}
 		ob["plugin"] = pname
 		if opts != "" {
 			ob["plugin_opts"] = opts
@@ -400,6 +417,10 @@ func parseShadowsocks(raw string) (*Node, error) {
 
 func parseVMess(raw string) (*Node, error) {
 	body := raw[len("vmess://"):]
+	// the URL form (Xray's share-link standard): vmess://uuid@host:port?…#name
+	if at := strings.Index(body, "@"); at > 0 && !strings.ContainsAny(body[:at], "/+=") && strings.Count(body[:at], "-") == 4 {
+		return parseVMessURL(raw)
+	}
 	decoded, err := decodeBase64(body)
 	if err != nil {
 		return nil, err
@@ -453,6 +474,34 @@ func parseVMess(raw string) (*Node, error) {
 		ob["tls"] = buildTLS(q, server)
 	}
 	return &Node{Name: str("ps"), Outbound: ob}, nil
+}
+
+// parseVMessURL reads the URL form of a VMess link; its query is the one of
+// VLESS links (type, security, sni, host, path…), `encryption` is the cipher.
+func parseVMessURL(raw string) (*Node, error) {
+	u, name, err := parseURL(raw)
+	if err != nil {
+		return nil, err
+	}
+	host, port, err := hostPort(u)
+	if err != nil {
+		return nil, err
+	}
+	q := u.Query()
+	ob := map[string]any{
+		"type":        "vmess",
+		"server":      host,
+		"server_port": port,
+		"uuid":        u.User.Username(),
+		"security":    firstNonEmpty(q.Get("encryption"), q.Get("scy"), "auto"),
+	}
+	if aid, _ := strconv.Atoi(firstNonEmpty(q.Get("alterId"), q.Get("aid"))); aid > 0 {
+		ob["alter_id"] = aid
+	}
+	if err := applyStreamQuery(ob, q, host, false); err != nil {
+		return nil, err
+	}
+	return &Node{Name: name, Outbound: ob}, nil
 }
 
 // ---- VLESS / Trojan (shared query format) ----
@@ -517,6 +566,13 @@ func parseVLESS(raw string) (*Node, error) {
 	if enc := q.Get("encryption"); enc != "" && enc != "none" {
 		return nil, errors.New(i18n.T("VLESS 加密（encryption=") + enc + i18n.T("）是 Xray 专有功能，sing-box 内核不支持"))
 	}
+	// a REALITY short id is up to 16 hexadecimal digits, an even number of
+	// them: anything else stops the core (and Xray) when the node is used
+	if sid := query(q, "sid", "shortId", "short-id", "short_id"); sid != "" && query(q, "pbk", "publicKey", "public-key", "public_key") != "" {
+		if _, err := hex.DecodeString(sid); err != nil || len(sid) > 16 {
+			return nil, errors.New(i18n.T("REALITY 的 short id（sid=") + sid + i18n.T("）应为不超过 16 位、位数为偶数的十六进制"))
+		}
+	}
 	uuid := ""
 	if u.User != nil {
 		uuid = u.User.Username()
@@ -533,15 +589,27 @@ func parseVLESS(raw string) (*Node, error) {
 	if flow := q.Get("flow"); flow != "" {
 		ob["flow"] = strings.TrimSuffix(flow, "-udp443")
 	}
-	if pe := query(q, "packetEncoding", "packet_encoding"); pe != "" {
+	if pe, ok := packetEncoding(query(q, "packetEncoding", "packet_encoding")); ok {
 		ob["packet_encoding"] = pe
-	} else {
-		ob["packet_encoding"] = "xudp"
 	}
 	if err := applyStreamQuery(ob, q, host, false); err != nil {
 		return nil, err
 	}
 	return &Node{Name: name, Outbound: ob}, nil
+}
+
+// packetEncoding maps what links say about UDP packets to sing-box's names:
+// v2rayN and v2rayNG write "none", "packet" and "xudp", sing-box knows ""
+// (none: ok is false), "packetaddr" and "xudp", and refuses to start on any
+// other word. Nothing said, or a word nobody knows, is xudp, Xray's default.
+func packetEncoding(v string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "none", "false", "0":
+		return "", false
+	case "packet", "packetaddr", "packet-addr", "packet_addr":
+		return "packetaddr", true
+	}
+	return "xudp", true
 }
 
 func parseTrojan(raw string) (*Node, error) {

@@ -105,6 +105,7 @@ func ForCore(ob map[string]any) map[string]any {
 			edit()["tls"] = tls
 		}
 	}
+	coreLimits(typ, ob, edit) // corelimits.go
 	switch typ {
 	case "hysteria2":
 		// an obfs needs its password
@@ -114,6 +115,15 @@ func ForCore(ob map[string]any) map[string]any {
 			}
 		}
 	case "vless":
+		// a packet encoding the core does not know (nodes saved before links
+		// were read with packetEncoding: "none" and "packet" from v2rayN)
+		if pe, has := ob["packet_encoding"].(string); has && pe != "xudp" && pe != "packetaddr" {
+			if v, ok := packetEncoding(pe); ok {
+				edit()["packet_encoding"] = v
+			} else {
+				delete(edit(), "packet_encoding")
+			}
+		}
 		// Xray's flows: "-udp443" is Vision too; any other one sing-box lacks
 		if f, _ := ob["flow"].(string); f != "" && f != "xtls-rprx-vision" {
 			if strings.TrimSuffix(f, "-udp443") == "xtls-rprx-vision" {

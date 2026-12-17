@@ -1,0 +1,182 @@
+import QtQuick
+import NextBox
+
+// The title bar: brand and status dot, the page tabs with a white indicator
+// that springs to the open page, and the window buttons. Dragging it moves
+// the window; a double click maximises.
+Rectangle {
+    id: root
+    required property Window window
+    property string page
+    signal chosen(string page)
+
+    readonly property var tabs: [
+        { id: "home", label: I18n.t("启动"), icon: "home" },
+        { id: "nodes", label: I18n.t("节点"), icon: "nodes" },
+        { id: "connections", label: I18n.t("连接"), icon: "connections" },
+        { id: "logs", label: I18n.t("日志"), icon: "logs" },
+        { id: "settings", label: I18n.t("设置"), icon: "settings" }
+    ]
+    function indexOf(id) { return tabs.findIndex(t => t.id === id) }
+    // tells each tab whether it is the open one
+    function mark() { for (var i = 0; i < tabRep.count; i++) { var t = tabRep.itemAt(i); if (t) t.isOpen = tabs[i].id === page } }
+    onPageChanged: mark()
+
+    height: Theme.titleBar
+    z: 10
+    gradient: Gradient {
+        orientation: Gradient.Horizontal
+        // over a background picture the bar is tinted glass: the picture shows through
+        GradientStop { position: 0; color: Theme.fade(Theme.accent, root.solid) }
+        GradientStop { position: 1; color: Theme.fade(Theme.accent2, root.solid) }
+    }
+    // (Not with Mica: Windows draws its own caption buttons in the frame behind
+    // the window's top right corner, and they would show through the bar.)
+    readonly property real solid: Theme.hasBackground && Theme.glassOn ? 0.6 : 1
+
+    DragHandler {
+        target: null
+        grabPermissions: PointerHandler.CanTakeOverFromAnything
+        onActiveChanged: if (active) root.window.startSystemMove()
+    }
+    TapHandler {
+        onDoubleTapped: root.window.visibility === Window.Maximized ? root.window.showNormal() : root.window.showMaximized()
+    }
+
+    Row {
+        x: 12
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 9
+        Rectangle {
+            width: 30; height: 30; radius: 9; color: Theme.white
+            anchors.verticalCenter: parent.verticalCenter
+            Image { anchors.centerIn: parent; width: 22; height: 22; sourceSize: Qt.size(44, 44); source: "qrc:/qt/qml/NextBox/assets/paw.svg" }
+        }
+        NextboxText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "NextBox"; color: Theme.white
+            font.pixelSize: 16; font.weight: Font.ExtraBold; font.letterSpacing: 0.3
+        }
+        Item {
+            width: 8; height: 8
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property color on: Session.proxyMode === "tun" ? "#ff6b6b" : "#6dffb0"
+            Rectangle { anchors.centerIn: parent; width: 14; height: 14; radius: 7; color: Theme.fade(parent.on, 0.25); visible: Session.running }
+            Rectangle {
+                anchors.fill: parent; radius: 4
+                color: Session.running ? parent.on : Qt.rgba(1, 1, 1, 0.35)
+                Behavior on color { ColorAnimation { duration: Motion.slow } }
+            }
+        }
+    }
+
+    Item {
+        id: nav
+        anchors.centerIn: parent
+        width: tabRow.width
+        height: 32
+        // the tabs lie in a capsule of glass
+        Rectangle {
+            anchors { fill: parent; margins: -4 }
+            radius: height / 2
+            color: Qt.rgba(1, 1, 1, 0.14)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.30)
+        }
+        Rectangle {
+            id: pill
+            readonly property Item target: tabRep.count ? tabRep.itemAt(Math.max(0, root.indexOf(root.page))) : null
+            x: target ? target.x : 0
+            width: target ? target.width : 0
+            height: 32
+            radius: 16
+            color: Theme.white
+            Rectangle { z: -1; anchors.fill: parent; anchors.topMargin: 2; anchors.bottomMargin: -2; radius: 16; color: Qt.rgba(0, 0, 0, 0.08) }
+            Behavior on x { enabled: nav.ready; NumberAnimation { duration: Motion.spring; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeSpring } }
+            Behavior on width { enabled: nav.ready; NumberAnimation { duration: Motion.spring; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeSpring } }
+        }
+        property bool ready: false
+        Component.onCompleted: Qt.callLater(() => nav.ready = true)
+        Row {
+            id: tabRow
+            spacing: 4
+            Repeater {
+                id: tabRep
+                onItemAdded: (index, item) => item.isOpen = root.tabs[index].id === root.page
+                model: root.tabs
+                NextboxPressable {
+                    id: tab
+                    required property var modelData
+                    // set by mark() below, not bound here: bound to the page through an id
+                    // of this file, it failed while the tab was being made ("nav is
+                    // undefined") and no tab was the open one
+                    property bool isOpen: false
+                    width: tabContent.width + 32
+                    height: 32
+                    pressScale: 0.95
+                    Accessible.role: Accessible.PageTab
+                    Accessible.name: modelData.label
+                    onClicked: root.chosen(modelData.id)
+                    Rectangle {
+                        anchors.fill: parent; radius: 16
+                        color: Qt.rgba(1, 1, 1, tab.hovered && !tab.isOpen ? 0.16 : 0)
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                    }
+                    Row {
+                        id: tabContent
+                        anchors.centerIn: parent
+                        spacing: 6
+                        NextboxIcon { name: tab.modelData.icon; size: 16; color: label.color; anchors.verticalCenter: parent.verticalCenter }
+                        NextboxText {
+                            id: label
+                            text: tab.modelData.label
+                            color: tab.isOpen ? Theme.tabActive : Qt.rgba(1, 1, 1, 0.92)
+                            font.weight: Font.Bold
+                            anchors.verticalCenter: parent.verticalCenter
+                            Behavior on color { ColorAnimation { duration: Motion.base } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Row {
+        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+        Repeater {
+            model: [
+                { icon: "minus", size: 16, name: I18n.t("最小化") },
+                { icon: "maximize", size: 14, name: I18n.t("最大化") },
+                { icon: "close", size: 16, name: I18n.t("关闭") }
+            ]
+            NextboxPressable {
+                id: wb
+                required property var modelData
+                required property int index
+                width: 40; height: 34
+                pressScale: 1
+                activeFocusOnTab: false
+                Accessible.name: modelData.name
+                onClicked: index === 0 ? root.window.showMinimized()
+                         : index === 1 ? (root.window.visibility === Window.Maximized ? root.window.showNormal() : root.window.showMaximized())
+                         : root.window.close()
+                // the maximise button is hit-tested by Windows (snap layouts):
+                // its hover comes from the frame, and so does its click
+                readonly property bool over: index === 1 ? WindowFrame.maxHovered : hovered
+                function report() {
+                    if (index !== 1) return
+                    var p = mapToItem(null, 0, 0)
+                    WindowFrame.setMaxButton(p.x, p.y, width, height)
+                }
+                Component.onCompleted: report()
+                Connections { target: root; function onWidthChanged() { wb.report() } }
+                Rectangle {
+                    anchors.fill: parent; radius: 6
+                    color: !wb.over ? "transparent" : wb.index === 2 ? Theme.bad : Qt.rgba(1, 1, 1, wb.index === 1 && WindowFrame.maxPressed ? 0.28 : 0.18)
+                    Behavior on color { ColorAnimation { duration: 150 * Motion.k } }
+                }
+                NextboxIcon { anchors.centerIn: parent; name: wb.modelData.icon; size: wb.modelData.size; color: Theme.white }
+            }
+        }
+    }
+}

@@ -125,6 +125,9 @@ type Group struct {
 	// Clash says which parts of a Clash subscription besides its nodes are
 	// taken over on every update; nil until the user was asked.
 	Clash *ClashImport `json:"clash,omitempty"`
+	// Skipped is what the last update left out and why (skipped.go); nil when
+	// every entry was taken. Not part of a backup.
+	Skipped *SkipSummary `json:"skipped,omitempty"`
 	// DNS is the subscription's own DNS (订阅专属 DNS); nil = the global one.
 	DNS *GroupDNS `json:"dns,omitempty"`
 	// SuggestedDNS is the DNS the subscription names (Clash nameserver,
@@ -331,6 +334,9 @@ type Settings struct {
 	NodeView   string `json:"nodeView,omitempty"`
 	// Mica lets the desktop show through the window (Windows 11)
 	Mica bool `json:"mica,omitempty"`
+	// SolidUI turns the glass of the Qt interface off: cards, menus and
+	// dialogs are opaque (they are clear glass unless this is set)
+	SolidUI bool `json:"solidUI,omitempty"`
 	// Background is the background picture, a copy in the data folder
 	// ("background-<unix>.<ext>", "" = none); BackgroundOpacity how solid the
 	// cards over it are (percent, 0 = DefaultBackgroundOpacity); BackgroundBlur

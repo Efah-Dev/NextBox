@@ -997,6 +997,9 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		}
 	}
 	withBootstrap(cfg, s.DNSOverrides)
+	if s.TunEnabled {
+		tunSafeDNS(cfg) // tundns.go
+	}
 	withEndpoints(cfg)
 	if err := withGost(cfg); err != nil {
 		return nil, err

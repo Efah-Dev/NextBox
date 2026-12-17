@@ -21,8 +21,6 @@ import (
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 	"nextbox/internal/sys"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // nodeCountryCode is where a node is, as the UI shows it: the detected
@@ -348,11 +346,11 @@ func (a *App) TestRoute(input string) (RouteMatch, error) {
 					res.Resolved = addrs[0].String()
 				} else {
 					addrs = nil
-					res.Note = i18n.T("直连 DNS 解析出的不是国内地址，改由远程 DNS 经代理解析，试一试不经过代理查询，按 IP 判断的规则（IP 段、IP 归属地）已跳过")
+					res.Note = i18n.T("直连 DNS 解析出的不是国内地址，实际连接时改由远程 DNS 经代理解析；规则测试不经过代理查询，所以跳过了按 IP 判断的规则（IP 段、IP 归属地）")
 				}
 			case s.ResolveDNS != store.ResolveDirect:
 				// the remote DNS goes through the proxy, which the tester does not use
-				res.Note = i18n.T("解析方式是「接管 DNS 解析」，试一试不经过代理查询，按 IP 判断的规则（IP 段、IP 归属地）已跳过")
+				res.Note = i18n.T("解析方式是「接管 DNS 解析」，域名由远程 DNS 经代理解析；规则测试不经过代理查询，所以跳过了按 IP 判断的规则（IP 段、IP 归属地）")
 			default:
 				addrs = a.resolveDirect(s.DirectDNS, host)
 				if len(addrs) > 0 {
@@ -496,10 +494,7 @@ func (a *App) RunningPrograms() ([]sys.RunningProgram, error) {
 // PickProgram asks for a program file and returns its file name (what
 // process rules match), or "" when the dialog was cancelled.
 func (a *App) PickProgram() (string, error) {
-	path, err := wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
-		Title:   i18n.T("选择程序"),
-		Filters: []wruntime.FileFilter{{DisplayName: i18n.T("程序") + " (*.exe)", Pattern: "*.exe"}},
-	})
+	path, err := a.shell.OpenFile(i18n.T("选择程序"), []FileFilter{{Name: i18n.T("程序") + " (*.exe)", Pattern: "*.exe"}})
 	if err != nil || path == "" {
 		return "", err
 	}

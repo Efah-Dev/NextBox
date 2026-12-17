@@ -3,8 +3,6 @@ package app
 import (
 	"time"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"nextbox/internal/config"
 	"nextbox/internal/core"
 	"nextbox/internal/i18n"
@@ -59,9 +57,9 @@ func (a *App) coreLog(line string) {
 	now := time.Now().Unix()
 	for _, id := range f.Nodes {
 		a.store.SetLatency(id, -1, LookupFailedText(), now, "url")
-		wruntime.EventsEmit(a.ctx, "latency", core.LatencyResult{ID: id, Latency: -1, Error: LookupFailedText(), Kind: "url"})
+		a.emit("latency", core.LatencyResult{ID: id, Latency: -1, Error: LookupFailedText(), Kind: "url"})
 	}
 	if f.Warn {
-		wruntime.EventsEmit(a.ctx, "node-dns-failed", NodeLookupFailed{GroupID: f.Group, Host: f.Host})
+		a.emit("node-dns-failed", NodeLookupFailed{GroupID: f.Group, Host: f.Host})
 	}
 }

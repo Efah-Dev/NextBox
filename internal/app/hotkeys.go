@@ -10,8 +10,6 @@ import (
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 	"nextbox/internal/sys"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // hotkeyActions are the actions a hotkey can run; a registration's ID is its
@@ -70,7 +68,7 @@ func (a *App) TestHotkey(combo string) error {
 
 // notice shows a message in the bottom-right corner of the window.
 func (a *App) notice(text, kind string) {
-	wruntime.EventsEmit(a.ctx, "notice", map[string]string{"text": text, "kind": kind})
+	a.emit("notice", map[string]string{"text": text, "kind": kind})
 }
 
 func (a *App) runHotkey(action string) {

@@ -13,3 +13,7 @@ frontend/package.json.md5
 
 # go build output in the repository root
 /nextbox.exe
+
+# Qt UI build output
+/ui/build/
+/ui/dist/

@@ -12,8 +12,6 @@ import (
 
 	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ExitInfo is the result of the last check through the running core.
@@ -63,7 +61,7 @@ func (a *App) setExit(e ExitInfo) {
 	a.mu.Lock()
 	a.exit = e
 	a.mu.Unlock()
-	wruntime.EventsEmit(a.ctx, "exit", e)
+	a.emit("exit", e)
 }
 
 // checkExit asks, through the running core's probe port (straight to the

@@ -311,6 +311,8 @@ export interface Group {
   sortDir?: SortDir
   /** the parts of a Clash subscription taken over on updates; unset until asked */
   clash?: ClashImport
+  /** what the last update left out and why */
+  skipped?: import('./skipped').SkipSummary
   /** the subscription's own DNS (订阅专属 DNS) */
   dns?: GroupDNS
   /** the DNS the subscription names, as of its last update */

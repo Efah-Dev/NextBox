@@ -1,0 +1,130 @@
+package app
+
+// NextBox as a process of its own (the "core process"): everything the App
+// does, without a window. The interface is another process, connected over
+// a pipe (internal/ipc); it may come and go while the core, the tray icon and
+// the connection stay.
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"nextbox/internal/i18n"
+	"nextbox/internal/ipc"
+	"nextbox/internal/sys"
+)
+
+// CoreOptions are how the core process was started.
+type CoreOptions struct {
+	Pipe      string // the pipe to listen on (ipc.PipeName)
+	Minimised bool   // started by Windows: no window is asked for
+	Reconnect bool   // restarted while connected: connect again
+	NoWindow  bool   // started by the interface, which is there already
+}
+
+// RunCore runs the App as the core process and returns when it quits.
+func RunCore(o CoreOptions) error {
+	a := NewApp()
+	a.headless = true
+	a.autoStarted = o.Minimised
+	a.reconnect = o.Reconnect
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// the pipe first: it is also what makes this the only core of the user
+	srv, err := ipc.Listen(o.Pipe, a, Version)
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+	a.shell = &coreShell{a: a, srv: srv, quit: cancel}
+	a.startup(ctx)
+	go srv.Serve()
+	if !o.Minimised && !o.NoWindow {
+		a.shell.Show(false)
+	}
+	<-ctx.Done()
+	a.shutdown(ctx)
+	return nil
+}
+
+// ErrNeedsInterface: the core has no dialogs; the interface asks for the
+// file and passes its path.
+var ErrNeedsInterface = errors.New("this is chosen in the NextBox window")
+
+// coreShell passes what the App wants from its interface on to the interface
+// process, and starts that process when the window is wanted and none is
+// connected.
+type coreShell struct {
+	a    *App
+	srv  *ipc.Server
+	quit context.CancelFunc
+}
+
+func (s *coreShell) Emit(event string, data ...any) { s.srv.Emit(event, data...) }
+
+func (s *coreShell) OpenFile(string, []FileFilter) (string, error) { return "", ErrNeedsInterface }
+func (s *coreShell) SaveFile(string, string, []FileFilter) (string, error) {
+	return "", ErrNeedsInterface
+}
+
+// Fatal has no window to show the message in: it goes to the log, which the
+// interface shows once it connects.
+func (s *coreShell) Fatal(message string) { s.a.log(message) }
+
+func (s *coreShell) Show(maximised bool) {
+	sys.AllowForeground()
+	if s.srv.Clients() == 0 {
+		s.startInterface()
+		return
+	}
+	s.srv.Emit("window", map[string]any{"show": true, "maximised": maximised})
+}
+
+func (s *coreShell) Raise() {
+	sys.AllowForeground()
+	if s.srv.Clients() > 0 {
+		s.srv.Emit("window", map[string]any{"show": true, "raise": true})
+	}
+}
+
+func (s *coreShell) Hide() { s.srv.Emit("window", map[string]any{"show": false}) }
+
+func (s *coreShell) Quit() {
+	s.srv.Emit("quit") // the interface goes with the core
+	s.quit()
+}
+
+// OpenURL opens a web address in the user's browser. Only web addresses:
+// anything else would be run as a program or a document.
+func (s *coreShell) OpenURL(raw string) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		s.a.log(i18n.T("无法打开链接: ") + raw)
+		return
+	}
+	if err := sys.OpenURL(u.String()); err != nil {
+		s.a.log(i18n.T("无法打开链接: ") + err.Error())
+	}
+}
+
+// startInterface starts the interface process (NextBox.exe beside the core);
+// it connects to the pipe by itself.
+func (s *coreShell) startInterface(args ...string) {
+	exe := filepath.Join(s.a.baseDir, "NextBox.exe")
+	if _, err := os.Stat(exe); err != nil {
+		s.a.log(i18n.T("找不到界面程序: ") + exe)
+		return
+	}
+	cmd := exec.Command(exe, args...)
+	cmd.Dir = s.a.baseDir
+	if err := cmd.Start(); err != nil {
+		s.a.log(i18n.T("无法启动界面程序: ") + err.Error())
+		return
+	}
+	go cmd.Wait()
+}

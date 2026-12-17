@@ -21,8 +21,6 @@ import (
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 	"nextbox/internal/vault"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const backupPlatform = "windows"
@@ -47,7 +45,7 @@ func (a *App) androidPrefsPath() string { return filepath.Join(a.dataDir(), "and
 // default, also to and from the other system.
 var appearanceSettings = []string{
 	"theme", "accentColor", "themeStyle", "accentColor2", "language", "lightLevel", "darkLevel", "themeScale", "recentColors",
-	"nodeView", "trayItems", "trayScheme", "mica", // Windows only
+	"nodeView", "trayItems", "trayScheme", "mica", "solidUI", // Windows only
 }
 
 // Other settings that mean the same on every platform: everything else
@@ -89,11 +87,8 @@ func (a *App) ExportBackup(o BackupOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path, err := wruntime.SaveFileDialog(a.ctx, wruntime.SaveDialogOptions{
-		Title:           i18n.T("导出配置"),
-		DefaultFilename: "NextBox-" + i18n.T("备份") + "-" + time.Now().Format("2006-01-02") + ".json",
-		Filters:         []wruntime.FileFilter{{DisplayName: "JSON (*.json)", Pattern: "*.json"}},
-	})
+	path, err := a.shell.SaveFile(i18n.T("导出配置"), "NextBox-"+i18n.T("备份")+"-"+time.Now().Format("2006-01-02")+".json",
+		[]FileFilter{{Name: "JSON (*.json)", Pattern: "*.json"}})
 	if err != nil || path == "" {
 		return "", err
 	}
@@ -146,13 +141,10 @@ func (a *App) backupBytes(o BackupOptions) ([]byte, error) {
 
 // ChooseBackup asks for a backup file; "" when cancelled.
 func (a *App) ChooseBackup() (string, error) {
-	return wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
-		Title: i18n.T("导入配置"),
-		// a backup sent through a chat app often loses its extension
-		Filters: []wruntime.FileFilter{
-			{DisplayName: "JSON (*.json)", Pattern: "*.json"},
-			{DisplayName: i18n.T("所有文件 (*.*)"), Pattern: "*.*"},
-		},
+	// a backup sent through a chat app often loses its extension
+	return a.shell.OpenFile(i18n.T("导入配置"), []FileFilter{
+		{Name: "JSON (*.json)", Pattern: "*.json"},
+		{Name: i18n.T("所有文件 (*.*)"), Pattern: "*.*"},
 	})
 }
 
@@ -396,7 +388,6 @@ func legacyTestMode(s *store.Settings, doc backupDoc) {
 	}
 }
 
-
 // ---------------------------------------------------------------- at rest
 
 // SetEncryption changes how the node list is kept on disk: "" (plain),
@@ -490,4 +481,27 @@ func importKeys(doc backupDoc, o BackupOptions) []string {
 		}
 	}
 	return keys
+}
+
+// ExportBackupTo writes the backup to path, which the interface asked the
+// user for (the core process has no dialogs: see ExportBackup).
+func (a *App) ExportBackupTo(path string, o BackupOptions) (string, error) {
+	if !o.Nodes && !o.Rules && !o.Appearance && !o.Settings {
+		return "", errors.New(i18n.T("请至少选择一项内容"))
+	}
+	if strings.TrimSpace(path) == "" {
+		return "", errors.New(i18n.T("请选择保存位置"))
+	}
+	out, err := a.backupBytes(o)
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ".json") {
+		path += ".json"
+	}
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		return "", err
+	}
+	a.log(i18n.T("已导出配置: ") + path)
+	return path, nil
 }

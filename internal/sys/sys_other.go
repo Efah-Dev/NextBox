@@ -16,6 +16,10 @@ func errUnsupported() error { return errors.New(i18n.T("当前系统暂不支持
 func SetSystemProxy(addr string) error   { return errUnsupported() }
 func ClearSystemProxy(addr string) error { return nil }
 func FlushDNSCache()                     {}
+func CursorPos() (x, y int)              { return 0, 0 }
+func SeeRealPixels()                     {}
+func AllowForeground()                   {}
+func SeesRealPixels() bool               { return true }
 func IsElevated() bool                   { return os.Geteuid() == 0 }
 func RestartAsAdmin() error              { return errUnsupported() }
 

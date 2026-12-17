@@ -28,6 +28,13 @@ func TestNewer(t *testing.T) {
 		{"1.15.0", "1.15.0-beta.2", true},
 		{"1.15.0-beta.3", "1.15.0", false},
 		{"", "1.0.0", false},
+		{"3.0.0-beta.2", "3.0.0-beta.1", true},
+		{"3.0.0-beta.10", "3.0.0-beta.9", true},
+		{"3.0.0-beta.1", "3.0.0-beta.1", false},
+		{"3.0.0-beta.1", "3.0.0-beta.2", false},
+		{"3.0.0-rc.1", "3.0.0-beta.9", true},
+		{"3.0.0-beta", "3.0.0-beta.1", false},
+		{"3.0.0-beta.1", "2.7.0", true},
 	}
 	for _, c := range cases {
 		if got := Newer(c.latest, c.current); got != c.want {

@@ -441,3 +441,65 @@ type shellExecuteInfo struct {
 	iconOrMonitor windows.Handle
 	process       windows.Handle
 }
+
+// OpenURL opens a web address with the user's default browser.
+func OpenURL(address string) error {
+	verb, _ := syscall.UTF16PtrFromString("open")
+	file, err := syscall.UTF16PtrFromString(address)
+	if err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, verb, file, nil, nil, windows.SW_SHOWNORMAL)
+}
+
+var procGetCursorPos = windows.NewLazySystemDLL("user32.dll").NewProc("GetCursorPos")
+
+// CursorPos is where the pointer is, in screen pixels.
+func CursorPos() (x, y int) {
+	var p struct{ X, Y int32 }
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	return int(p.X), int(p.Y)
+}
+
+var (
+	procSetProcessDpiAwarenessContext = windows.NewLazySystemDLL("user32.dll").NewProc("SetProcessDpiAwarenessContext")
+	procGetThreadDpiAwarenessContext  = windows.NewLazySystemDLL("user32.dll").NewProc("GetThreadDpiAwarenessContext")
+	procGetAwarenessFromDpiContext    = windows.NewLazySystemDLL("user32.dll").NewProc("GetAwarenessFromDpiAwarenessContext")
+)
+
+// SeeRealPixels makes the process aware of each screen's scale (per monitor,
+// version 2). A program that is not gets its coordinates from Windows divided
+// by the scale: at 150 % the pointer at pixel 3000 is reported at 2000. The
+// core has no manifest that would say so, and it is the core that knows where
+// the tray icon was clicked. To be called before anything asks for a
+// coordinate or makes a window.
+func SeeRealPixels() {
+	if procSetProcessDpiAwarenessContext.Find() != nil {
+		return // before Windows 10 1703
+	}
+	const perMonitorV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, -4
+	procSetProcessDpiAwarenessContext.Call(perMonitorV2)
+}
+
+// SeesRealPixels tells whether the calling thread gets real pixels (it is
+// aware of each screen's scale).
+func SeesRealPixels() bool {
+	if procGetThreadDpiAwarenessContext.Find() != nil || procGetAwarenessFromDpiContext.Find() != nil {
+		return false
+	}
+	ctx, _, _ := procGetThreadDpiAwarenessContext.Call()
+	n, _, _ := procGetAwarenessFromDpiContext.Call(ctx)
+	return int32(n) == 2 // DPI_AWARENESS_PER_MONITOR_AWARE
+}
+
+var procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+
+// AllowForeground lets any process bring its window to the front once. Windows
+// only lets the process that received the last input do that, and a click on
+// the tray icon is input to the core, while the menu belongs to the interface:
+// without this the menu opens behind the keyboard's back, never has the focus,
+// and so never learns that the user clicked somewhere else.
+func AllowForeground() {
+	const anyProcess = ^uintptr(0) // ASFW_ANY
+	procAllowSetForegroundWindow.Call(anyProcess)
+}

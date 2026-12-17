@@ -1,0 +1,217 @@
+import QtQuick
+import NextBox
+import "../Format.js" as Format
+
+// 启动: one fixed page. It never scrolls and leaves no empty space at the
+// bottom; the two lower cards take whatever height is left and adapt to it.
+Item {
+    id: root
+    property bool entrance: true
+    signal openPage(string page)
+
+    HomeSide {
+        id: side
+        height: parent.height
+        onOpenPage: p => root.openPage(p)
+    }
+
+    Item {
+        id: content
+        anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+        anchors { leftMargin: 20; rightMargin: 20; topMargin: 18; bottomMargin: 16 }
+        readonly property real gap: 14
+        readonly property real half: (width - gap) / 2
+        readonly property real topHeight: Math.max(speedCard.implicitHeight, sessionCard.implicitHeight)
+
+        NextboxCard {
+            glass: true
+            id: speedCard
+            title: I18n.t("实时速度")
+            index: 1
+            entrance: root.entrance
+            width: content.half
+            height: content.topHeight
+            bodyImplicitHeight: speedCol.height
+            Column {
+                id: speedCol
+                width: parent.width
+                spacing: 6
+                Row {
+                    spacing: 24
+                    Repeater {
+                        model: [
+                            { label: I18n.t("下载"), icon: "down", color: Theme.accent, value: Session.down },
+                            { label: I18n.t("上传"), icon: "up", color: Theme.chartUp, value: Session.up }
+                        ]
+                        Column {
+                            required property var modelData
+                            spacing: 2
+                            Row {
+                                spacing: 4
+                                NextboxIcon { name: modelData.icon; size: 14; color: modelData.color; anchors.verticalCenter: parent.verticalCenter }
+                                NextboxText { text: modelData.label; color: modelData.color; font.pixelSize: Theme.fsSmall }
+                            }
+                            NextboxText { text: Format.speed(modelData.value); font.pixelSize: Theme.fsFigure; font.weight: Font.Bold; tabular: true }
+                        }
+                    }
+                }
+                NextboxSparkline {
+                    width: parent.width
+                    up: Session.history.map(h => h.up)
+                    down: Session.history.map(h => h.down)
+                }
+            }
+        }
+
+        NextboxCard {
+            glass: true
+            id: sessionCard
+            title: I18n.t("本次会话")
+            index: 2
+            entrance: root.entrance
+            x: content.half + content.gap
+            width: content.half
+            height: content.topHeight
+            bodyImplicitHeight: stats.height
+            Grid {
+                id: stats
+                width: parent.width
+                columns: 2
+                columnSpacing: 16
+                rowSpacing: 9
+                Repeater {
+                    model: [
+                        { label: I18n.t("状态"), value: Session.running ? I18n.t("已连接") : I18n.t("未连接"), ok: Session.running, mono: false },
+                        { label: I18n.t("运行时长"), value: Session.running ? Format.duration(Session.now - Session.startedAt) : "--:--", ok: false, mono: true },
+                        { label: I18n.t("总下载"), value: Format.bytes(Session.running ? Session.totalDown : 0), ok: false, mono: false },
+                        { label: I18n.t("总上传"), value: Format.bytes(Session.running ? Session.totalUp : 0), ok: false, mono: false },
+                        { label: I18n.t("活动连接"), value: Session.running ? Session.connections : 0, ok: false, mono: false },
+                        { label: I18n.t("代理端口"), value: Session.listen, ok: false, mono: true }
+                    ]
+                    Column {
+                        required property var modelData
+                        width: (stats.width - 16) / 2
+                        spacing: 2
+                        NextboxText { text: modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                        NextboxText {
+                            width: parent.width
+                            text: modelData.value
+                            color: modelData.ok ? Theme.good : Theme.text
+                            font.family: modelData.mono ? Theme.mono : Theme.font
+                            font.pixelSize: Theme.fsHero; font.weight: Font.Bold; tabular: true
+                        }
+                    }
+                }
+            }
+        }
+
+        NextboxCard {
+            glass: true
+            id: quickCard
+            title: I18n.t("快捷操作")
+            index: 3
+            entrance: root.entrance
+            y: content.topHeight + content.gap
+            width: parent.width
+            bodyImplicitHeight: 46
+            height: implicitHeight
+            actions: NextboxButton { kind: "ghost"; small: true; icon: "logs"; text: I18n.t("日志"); iconAfter: "chevron"; onClicked: root.openPage("logs") }
+            Row {
+                width: parent.width
+                spacing: 10
+                Repeater {
+                    model: [
+                        { icon: "clipboard", label: I18n.t("从剪贴板导入"), run: () => Session.importClipboard(AppInfo.clipboardText()) },
+                        { icon: "refresh", label: I18n.t("更新全部订阅"), run: () => Session.updateSubscriptions() },
+                        { icon: "zap", label: I18n.t("测试当前分组"), run: () => { Session.testGroup(); root.openPage("nodes") } },
+                        { icon: "folder", label: I18n.t("打开数据目录"), run: () => Session.openDataDir() }
+                    ]
+                    NextboxPressable {
+                        id: action
+                        required property var modelData
+                        width: (parent.width - 30) / 4
+                        height: 46
+                        pressScale: 0.96
+                        Accessible.name: modelData.label
+                        onClicked: modelData.run()
+                        Rectangle {
+                            id: face
+                            anchors.fill: parent
+                            radius: Theme.radius
+                            color: action.pressed ? Theme.fillPress : action.hovered ? Theme.fillHover : Theme.fill
+                            border.width: 1; border.color: Theme.stroke
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            Item {
+                                visible: !action.pressed
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                height: 6; clip: true
+                                Rectangle { width: face.width; height: face.height; y: parent.height - height; radius: face.radius; color: "transparent"; border.width: 1; border.color: Theme.strokeBottom }
+                            }
+                        }
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 8
+                            NextboxIcon { name: action.modelData.icon; size: 17; color: action.hovered ? Theme.text : Theme.text2; anchors.verticalCenter: parent.verticalCenter; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                            NextboxText { text: action.modelData.label; font.pixelSize: Theme.fsSmall; color: action.hovered ? Theme.accent : Theme.text; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+                }
+            }
+        }
+
+        ExitCard {
+            index: 5
+            entrance: root.entrance
+            y: quickCard.y + quickCard.height + content.gap
+            width: content.half
+            height: content.height - y
+        }
+        RouteCard {
+            index: 6
+            entrance: root.entrance
+            x: content.half + content.gap
+            y: quickCard.y + quickCard.height + content.gap
+            width: content.half
+            height: content.height - y
+            onOpenRules: { Session.settingsSection = "route"; root.openPage("settings") }
+        }
+    }
+
+    // 连接失败: what stopped the connection, what to do, and the way there.
+    // It lies over the top of the page and goes when a connection works.
+    Rectangle {
+        id: banner
+        readonly property var err: Session.connectError
+        readonly property var help: err ? (Session.errorHelp[err.code] || { title: I18n.t("连接失败"), fix: "", page: "logs" }) : null
+        visible: !!err
+        z: 20
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        height: bannerText.height + 24
+        radius: Theme.radius
+        color: Theme.mix(Theme.bad, Theme.cardSolid, 0.10)
+        border.width: 1
+        border.color: Theme.mix(Theme.bad, Theme.cardSolid, 0.45)
+        NextboxIcon { id: bi; x: 14; y: 14; name: "warn"; size: 18; color: Theme.bad }
+        Column {
+            id: bannerText
+            anchors { left: bi.right; leftMargin: 10; right: bannerButtons.left; rightMargin: 12 }
+            y: 12
+            spacing: 3
+            Row {
+                spacing: 8
+                NextboxText { text: banner.help ? banner.help.title : ""; font.weight: Font.Bold }
+                NextboxText { visible: !!banner.err && banner.err.code !== ""; text: banner.err ? banner.err.code : ""; color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint; anchors.verticalCenter: parent.verticalCenter }
+            }
+            NextboxText { visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall; text: banner.help ? banner.help.fix : "" }
+            NextboxText { width: parent.width; maximumLineCount: 2; wrapMode: Text.WrapAnywhere; color: Theme.text3; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; text: banner.err ? banner.err.message.split("\n").slice(0, 2).join(" ") : "" }
+        }
+        Row {
+            id: bannerButtons
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            spacing: 6
+            NextboxButton { small: true; text: I18n.t("去处理"); kind: "primary"; onClicked: { if (banner.help.section) Session.settingsSection = banner.help.section; root.openPage(banner.help.page) } }
+            NextboxButton { small: true; text: I18n.t("复制"); onClicked: { AppInfo.setClipboardText(banner.err.code + " " + banner.err.message); Session.notice(I18n.t("已复制错误信息"), "success") } }
+            NextboxButton { small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.connectError = null }
+        }
+    }
+}

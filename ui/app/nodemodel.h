@@ -1,0 +1,74 @@
+// The node list as a C++ model: the view creates delegates only for the rows
+// on screen, so its cost does not grow with the number of nodes. In the
+// prototype the rows are generated; later they come from the core.
+#pragma once
+
+#include <QAbstractListModel>
+#include <QQmlEngine>
+#include <QString>
+#include <QVector>
+
+class NodeModel : public QAbstractListModel {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(int count READ count NOTIFY countChanged)
+    Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY selectedChanged)
+    // how many rows are ticked (multi-select)
+    Q_PROPERTY(int checkedCount READ checkedCount NOTIFY checkedChanged)
+
+public:
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, TypeRole, ServerRole, LatencyRole, CountryRole, SelectedRole, CheckedRole, SpeedRole, BusyRole, NicRole };
+
+    explicit NodeModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    int count() const { return int(m_nodes.size()); }
+    int selected() const { return m_selected; }
+    void setSelected(int row);
+
+    Q_INVOKABLE void fill(int n);
+    // The nodes of a group, as the core gives them (GetProfiles), and the one in use.
+    Q_INVOKABLE void setProfiles(const QVariantList &profiles, double selectedId);
+    // One node's new test result: only its row changes.
+    Q_INVOKABLE void setLatency(double id, int latency);
+    // The download speed of a node (bytes per second; 0 = none, -1 = failed), and of many at once.
+    Q_INVOKABLE void setSpeed(double id, double speed);
+    Q_INVOKABLE void setSpeeds(const QVariantList &results);
+    // A node is being tested (1 = latency, 2 = download speed, 0 = no longer); id 0 clears all.
+    Q_INVOKABLE void setBusy(double id, int busy);
+    Q_INVOKABLE void setSelectedId(double id);
+    Q_INVOKABLE double idAt(int row) const;
+    // Multi-select: Ctrl+click ticks one row, Shift+click the rows from the last one ticked.
+    int checkedCount() const { return m_checkedCount; }
+    Q_INVOKABLE void toggleChecked(int row);
+    Q_INVOKABLE void checkRange(int row);
+    Q_INVOKABLE void checkAll();
+    Q_INVOKABLE void clearChecked();
+    Q_INVOKABLE QVariantList checkedIds() const;
+    // A latency test in the prototype: every row gets a new figure, in batches.
+    Q_INVOKABLE void retest();
+
+signals:
+    void countChanged();
+    void selectedChanged();
+    void checkedChanged();
+
+private:
+    struct Node {
+        qint64 id = 0;
+        QString name, type, server, country;
+        int latency = 0; // ms; 0 = not tested, -1 = failed
+        qint64 speed = 0; // bytes per second; 0 = not tested, -1 = failed
+        int busy = 0;     // 1 = its latency, 2 = its download speed is being measured
+        QString nic;      // the adapter it connects from, "" = the default one
+        bool checked = false;
+    };
+    QVector<Node> m_nodes;
+    int rowOf(qint64 id) const;
+    int m_selected = 0;
+    int m_checkedCount = 0;
+    int m_anchor = -1; // the row ticked last, where a Shift+click starts
+};

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	goruntime "runtime"
 	"sync"
 	"sync/atomic"
@@ -22,9 +23,6 @@ import (
 	"nextbox/internal/store"
 	"nextbox/internal/sub"
 	"nextbox/internal/sys"
-
-	"github.com/wailsapp/wails/v2/pkg/options"
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // App is bound to the frontend: every exported method is callable from JS.
@@ -77,6 +75,11 @@ type App struct {
 	runningPolicy                            int64                          // the policy group the connection uses (policyuse.go)
 	ui                                       fs.FS                          // the built UI (the tray menu takes its fonts)
 
+	// shell is the interface in front of the App (shell.go); headless: the
+	// App runs as the core process, without a window of its own (core.go)
+	shell    Shell
+	headless bool
+
 	tray trayState
 }
 
@@ -102,14 +105,14 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	st, err := store.Open(a.dataDir())
 	if err != nil {
-		wruntime.MessageDialog(ctx, wruntime.MessageDialogOptions{
-			Type: wruntime.ErrorDialog, Title: "NextBox", Message: i18n.T("读取配置失败: ") + err.Error(),
-		})
+		a.shell.Fatal(i18n.T("读取配置失败: ") + err.Error())
 		st, _ = store.Open(filepath.Join(os.TempDir(), "NextBox"))
 	}
 	a.store = st
 	a.afterUpdate()
-	a.restoreWindow()
+	if !a.headless {
+		a.restoreWindow()
+	}
 	// sorting by region: the detected country, else the one the name says
 	st.SetRegionFunc(func(p store.Profile) string {
 		if p.Country != "" {
@@ -128,7 +131,7 @@ func (a *App) startup(ctx context.Context) {
 	a.applyLogFile(store.Settings{}, s)
 	a.startTray()
 	a.startHotkeys()
-	a.logs.onFlush = func(b LogBatch) { wruntime.EventsEmit(a.ctx, "logs", b) }
+	a.logs.onFlush = func(b LogBatch) { a.emit("logs", b) }
 
 	// A crash may have left the system proxy pointing at us.
 	sys.ClearSystemProxy(proxyAddr(s))
@@ -163,7 +166,9 @@ func (a *App) startup(ctx context.Context) {
 	}
 	if !a.autoStarted {
 		go a.checkMissedAutoStart()
-		go a.showAnyway()
+		if !a.headless {
+			go a.showAnyway()
+		}
 	}
 }
 
@@ -230,20 +235,6 @@ func (a *App) shutdown(ctx context.Context) {
 	if w := a.fileLog.Load(); w != nil {
 		w.Close()
 	}
-}
-
-// onSecondInstance shows the window when NextBox is opened again, except for
-// the start by Windows arriving after the user opened it by hand.
-func (a *App) onSecondInstance(data options.SecondInstanceData) {
-	for _, arg := range data.Args {
-		if arg == "--minimized" {
-			if a.autoStartAt == 0 {
-				a.recordAutoStart("started", i18n.T("NextBox 已经在运行"))
-			}
-			return
-		}
-	}
-	a.ShowWindow()
 }
 
 // proxyModeLocked reports how traffic is captured: "tun", "system" or "".
@@ -323,14 +314,14 @@ func (a *App) GetState() StateInfo {
 }
 
 func (a *App) emitState() {
-	wruntime.EventsEmit(a.ctx, "state", a.GetState())
+	a.emit("state", a.GetState())
 	a.refreshTray()
 }
 
-func (a *App) emitError(msg string) { wruntime.EventsEmit(a.ctx, "error", msg) }
+func (a *App) emitError(msg string) { a.emit("error", msg) }
 
 func (a *App) emitProfiles(groupID int64) {
-	wruntime.EventsEmit(a.ctx, "profiles", groupID)
+	a.emit("profiles", groupID)
 	a.refreshTray()
 }
 
@@ -376,20 +367,46 @@ func (a *App) SaveSettings(s store.Settings) error {
 	return nil
 }
 
+// uiOnlySettings are the settings that do not reach the sing-box config:
+// saving a change to one of them leaves a running core alone. Every field of
+// store.Settings is named here or in coreSettingFields (a test checks it), so
+// that a new setting cannot restart the core, and drop every connection,
+// just because nobody listed it.
+var uiOnlySettings = []string{
+	// appearance
+	"Theme", "AccentColor", "ThemeStyle", "AccentColor2", "LightLevel", "DarkLevel", "ThemeScale", "RecentColors",
+	"Language", "Mica", "SolidUI", "Background", "BackgroundOpacity", "BackgroundBlur", "NodeView", "RouteView", "RouteHideOff",
+	// starting, the window and the tray
+	"AutoStart", "AutoStartConnect", "ConnectOnStart", "CloseToTray", "Hotkeys",
+	"TrayItems", "TrayScheme", "TrayHiddenGroups", "TrayNodesFolded",
+	// applied without a restart (SaveSettings)
+	"SystemProxy",
+	// tests, subscriptions, updates, backups, logs
+	"TestURL", "TestURLScheme", "TestTimeout", "TestConcurrency", "TestMode", "SortAfterTest",
+	"SpeedTestURL", "SpeedTestSeconds", "SpeedTestMB",
+	"SubUserAgent", "SubUpdateByProxy", "SubFetch", "SubAutoUpdate", "SubUpdateHours",
+	"AutoCheckUpdate", "UpdateMode", "UpdateIgnored", "NoLocalBackup",
+	"LogToFile", "LogFileMaxMB", "LogKeepDays", "LogViewLimit",
+	"CountrySource", "CountryNoticeShown", "RuleTipShown",
+	// versions of defaults, and values read once when converting old settings
+	"DNSScheme", "DefaultsScheme", "LegacyResolveDNS",
+}
+
+// coreSettingFields are the settings a running core depends on.
+var coreSettingFields = []string{
+	"ListenAddress", "MixedPort", "AllowLAN",
+	"TunEnabled", "TunStack", "TunStrictRoute", "TunMTU", "TunFakeIP", "FakeIPExclude", "TunExclude",
+	"RouteMode", "BlockAds", "AdBlockSource", "Rules", "Scenes", "FinalTarget",
+	"DirectRules", "ProxyRules", "BlockRules", "RuleSetMirror",
+	"ResolveDNS", "RemoteDNS", "DirectDNS", "DNSOverrides", "EnableIPv6", "Sniff", "LogLevel", "FindProcess",
+}
+
 // coreSettings keeps only the fields that end up in the sing-box config.
 func coreSettings(s store.Settings) store.Settings {
-	s.Theme, s.AccentColor, s.Language = "", "", ""
-	s.LightLevel, s.DarkLevel, s.RecentColors = 0, 0, nil
-	s.AutoStartConnect = false
-	s.TestURL, s.TestTimeout, s.TestConcurrency, s.TestMode, s.SortAfterTest = "", 0, 0, "", ""
-	s.SubUserAgent, s.SubUpdateByProxy = "", false
-	s.SubAutoUpdate, s.SubUpdateHours, s.AutoCheckUpdate = false, 0, false
-	s.CountrySource, s.CountryNoticeShown, s.RuleTipShown = "", false, false
-	s.ConnectOnStart, s.AutoStart, s.CloseToTray, s.SystemProxy = false, false, false, false
-	s.LogToFile, s.LogFileMaxMB, s.LogKeepDays, s.LogViewLimit = false, 0, 0, 0
-	s.SpeedTestURL, s.SpeedTestSeconds, s.SpeedTestMB = "", 0, 0
-	s.Hotkeys, s.TrayItems, s.NodeView, s.Mica = nil, nil, "", false
-	s.Background, s.BackgroundOpacity, s.BackgroundBlur = "", 0, ""
+	v := reflect.ValueOf(&s).Elem()
+	for _, name := range uiOnlySettings {
+		v.FieldByName(name).SetZero()
+	}
 	return s
 }
 
@@ -426,7 +443,7 @@ func (a *App) OpenCoreDir() error {
 	return exec.Command("xdg-open", dir).Start()
 }
 
-func (a *App) OpenURL(url string) { wruntime.BrowserOpenURL(a.ctx, url) }
+func (a *App) OpenURL(url string) { a.shell.OpenURL(url) }
 
 // Quit exits the application (tray menu, or the close button when
 // close-to-tray is off).
@@ -434,7 +451,7 @@ func (a *App) Quit() {
 	a.mu.Lock()
 	a.quitting = true
 	a.mu.Unlock()
-	wruntime.Quit(a.ctx)
+	a.shell.Quit()
 }
 
 // CloseWindow is the title bar close button.
@@ -450,17 +467,15 @@ func (a *App) CloseWindow() {
 // until it is shown again (B6).
 func (a *App) hideWindow() {
 	a.saveWindow()
-	wruntime.WindowHide(a.ctx)
-	wruntime.EventsEmit(a.ctx, "window-visible", false)
+	a.shell.Hide()
+	a.emit("window-visible", false)
 }
 
 // ShowWindow brings the window back from the tray.
 func (a *App) ShowWindow() {
-	wruntime.EventsEmit(a.ctx, "window-visible", true)
+	a.emit("window-visible", true)
 	a.showRestored()
-	wruntime.WindowUnminimise(a.ctx)
-	wruntime.WindowSetAlwaysOnTop(a.ctx, true)
-	wruntime.WindowSetAlwaysOnTop(a.ctx, false)
+	a.shell.Raise()
 }
 
 // skipNote logs why entries were skipped during an import and returns a
@@ -476,5 +491,8 @@ func (a *App) skipNote(skipped []string) string {
 		}
 		a.log(i18n.T("已跳过 ") + reason)
 	}
-	return fmt.Sprintf(i18n.T("，跳过 %d 条（%s）"), len(skipped), skipped[0])
+	// the whole list, by reason, for the window: its message gets a button
+	// that shows which nodes were left out and why
+	a.emit("import-skipped", store.SummariseSkipped(skipped))
+	return fmt.Sprintf(i18n.T("，%d 个未导入"), len(skipped))
 }

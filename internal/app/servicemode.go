@@ -89,7 +89,7 @@ func (a *App) serviceUsable() error {
 	case !info.Installed:
 		return errors.New(i18n.T("TUN 模式需要管理员权限：请在「设置 → TUN 模式」安装 NextBox 服务（只需授权一次），或以管理员身份重启 NextBox"))
 	case info.Problem == "stopped":
-		return errors.New(i18n.T("NextBox 服务没有运行：请在「设置 → TUN 模式」重新安装服务，或在 Windows 的「服务」里启动 NextBox Service"))
+		return errors.New(i18n.T("NextBox 服务没有运行：请在「设置 → TUN 模式」重新安装服务，或在 Windows 的「服务」里启动 NextBox Beta Service"))
 	case info.Problem == "notAllowed":
 		return errors.New(i18n.T("NextBox 服务是另一个 Windows 账户安装的：请在「设置 → TUN 模式」点「安装服务」，允许当前账户使用"))
 	case info.Problem == "outdated":
@@ -217,3 +217,8 @@ func serviceHelper(args []string) int {
 	}
 	return 0
 }
+
+// ServiceHelper is what the program does when started as administrator to
+// install or remove the NextBox service (see serviceHelper); it returns the
+// exit code.
+func ServiceHelper(args []string) int { return serviceHelper(args) }

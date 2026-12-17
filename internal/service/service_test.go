@@ -21,6 +21,15 @@ func TestSanitize(t *testing.T) {
 				"cache_file": map[string]any{"enabled": true, "path": `C:\Windows\System32\x.db`},
 			},
 			"outbounds": []any{map[string]any{"type": "vless", "transport": map[string]any{"type": "ws", "path": "/ws"}}},
+			// what NextBox generates: its inbounds, and fixed addresses for DNS
+			"inbounds": []any{
+				map[string]any{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 2030},
+				map[string]any{"type": "tun", "tag": "tun-in", "address": []any{"172.19.0.1/30"}},
+				map[string]any{"type": "socks", "tag": "gost-in", "listen": "127.0.0.1", "listen_port": 2040},
+			},
+			"dns": map[string]any{"servers": []any{
+				map[string]any{"type": "hosts", "tag": "dns-hosts", "predefined": map[string]any{"example.com": []any{"192.0.2.1"}}},
+			}},
 		}
 	}
 	cfg := ok()
@@ -67,6 +76,19 @@ func TestSanitize(t *testing.T) {
 		},
 		func(c map[string]any) {
 			c["dns"] = map[string]any{"servers": []any{map[string]any{"type": "hosts", "path": []any{`C:\x`}}}}
+		},
+		// an inbound that serves a directory of the sender's choosing
+		func(c map[string]any) {
+			c["inbounds"] = []any{map[string]any{"type": "hysteria2", "masquerade": map[string]any{"type": "file", "directory": `C:\Windows\System32\config`}}}
+		},
+		func(c map[string]any) {
+			c["inbounds"] = []any{map[string]any{"type": "mixed", "tls": map[string]any{"acme": map[string]any{"data_directory": `C:\x`}}}}
+		},
+		func(c map[string]any) {
+			c["outbounds"] = []any{map[string]any{"type": "tor"}}
+		},
+		func(c map[string]any) {
+			c["inbounds"] = []any{map[string]any{"tag": "no-type"}}
 		},
 	}
 	for i, f := range bad {

@@ -17,8 +17,6 @@ import (
 	"nextbox/internal/link"
 	"nextbox/internal/store"
 	"nextbox/internal/sub"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // ---------------------------------------------------------------- groups
@@ -215,6 +213,8 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	}
 	// the addresses its hosts give its own nodes, always used for them
 	g.NodeHosts = res.NodeHosts()
+	// what this update left out, kept with the subscription (shown on its row)
+	g.Skipped = store.SummariseSkipped(res.Skipped)
 	a.store.UpdateGroup(g)
 	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(profiles))
 	if hadNodes && added+removed > 0 {
@@ -474,7 +474,7 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.testCancel = cancel
 	a.mu.Unlock()
-	wruntime.EventsEmit(a.ctx, "latency-begin", a.testBegin(nodes, mode))
+	a.emit("latency-begin", a.testBegin(nodes, mode))
 	a.emitState()
 
 	s := a.store.Settings()
@@ -493,11 +493,11 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 				}
 			}
 			a.store.Flush()
-			wruntime.EventsEmit(a.ctx, "latency-done")
+			a.emit("latency-done")
 			a.emitState()
 		}()
 		progress := core.Progress{
-			Start: func(id int64) { wruntime.EventsEmit(a.ctx, "latency-start", id) },
+			Start: func(id int64) { a.emit("latency-start", id) },
 			Result: func(r core.LatencyResult) {
 				now := time.Now().Unix()
 				if !r.Skipped {
@@ -506,7 +506,7 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 				if r.Exit != nil {
 					a.store.SetCountry(r.ID, r.Exit.Country, r.Exit.IP, store.CountryExit, now)
 				}
-				wruntime.EventsEmit(a.ctx, "latency", r)
+				a.emit("latency", r)
 				a.trayLive()
 			},
 			Member:   a.store.Profile,
@@ -522,6 +522,15 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 				base.Result(r)
 			}
 			return p
+		}
+		// With the TUN up a TCP handshake from this program is answered by the
+		// TUN itself, at once, whatever the node: every node would read 1 ms (or,
+		// with fake addresses and nothing behind them, time out). The nodes are
+		// then measured by a request through each of them, like the ones a
+		// handshake cannot measure.
+		if mode == "tcp" && s.TunEnabled && a.isRunning() {
+			mode = "url"
+			a.log(i18n.T("TUN 已开启：TCP 握手会被 TUN 接管，本次改用 URL 测试"))
 		}
 		if mode == "tcp" {
 			// nodes a TCP handshake cannot measure get a URL test instead
@@ -600,7 +609,7 @@ func (a *App) TestSpeed(ids []int64) error {
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.testCancel = cancel
 	a.mu.Unlock()
-	wruntime.EventsEmit(a.ctx, "speed-begin", a.testBegin(nodes, ""))
+	a.emit("speed-begin", a.testBegin(nodes, ""))
 	a.emitState()
 	s := a.store.Settings()
 	go func() {
@@ -609,7 +618,7 @@ func (a *App) TestSpeed(ids []int64) error {
 			a.mu.Lock()
 			a.testCancel = nil
 			a.mu.Unlock()
-			wruntime.EventsEmit(a.ctx, "speed-done")
+			a.emit("speed-done")
 			a.emitState()
 		}()
 		usable := nodes[:0:0]
@@ -621,8 +630,8 @@ func (a *App) TestSpeed(ids []int64) error {
 			usable = append(usable, n)
 		}
 		core.TestSpeed(ctx, a.corePath(), a.cacheDir(), s, usable, core.SpeedProgress{
-			Start:    func(id int64) { wruntime.EventsEmit(a.ctx, "speed-start", id) },
-			Tick:     func(r core.SpeedResult) { wruntime.EventsEmit(a.ctx, "speed-tick", r) },
+			Start:    func(id int64) { a.emit("speed-start", id) },
+			Tick:     func(r core.SpeedResult) { a.emit("speed-tick", r) },
 			Result:   a.setSpeed,
 			Member:   a.store.Profile,
 			GroupDNS: a.store.GroupDNS(),
@@ -638,7 +647,7 @@ func (a *App) TestSpeed(ids []int64) error {
 func (a *App) setSpeed(r core.SpeedResult) {
 	r.At = time.Now().Unix()
 	a.store.SetSpeed(r.ID, r.Speed, r.Error, r.At)
-	wruntime.EventsEmit(a.ctx, "speed", r)
+	a.emit("speed", r)
 }
 
 // GetSpeeds returns the saved download speed results of all nodes.
@@ -667,7 +676,7 @@ func (a *App) ClearResults(ids []int64, latency, speed bool) (int, error) {
 	for g := range groups {
 		a.emitProfiles(g)
 	}
-	wruntime.EventsEmit(a.ctx, "results-cleared", map[string]any{"ids": ids, "latency": latency, "speed": speed})
+	a.emit("results-cleared", map[string]any{"ids": ids, "latency": latency, "speed": speed})
 	return n, nil
 }
 

@@ -1,3 +1,5 @@
+//go:build !nextbox_core
+
 package app
 
 // Starting the window. The Wails options live here because they hand the
@@ -6,6 +8,8 @@ package app
 
 import (
 	"io/fs"
+
+	"nextbox/internal/i18n"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -20,6 +24,7 @@ func Run(assets fs.FS, startMinimised, reconnect bool) error {
 	app.autoStarted = startMinimised
 	app.reconnect = reconnect
 	app.ui, _ = fs.Sub(assets, "frontend/dist")
+	app.shell = wailsShell{app}
 	// Where Windows draws Mica, the window is translucent and the page paints
 	// its own background: opaque, or see-through with Settings.Mica (the
 	// switch needs no restart).
@@ -61,7 +66,16 @@ func Run(assets fs.FS, startMinimised, reconnect bool) error {
 	})
 }
 
-// ServiceHelper is what NextBox.exe does when started as administrator to
-// install or remove the NextBox service (see serviceHelper); it returns the
-// exit code.
-func ServiceHelper(args []string) int { return serviceHelper(args) }
+// onSecondInstance shows the window when NextBox is opened again, except for
+// the start by Windows arriving after the user opened it by hand.
+func (a *App) onSecondInstance(data options.SecondInstanceData) {
+	for _, arg := range data.Args {
+		if arg == "--minimized" {
+			if a.autoStartAt == 0 {
+				a.recordAutoStart("started", i18n.T("NextBox 已经在运行"))
+			}
+			return
+		}
+	}
+	a.ShowWindow()
+}

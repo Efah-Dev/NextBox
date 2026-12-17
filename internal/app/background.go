@@ -10,8 +10,6 @@ import (
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 	"nextbox/internal/update"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 const (
@@ -41,7 +39,7 @@ func (a *App) backgroundLoop(ctx context.Context) {
 				a.log(i18n.T("检查更新失败: ") + err.Error())
 			} else if info.App.HasUpdate {
 				// the page asks whether to download it (unless that version was ignored)
-				wruntime.EventsEmit(a.ctx, "update", info)
+				a.emit("update", info)
 			}
 		}
 		timer.Reset(tick)

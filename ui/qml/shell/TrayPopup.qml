@@ -1,0 +1,409 @@
+import QtQuick
+import QtQuick.Effects
+import NextBox
+import "../Format.js" as Format
+
+// The tray menu (internal/app/traymenu.html in 2.7.0): status and the main
+// switch, speed and traffic, the two capture modes, the routing mode, the
+// subscriptions with their nodes, restart and quit. A window of a fixed
+// size holds the card against the taskbar; the card grows away from it.
+Window {
+    id: pop
+    signal showMain()
+    signal quit()
+    signal showPolicies()
+
+    readonly property int margin: 12
+    readonly property bool up: edge === "bottom"      // the card grows upwards
+    property string edge: "bottom"
+    property string view: "main"                      // "main" or "group"
+    property double groupId: 0
+    readonly property var group: Session.groups.find(g => g.id === groupId) || null
+    property bool shown: false
+    property double openedAt: 0
+    property int openMs: -1                           // click to first frame, for the debug overlay
+
+    width: 288 + 2 * margin
+    height: 620
+    color: "transparent"
+    flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+
+    // ---- colours of the menu, from the tokens
+    readonly property color hoverFill: Theme.dark ? Qt.rgba(1, 1, 1, 0.05) : Theme.fade(Theme.accent, 0.09)
+    readonly property color soft: Theme.mix(Theme.accent, Theme.card, Theme.dark ? 0.18 : 0.12)
+    readonly property color soft2: Theme.mix(Theme.accent, Theme.card, Theme.dark ? 0.28 : 0.22)
+    readonly property color offFill: Theme.fade(Theme.text3, 0.16)
+    readonly property color rule: Theme.dark ? "#2a3344" : "#e9edf4"
+    readonly property list<real> move: [0.2, 0.8, 0.2, 1, 1, 1]
+
+    // at the point of the click on the icon, in screen pixels (-1, -1: where the pointer is)
+    function open(clickX, clickY) {
+        openedAt = Date.now()
+        openMs = -1
+        view = "main"
+        Session.loadTrayGroups()
+        shown = false
+        show()
+        edge = TrayIcon.moveToClick(pop, clickX === undefined ? -1 : clickX, clickY === undefined ? -1 : clickY, margin)
+        if (!pop.noFocus) TrayIcon.bringToFront(pop)
+        raise()
+        requestActivate()
+        shown = true
+    }
+    function close() {
+        if (!visible || !shown) return
+        shown = false
+        hideTimer.restart()
+    }
+    Timer { id: hideTimer; interval: 110; onTriggered: pop.hide() }
+    onActiveChanged: if (!active && !noFocus) close()
+    // (for a test: the menu never takes the focus, as when Windows refuses it)
+    readonly property bool noFocus: Qt.application.arguments.indexOf("--x-tray-nofocus") >= 0
+    // when it was last closed: a click on the tray icon that closed it must not open it again
+    property double closedAt: 0
+    onVisibleChanged: { Session.trayOpen = visible; if (!visible) closedAt = Date.now() }
+    // a click anywhere else closes it, whether or not Windows gave it the focus
+    Timer { interval: 50; repeat: true; running: pop.visible && pop.shown; onTriggered: if (Date.now() - pop.openedAt > 250 && TrayIcon.pressedOutside(pop)) pop.close() }  // (not the click that opened it)
+    onFrameSwapped: if (openMs < 0 && openedAt > 0) openMs = Date.now() - openedAt
+    Shortcut { sequence: "Esc"; onActivated: pop.view !== "main" ? pop.view = "main" : pop.close() }
+
+    // a click beside the card closes the menu
+    TapHandler { onTapped: pop.close() }
+
+    component MenuSwitch: Item {
+        id: sw
+        property bool on: false
+        property bool small: false
+        width: small ? 28 : 34
+        height: small ? 16 : 19
+        Rectangle { anchors.fill: parent; radius: height / 2; color: sw.on ? Theme.accent : pop.offFill; Behavior on color { ColorAnimation { duration: Motion.base } } }
+        Rectangle {
+            y: 2
+            x: sw.on ? parent.width - width - 2 : 2
+            width: sw.small ? 12 : 15; height: width; radius: width / 2
+            color: Theme.white
+            Behavior on x { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+        }
+    }
+
+    component MenuItem: Item {
+        id: item
+        property string icon
+        property string label
+        property string sub
+        property string flag
+        property bool selected: false
+        default property alias trailing: tail.data
+        signal clicked()
+        width: parent ? parent.width : 0
+        height: sub ? 46 : 32
+        HoverHandler { id: itemHover }
+        TapHandler { id: itemTap; onTapped: item.clicked() }
+        Rectangle {
+            anchors.fill: parent; radius: 7
+            color: itemTap.pressed || item.selected ? pop.soft : itemHover.hovered ? pop.hoverFill : "transparent"
+            Behavior on color { ColorAnimation { duration: 150 * Motion.k } }
+        }
+        Item {
+            id: mark
+            x: 9; width: 14; height: 14
+            anchors.verticalCenter: parent.verticalCenter
+            NextboxIcon { anchors.centerIn: parent; visible: item.icon; name: item.icon; size: 14; stroke: item.icon === "check" ? 2.8 : 2; color: item.selected ? Theme.accent : Theme.text3 }
+        }
+        Row {
+            anchors { left: mark.right; leftMargin: 8; right: tail.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            spacing: 6
+            NextboxFlag { visible: item.flag; code: item.flag; size: 13; anchors.verticalCenter: parent.verticalCenter }
+            Column {
+                width: parent.width - (item.flag ? 23 : 0)
+                anchors.verticalCenter: parent.verticalCenter
+                NextboxText { width: parent.width; text: item.label; font.weight: item.selected ? Font.Bold : Font.Medium }
+                NextboxText { visible: item.sub; width: parent.width; text: item.sub; color: Theme.text3; font.pixelSize: 11 }
+            }
+        }
+        Row {
+            id: tail
+            anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter }
+            spacing: 4
+        }
+    }
+    component Hairline: Item {
+        width: parent ? parent.width : 0; height: 9
+        Rectangle { x: 6; y: 4; width: parent.width - 12; height: 1; color: pop.rule }
+    }
+    component CurrentTag: Rectangle {
+        width: tagText.implicitWidth + 12; height: 16; radius: 8; color: pop.soft2
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        NextboxText { id: tagText; anchors.centerIn: parent; text: I18n.t("当前"); color: Theme.accent; font.pixelSize: 10; font.weight: Font.Bold }
+    }
+    component Latency: NextboxText {
+        property int ms
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        text: ms > 0 ? ms + " ms" : ms < 0 ? "—" : ""
+        color: ms < 0 ? Theme.bad : ms < 300 ? Theme.good : ms < 800 ? Theme.mid : Theme.bad
+        font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold
+    }
+
+    Item {
+        id: card
+        x: pop.margin
+        width: 288
+        height: stage.height + 16
+        y: pop.up ? pop.height - height : 0
+        opacity: pop.shown ? 1 : 0
+        transform: Translate { y: pop.shown ? 0 : (pop.up ? 6 : -6); Behavior on y { NumberAnimation { duration: 180 * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: pop.move } } }
+        Behavior on opacity { NumberAnimation { duration: (pop.shown ? 160 : 100) * Motion.k } }
+
+        RectangularShadow { anchors.fill: face; radius: 10; offset.y: 3; blur: 10; color: Theme.dark ? Qt.rgba(0, 0, 0, 0.45) : Qt.rgba(17 / 255, 30 / 255, 52 / 255, 0.16) }
+        Rectangle {
+            id: face
+            anchors.fill: parent
+            radius: 10
+            color: Theme.cardSolid
+            border.width: 1
+            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(17 / 255, 30 / 255, 52 / 255, 0.10)
+        }
+        // clicks on the card do not close the menu
+        TapHandler {}
+
+        // the card eases to the height of the page shown
+        Item {
+            id: stage
+            x: 8; y: 8
+            width: parent.width - 16
+            height: pop.view === "main" ? mainView.height : groupView.height
+            clip: true
+            Behavior on height { enabled: pop.shown; NumberAnimation { duration: 220 * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: pop.move } }
+
+            // ------------------------------------------------ the first page
+            Column {
+                id: mainView
+                width: parent.width
+                y: pop.up ? parent.height - height : 0
+                readonly property bool here: pop.view === "main"
+                opacity: here ? 1 : 0
+                enabled: here
+                transform: Translate { x: mainView.here ? 0 : -24; Behavior on x { NumberAnimation { duration: (mainView.here ? 220 : 120) * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: pop.move } } }
+                Behavior on opacity { NumberAnimation { duration: (mainView.here ? 220 : 120) * Motion.k } }
+
+                Item {
+                    width: parent.width; height: 46
+                    Rectangle {
+                        id: paw
+                        x: 6; y: 6; width: 30; height: 30; radius: 9; color: Theme.white
+                        opacity: Session.running ? 1 : 0.55
+                        border.width: 1; border.color: Qt.rgba(0, 0, 0, 0.06)
+                        Image { anchors.centerIn: parent; width: 22; height: 22; sourceSize: Qt.size(44, 44); source: "qrc:/qt/qml/NextBox/assets/paw.svg" }
+                    }
+                    Column {
+                        anchors { left: paw.right; leftMargin: 10; right: power.left; rightMargin: 10; verticalCenter: paw.verticalCenter }
+                        NextboxText { width: parent.width; text: Session.running ? I18n.t("已连接 · ") + Format.duration(Session.now - Session.startedAt) : I18n.t("未连接"); font.weight: Font.Bold; tabular: true }
+                        NextboxText {
+                            width: parent.width
+                            text: ({ rule: I18n.t("规则"), global: I18n.t("全局"), direct: I18n.t("直连") })[Session.routeMode] + " · " + (Session.hasNode ? Session.node.name : I18n.t("未选择节点")) + (Session.node.latency > 0 ? " · " + Session.node.latency + " ms" : "")
+                            color: Theme.text3; font.pixelSize: 11
+                        }
+                    }
+                    MenuSwitch {
+                        id: power
+                        anchors { right: parent.right; rightMargin: 6; verticalCenter: paw.verticalCenter }
+                        on: Session.running
+                        TapHandler { onTapped: Session.toggle() }
+                    }
+                }
+
+                // speed and traffic, while connected
+                Item {
+                    visible: Session.running && (Session.trayShows("speed") || Session.trayShows("traffic"))
+                    width: parent.width; height: meters.height + 8
+                    Rectangle {
+                        id: meters
+                        x: 2; width: parent.width - 4; height: meterRows.height + 12; radius: 9; color: pop.offFill
+                        Column {
+                            id: meterRows
+                            x: 8; y: 6; width: parent.width - 16; spacing: 2
+                            Repeater {
+                                model: [
+                                    { k: I18n.t("实时速度"), part: "speed", down: Format.speed(Session.down), up: Format.speed(Session.up) },
+                                    { k: I18n.t("本次流量"), part: "traffic", down: Format.bytes(Session.totalDown), up: Format.bytes(Session.totalUp) }
+                                ].filter(m => Session.trayShows(m.part))
+                                Item {
+                                    required property var modelData
+                                    width: parent.width; height: 18
+                                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: modelData.k; color: Theme.text3; font.pixelSize: 11 }
+                                    NextboxText { anchors { right: upText.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 76; horizontalAlignment: Text.AlignRight; text: "↓ " + modelData.down; color: Theme.accent; font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                    NextboxText { id: upText; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 76; horizontalAlignment: Text.AlignRight; text: "↑ " + modelData.up; color: Theme.chartUp; font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // the two ways traffic is captured
+                Item {
+                    visible: Session.trayShows("quick")
+                    width: parent.width; height: 40
+                    Row {
+                        x: 2; spacing: 6
+                        Repeater {
+                            model: [
+                                { label: I18n.t("设为系统代理"), on: Session.systemProxy, key: "sys" },
+                                { label: I18n.t("TUN 模式"), on: Session.quick.tun, key: "tun" }
+                            ]
+                            Rectangle {
+                                id: pill
+                                required property var modelData
+                                width: (mainView.width - 10) / 2; height: 32; radius: 9
+                                color: modelData.on ? pop.soft2 : pop.offFill
+                                Behavior on color { ColorAnimation { duration: Motion.base } }
+                                TapHandler { onTapped: pill.modelData.key === "sys" ? Session.setSystemProxy(!Session.systemProxy) : Session.setQuick("tun", !Session.quick.tun) }
+                                NextboxText { x: 9; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 50; text: pill.modelData.label; font.pixelSize: 12; color: pill.modelData.on ? Theme.accent : Theme.text; font.weight: pill.modelData.on ? Font.Bold : Font.Medium }
+                                MenuSwitch { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } small: true; on: pill.modelData.on }
+                            }
+                        }
+                    }
+                }
+
+                // the routing mode
+                Item {
+                    visible: Session.trayShows("mode")
+                    width: parent.width; height: 38
+                    Rectangle {
+                        x: 2; width: parent.width - 4; height: 30; radius: 9; color: pop.offFill
+                        Row {
+                            x: 2; y: 2; spacing: 2
+                            Repeater {
+                                model: [{ v: "global", label: I18n.t("全局") }, { v: "rule", label: I18n.t("规则") }, { v: "direct", label: I18n.t("直连") }]
+                                Rectangle {
+                                    id: seg
+                                    required property var modelData
+                                    readonly property bool on: Session.routeMode === modelData.v
+                                    width: (mainView.width - 12) / 3; height: 26; radius: 7
+                                    color: on ? Theme.card : "transparent"
+                                    Behavior on color { ColorAnimation { duration: Motion.base } }
+                                    TapHandler { onTapped: Session.setRouteMode(seg.modelData.v) }
+                                    NextboxText { anchors.centerIn: parent; text: seg.modelData.label; font.pixelSize: 12; color: seg.on ? Theme.accent : Theme.text2; font.weight: seg.on ? Font.Bold : Font.Medium }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Hairline {}
+                // the node list can be folded away
+                Item {
+                    id: foldTitle
+                    width: parent.width; height: 26
+                    HoverHandler { id: foldHover }
+                    TapHandler { onTapped: Session.setTrayFolded(!Session.trayFolded) }
+                    Rectangle { anchors.fill: parent; radius: 6; color: foldHover.hovered ? pop.hoverFill : "transparent" }
+                    NextboxIcon {
+                        id: twist
+                        x: 5; anchors.verticalCenter: parent.verticalCenter
+                        name: "chevron"; size: 12; stroke: 2.4; color: Theme.text3
+                        rotation: Session.trayFolded ? 0 : 90
+                        Behavior on rotation { NumberAnimation { duration: 160 * Motion.k } }
+                    }
+                    NextboxText {
+                        anchors { left: twist.right; leftMargin: 4; verticalCenter: parent.verticalCenter }
+                        text: I18n.t("节点") + (Session.trayFolded ? " · " + (Session.trayGroups.length + (Session.policyCount ? 1 : 0)) + I18n.t(" 个分组") : "")
+                        color: foldHover.hovered ? Theme.text2 : Theme.text3
+                        font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.5
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: Session.trayFolded ? 0 : groupList.height
+                    opacity: Session.trayFolded ? 0 : 1
+                    clip: true
+                    Behavior on height { NumberAnimation { duration: 220 * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: pop.move } }
+                    Behavior on opacity { NumberAnimation { duration: 180 * Motion.k } }
+                    Column {
+                        id: groupList
+                        width: parent.width
+                        Repeater {
+                            model: Session.trayShows("nodes") ? Session.trayGroups : []
+                            MenuItem {
+                                id: groupItem
+                                required property var modelData
+                                readonly property bool current: modelData.nodes.some(n => n.id === Session.selectedNode)
+                                icon: "folder"; label: modelData.name; selected: current
+                                onClicked: { pop.groupId = modelData.id; pop.view = "group" }
+                                CurrentTag { visible: groupItem.current }
+                                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: groupItem.modelData.count; color: Theme.text3; font.pixelSize: 11 }
+                                NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 12; stroke: 2.4; color: Theme.text3 }
+                            }
+                        }
+                        MenuItem {
+                            visible: Session.policyCount > 0 && Session.trayShows("policies")
+                            selected: Session.selectedPolicy !== 0
+                            onClicked: { pop.close(); pop.showPolicies() }
+                            icon: "layers"; label: I18n.t("分组代理")
+                            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: Session.policyCount; color: Theme.text3; font.pixelSize: 11 }
+                            NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 12; stroke: 2.4; color: Theme.text3 }
+                        }
+                    }
+                }
+                Hairline {}
+                MenuItem { visible: Session.trayShows("restart"); icon: "refresh"; label: I18n.t("重启 NextBox"); onClicked: { pop.close(); Api.restart().catch(Session.fail) } }
+                MenuItem {
+                    icon: "power"; label: I18n.t("退出")
+                    onClicked: Session.quit()
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: "v" + AppInfo.version; color: Theme.text3; font.pixelSize: 11 }
+                }
+            }
+
+            // ------------------------------------------------ a subscription's nodes
+            Column {
+                id: groupView
+                width: parent.width
+                y: pop.up ? parent.height - height : 0
+                readonly property bool here: pop.view === "group"
+                opacity: here ? 1 : 0
+                enabled: here
+                transform: Translate { x: groupView.here ? 0 : 24; Behavior on x { NumberAnimation { duration: (groupView.here ? 220 : 120) * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: pop.move } } }
+                Behavior on opacity { NumberAnimation { duration: (groupView.here ? 220 : 120) * Motion.k } }
+
+                Item {
+                    width: parent.width; height: 34
+                    Item {
+                        id: back
+                        x: 2; y: 2; width: 26; height: 26
+                        HoverHandler { id: backHover }
+                        TapHandler { onTapped: pop.view = "main" }
+                        Rectangle { anchors.fill: parent; radius: 7; color: backHover.hovered ? pop.hoverFill : "transparent" }
+                        NextboxIcon { anchors.centerIn: parent; name: "chevron"; size: 15; stroke: 2.4; rotation: 180; color: backHover.hovered ? Theme.text : Theme.text2 }
+                    }
+                    NextboxText { anchors { left: back.right; leftMargin: 6; right: testBtn.left; rightMargin: 6; verticalCenter: back.verticalCenter } text: pop.group ? pop.group.name : ""; font.weight: Font.Bold }
+                    Rectangle {
+                        id: testBtn
+                        anchors { right: parent.right; rightMargin: 2; verticalCenter: back.verticalCenter }
+                        width: testRow.width + 18; height: 26; radius: 7
+                        color: testHover.hovered || Session.testing ? pop.soft2 : pop.offFill
+                        HoverHandler { id: testHover }
+                        TapHandler { onTapped: { if (Session.testing) Api.stopTest(); else if (pop.group) Session.testNodes(pop.group.nodes.map(n => n.id), false) } }
+                        Row {
+                            id: testRow
+                            anchors.centerIn: parent; spacing: 5
+                            NextboxIcon { name: "zap"; size: 13; stroke: 2.2; color: testLabel.color; anchors.verticalCenter: parent.verticalCenter }
+                            NextboxText { id: testLabel; text: Session.testing ? I18n.t("停止") : I18n.t("测延迟"); font.pixelSize: 12; color: testHover.hovered ? Theme.accent : Theme.text2 }
+                        }
+                    }
+                }
+                Repeater {
+                    model: pop.group ? pop.group.nodes : []
+                    MenuItem {
+                        id: nodeItem
+                        required property var modelData
+                        selected: modelData.id === Session.selectedNode
+                        icon: selected ? "check" : ""
+                        flag: modelData.country
+                        label: modelData.name
+                        onClicked: Session.selectNode(modelData.id)
+                        Latency { visible: Session.trayShows("latency"); ms: nodeItem.modelData.latency }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -120,6 +120,9 @@ type group struct {
 func Start(groups []Group, test func(Group, Why)) *Clock {
 	c := &Clock{test: test}
 	daily := false
+	// a short interval can fire before its timer is stored: fire waits for the lock
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	for _, g := range groups {
 		if g.Tag == "" || (g.Every <= 0 && len(g.Times) == 0) {
 			continue

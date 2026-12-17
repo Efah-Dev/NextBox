@@ -393,6 +393,11 @@ func clashProxy(raw map[string]any) (*Node, error) {
 			return nil, fmt.Errorf(i18n.T("sing-box 不支持 Shadowsocks 加密方式 %s"), p.s("cipher"))
 		}
 		ob["password"] = p.s("password")
+		if m, _ := ob["method"].(string); m != "" {
+			if err := checkSS2022(m, p.s("password")); err != nil {
+				return nil, err
+			}
+		}
 		switch p.s("plugin") {
 		case "obfs":
 			o := p.m("plugin-opts")
@@ -406,6 +411,9 @@ func clashProxy(raw map[string]any) (*Node, error) {
 			o := p.m("plugin-opts")
 			ob["plugin"] = "v2ray-plugin"
 			opts := "mode=" + firstNonEmpty(o.s("mode"), "websocket")
+			if err := checkSSPlugin("v2ray-plugin", opts); err != nil {
+				return nil, err
+			}
 			if o.b("tls") {
 				opts += ";tls"
 			}
@@ -475,10 +483,22 @@ func clashProxy(raw map[string]any) (*Node, error) {
 	case "vless":
 		ob["type"] = "vless"
 		ob["uuid"] = p.s("uuid")
+		// mihomo's VLESS encryption (Xray's, mlkem768x25519plus…): the node would
+		// be taken without it and never get an answer from its server
+		if enc := p.s("encryption"); enc != "" && enc != "none" {
+			return nil, errors.New(i18n.T("VLESS 加密（encryption=") + enc + i18n.T("）是 Xray 专有功能，sing-box 内核不支持"))
+		}
 		if f := p.s("flow"); f != "" {
 			ob["flow"] = f
 		}
-		ob["packet_encoding"] = "xudp"
+		switch {
+		case p.b("packet-addr"):
+			ob["packet_encoding"] = "packetaddr"
+		default:
+			if pe, ok := packetEncoding(p.s("packet-encoding")); ok {
+				ob["packet_encoding"] = pe
+			}
+		}
 	case "trojan":
 		ob["type"] = "trojan"
 		ob["password"] = p.s("password")

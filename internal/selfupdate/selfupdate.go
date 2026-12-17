@@ -164,7 +164,8 @@ func unzip(src, dest string) ([]string, error) {
 	var files []string
 	for _, f := range r.File {
 		name := strings.TrimPrefix(f.Name, prefix)
-		if name == "" || strings.HasSuffix(name, "/") || strings.HasPrefix(name, "config/") {
+		// the file system does not tell "Config" from "config": neither is unpacked
+		if name == "" || strings.HasSuffix(name, "/") || strings.HasPrefix(strings.ToLower(name), "config/") {
 			continue
 		}
 		rel := filepath.FromSlash(name)

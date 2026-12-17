@@ -31,11 +31,13 @@ import (
 )
 
 const (
-	Name        = "NextBoxService"
-	DisplayName = "NextBox Service"
-	PipeName    = `\\.\pipe\NextBoxService`
+	// The Beta has a service of its own, beside the one of NextBox 2.x: the
+	// two check each other's version and would each ask to replace the other.
+	Name        = "NextBoxBetaService"
+	DisplayName = "NextBox Beta Service"
+	PipeName    = `\\.\pipe\NextBoxBetaService`
 	ExeName     = "NextBoxService.exe"
-	DirName     = "NextBox Service" // under %ProgramFiles%
+	DirName     = "NextBox Beta Service" // under %ProgramFiles%
 	// Protocol is the version of the messages; NextBox only uses a service
 	// that speaks the same one.
 	Protocol = 1
@@ -95,6 +97,9 @@ var allowedTop = map[string]bool{
 	"log": true, "dns": true, "inbounds": true, "outbounds": true, "endpoints": true, "route": true, "experimental": true,
 }
 
+// allowedInbound are the inbound types NextBox generates (internal/config).
+var allowedInbound = map[string]bool{"tun": true, "mixed": true, "socks": true, "http": true}
+
 // Sanitize checks a config and rewrites it to run in workDir with the
 // rule-sets in ruleSetDir. It returns the rule-set file names it needs.
 func Sanitize(cfg map[string]any, workDir, ruleSetDir string) (ruleSets []string, err error) {
@@ -146,11 +151,34 @@ func Sanitize(cfg map[string]any, workDir, ruleSetDir string) (ruleSets []string
 			}
 		}
 	}
+	// Only the inbounds NextBox makes. Others can serve files of the sender's
+	// choosing (a hysteria2 inbound's masquerade directory) or keep state in
+	// a directory it names.
+	if ins, ok := cfg["inbounds"].([]any); ok {
+		for _, in := range ins {
+			m, _ := in.(map[string]any)
+			if t, _ := m["type"].(string); !allowedInbound[t] {
+				return nil, fmt.Errorf("inbound type %q cannot be used", t)
+			}
+		}
+	}
+	if obs, ok := cfg["outbounds"].([]any); ok {
+		for _, ob := range obs {
+			// Tor starts a program and keeps a data directory
+			if m, ok := ob.(map[string]any); ok && m["type"] == "tor" {
+				return nil, errors.New("tor outbounds cannot be used")
+			}
+		}
+	}
+	// Fixed addresses (hosts with "predefined") are what NextBox sends for
+	// DNS overrides and node addresses; a hosts server that reads files is not.
 	if d, ok := cfg["dns"].(map[string]any); ok {
 		servers, _ := d["servers"].([]any)
 		for _, s := range servers {
 			if m, ok := s.(map[string]any); ok && m["type"] == "hosts" {
-				return nil, errors.New("hosts DNS servers cannot be used")
+				if _, files := m["path"]; files {
+					return nil, errors.New("hosts DNS servers that read files cannot be used")
+				}
 			}
 		}
 	}
@@ -173,13 +201,13 @@ func keep(m map[string]any, keys ...string) map[string]any {
 	return out
 }
 
-// findPath returns where in v a field names a file ("…_path", or "path" in
-// a rule-set, which Sanitize has already rewritten), "" when none does.
+// findPath returns where in v a field names a file or a directory ("…_path",
+// "…directory", or "path" in a TLS object), "" when none does.
 func findPath(v any, at string) string {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, sub := range t {
-			if strings.HasSuffix(k, "_path") || (k == "path" && isFileish(at)) {
+			if strings.HasSuffix(k, "_path") || strings.HasSuffix(k, "directory") || (k == "path" && isFileish(at)) {
 				return at + "." + k
 			}
 			if p := findPath(sub, at+"."+k); p != "" {

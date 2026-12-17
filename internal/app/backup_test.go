@@ -139,7 +139,7 @@ func TestMergeSettings(t *testing.T) {
 func TestAppearancePart(t *testing.T) {
 	s := store.DefaultSettings()
 	s.Theme, s.AccentColor, s.RecentColors, s.MixedPort = "dark", "#123456", []string{"#123456"}, 7890
-	s.NodeView, s.TrayItems, s.Mica = "grid", []string{"mode"}, true
+	s.NodeView, s.TrayItems, s.Mica, s.SolidUI = "grid", []string{"mode"}, true, true
 	s.ThemeStyle = "duo"
 	raw, _ := json.Marshal(s)
 	look, err := keepParts(raw, BackupOptions{Appearance: true})

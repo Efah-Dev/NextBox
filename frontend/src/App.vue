@@ -7,6 +7,7 @@ import { importText } from './importer'
 import DialogHost from './components/DialogHost.vue'
 import ClashImportDialog from './components/ClashImportDialog.vue'
 import UpdateDialog from './components/UpdateDialog.vue'
+import SkippedDialog from './components/SkippedDialog.vue'
 import { initUpdate } from './appUpdate'
 import UnlockDialog from './components/UnlockDialog.vue'
 import { initUnlock } from './unlock'
@@ -175,6 +176,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <DropZone v-if="ready" />
     <DialogHost />
     <UpdateDialog />
+    <SkippedDialog />
     <UnlockDialog />
     <ClashImportDialog />
     <CountryNotice />

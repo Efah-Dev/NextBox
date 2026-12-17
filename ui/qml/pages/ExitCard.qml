@@ -1,0 +1,176 @@
+import QtQuick
+import NextBox
+
+// 落地与解锁: where the traffic of the node in use leaves, and which services
+// it reaches. Two blocks: the exit (one panel: flag, node, address and
+// network, a status light, reveal and copy) and the services (a grid of one
+// line each: a light, the name, the result). The card adapts to the height
+// it gets: a short one shows the services as one line and drops the footer.
+NextboxCard {
+    id: root
+    glass: true
+    title: I18n.t("落地与解锁")
+    actions: [
+        // when the services were last checked, and a button to check them again
+        NextboxText {
+            visible: root.h > 126 && Session.hasNode
+            text: Session.unlockBusy ? I18n.t("检测中…") : Session.checkedShort
+            color: Theme.text3
+            font.pixelSize: Theme.fsSmall
+            anchors.verticalCenter: parent.verticalCenter
+        },
+        NextboxButton { visible: Session.hasNode; kind: "ghost"; small: true; icon: "refresh"; text: I18n.t("检测"); enabled: !Session.unlockBusy; onClicked: Session.checkUnlock() }
+    ]
+
+    readonly property real h: bodyHeight
+    readonly property bool full: h > 126
+    // a tall card has fewer columns and so more, taller rows: it is not left half empty
+    readonly property int columns: width >= 430 ? (h > 300 ? 2 : 3) : (h > 420 ? 1 : 2)
+    readonly property real gap: Math.max(10, Math.min(26, h * 0.07))
+    readonly property real panelH: Math.max(48, Math.min(60, h * 0.16))
+    readonly property real rowH: Math.max(22, Math.min(46, (h - panelH - gap) / Math.ceil(Math.max(1, Session.services.length) / columns) - 2))
+    property bool reveal: false
+    function masked(ip) { var p = ip.split("."); return p.length === 4 ? p[0] + "." + p[1] + ".•••." + p[3] : ip }
+
+    readonly property bool waiting: Session.exit.checking || (!Session.exit.ip && !Session.exit.error)
+    readonly property bool known: Session.running && !waiting && !Session.exit.error && Session.exit.failed !== "test"
+    readonly property string address: !Session.running ? I18n.t("连接后检测落地 IP 和地区")
+        : waiting ? I18n.t("检测中…") : Session.exit.failed === "test" ? I18n.t("节点连不上")
+        : Session.exit.error ? I18n.t("落地未知") : reveal ? Session.exit.ip : masked(Session.exit.ip)
+    readonly property string network: known ? [Session.exit.place, Session.exit.asn ? "AS" + Session.exit.asn + " " + Session.exit.org : ""].filter(x => x).join(" · ") : ""
+    readonly property color light: !Session.running || waiting ? Theme.text3 : Session.exit.failed === "test" || Session.exit.latency < 0 ? Theme.bad
+        : Session.exit.error || Session.exit.latency >= 300 ? Theme.mid : Theme.good
+    // the result in a word: a service that works says where it thinks one is
+    // ("US"), which the green light already says is good news
+    function brief(s) { var i = s.text.indexOf(" · "); return s.kind === "good" && i >= 0 ? s.text.slice(i + 3) : s.text }
+    function tone(kind) { return kind === "good" ? Theme.good : kind === "mid" ? Theme.mid : kind === "bad" ? Theme.bad : Theme.text3 }
+
+    component Tool: NextboxPressable {
+        id: tool
+        property string icon
+        property string tip
+        width: 26; height: 26
+        pressScale: 0.9
+        Accessible.name: tip
+        Rectangle { anchors.fill: parent; radius: 7; color: Theme.fade(Theme.text, tool.hovered ? (Theme.dark ? 0.10 : 0.07) : 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
+        NextboxIcon { anchors.centerIn: parent; name: tool.icon; size: 14; color: tool.hovered ? Theme.accent : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+    }
+
+    Column {
+        width: parent.width
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: root.gap
+
+        // ---- the exit
+        Rectangle {
+            id: exit
+            width: parent.width
+            height: root.panelH
+            radius: Theme.radiusSm + 2
+            color: Theme.fade(Theme.text, exitHover.hovered && Session.running ? (Theme.dark ? 0.075 : 0.05) : (Theme.dark ? 0.05 : 0.032))
+            Behavior on color { ColorAnimation { duration: Motion.fast } }
+            HoverHandler { id: exitHover }
+            TapHandler { enabled: Session.running; onTapped: Session.refreshExit() }
+
+            Item {
+                id: mark
+                x: 12
+                width: 24; height: 24
+                anchors.verticalCenter: parent.verticalCenter
+                NextboxFlag { id: flag; anchors.centerIn: parent; code: Session.running && Session.exit.country ? Session.exit.country : Session.node.country; size: 22; visible: code !== "" }
+                NextboxIcon { anchors.centerIn: parent; visible: !flag.visible; name: "nodes"; size: 18; color: Theme.text3 }
+                // the status light, on the corner of the flag
+                Rectangle {
+                    visible: Session.running
+                    x: 16; y: 15
+                    width: 11; height: 11; radius: 5.5
+                    color: Theme.cardSolid
+                    Rectangle { anchors.centerIn: parent; width: 7; height: 7; radius: 3.5; color: root.light; Behavior on color { ColorAnimation { duration: Motion.base } } }
+                }
+            }
+            Column {
+                anchors { left: mark.right; leftMargin: 11; right: tools.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                spacing: 1
+                NextboxText {
+                    width: parent.width
+                    text: Session.hasNode ? Session.node.name : I18n.t("未选择节点")
+                    color: Session.hasNode ? Theme.text : Theme.text2
+                    font.weight: Font.Bold
+                }
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    NextboxText {
+                        id: addr
+                        text: root.address
+                        color: root.known ? Theme.text2 : Theme.text3
+                        font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
+                        width: Math.min(implicitWidth, parent.width)
+                    }
+                    NextboxText {
+                        visible: root.network !== "" && width > 30
+                        width: parent.width - addr.width - 6
+                        text: root.network
+                        color: Theme.text3
+                        font.pixelSize: Theme.fsFaint
+                    }
+                }
+            }
+            Row {
+                id: tools
+                visible: root.known
+                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                spacing: 2
+                Tool { icon: root.reveal ? "eye-off" : "eye"; tip: root.reveal ? I18n.t("隐藏") : I18n.t("显示"); onClicked: root.reveal = !root.reveal }
+                Tool { icon: "copy"; tip: I18n.t("复制"); onClicked: { AppInfo.setClipboardText(Session.exit.ip); Session.notice(I18n.t("已复制到剪贴板"), "success") } }
+            }
+        }
+
+        // ---- the services
+        Grid {
+            visible: root.full
+            width: parent.width
+            columns: root.columns
+            columnSpacing: 14
+            rowSpacing: 2
+            Repeater {
+                model: Session.services
+                Item {
+                    id: svc
+                    required property var modelData
+                    width: (parent.width - 14 * (root.columns - 1)) / root.columns
+                    height: root.rowH
+                    Rectangle { id: dot; x: 2; width: 7; height: 7; radius: 3.5; anchors.verticalCenter: parent.verticalCenter; color: svc.modelData.kind === "none" ? Theme.fade(Theme.text3, 0.45) : root.tone(svc.modelData.kind) }
+                    NextboxText { anchors { left: dot.right; leftMargin: 9; right: result.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: svc.modelData.name }
+                    NextboxText {
+                        id: result
+                        anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
+                        width: Math.min(implicitWidth, parent.width * 0.5)
+                        text: root.brief(svc.modelData)
+                        color: root.tone(svc.modelData.kind)
+                        font.pixelSize: Theme.fsSmall
+                        font.weight: svc.modelData.kind === "none" ? Font.Medium : Font.DemiBold
+                    }
+                }
+            }
+        }
+        // a short card: the services in one line, as many as fit whole
+        Flow {
+            visible: !root.full && root.h > 84
+            width: parent.width
+            height: 20
+            spacing: 14
+            clip: true
+            Repeater {
+                model: Session.services
+                Row {
+                    required property var modelData
+                    height: 20
+                    spacing: 6
+                    Rectangle { width: 7; height: 7; radius: 3.5; anchors.verticalCenter: parent.verticalCenter; color: modelData.kind === "none" ? Theme.fade(Theme.text3, 0.45) : root.tone(modelData.kind) }
+                    NextboxText { text: modelData.name; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
+        }
+    }
+}

@@ -119,16 +119,27 @@ func (s *server) serve(l net.Listener) {
 // conn is one client; replies are written one line at a time.
 type conn struct {
 	net.Conn
-	sid string
-	wmu sync.Mutex
+	sid  string
+	wmu  sync.Mutex
+	dead bool // a write failed: the client no longer reads
 }
 
+// reply writes one message. After a failed write nothing more is sent: a
+// client that stopped reading must not hold up the core, whose log lines
+// are written here one by one (each would wait for the deadline again).
 func (c *conn) reply(r Reply) error {
 	b, _ := json.Marshal(r)
 	c.wmu.Lock()
 	defer c.wmu.Unlock()
+	if c.dead {
+		return net.ErrClosed
+	}
 	c.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	_, err := c.Write(append(b, '\n'))
+	if err != nil {
+		c.dead = true
+		c.Close() // ends the core this connection started (see startCore)
+	}
 	return err
 }
 

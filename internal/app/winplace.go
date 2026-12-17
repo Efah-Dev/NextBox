@@ -1,3 +1,5 @@
+//go:build !nextbox_core
+
 package app
 
 // The window opens where and as large as it was left (v2.7): its normal
@@ -14,8 +16,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 var (
@@ -65,6 +65,9 @@ func hwnd() uintptr {
 // saveWindow remembers the window's place; a minimised window keeps the
 // normal place Windows tracks for it.
 func (a *App) saveWindow() {
+	if a.headless {
+		return // the interface process keeps its own window's place
+	}
 	h := hwnd()
 	if h == 0 {
 		return
@@ -136,9 +139,7 @@ func (a *App) restoreWindow() {
 
 // showRestored shows the window the first time, maximised when it was.
 func (a *App) showRestored() {
-	wruntime.WindowShow(a.ctx)
-	if a.maximiseOnShow {
-		a.maximiseOnShow = false
-		wruntime.WindowMaximise(a.ctx)
-	}
+	maximised := a.maximiseOnShow
+	a.maximiseOnShow = false
+	a.shell.Show(maximised)
 }

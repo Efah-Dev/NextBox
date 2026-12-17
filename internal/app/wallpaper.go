@@ -16,8 +16,6 @@ import (
 	"strings"
 	"time"
 
-	wruntime "github.com/wailsapp/wails/v2/pkg/runtime"
-
 	"nextbox/internal/i18n"
 )
 
@@ -31,13 +29,19 @@ var backgroundName = regexp.MustCompile(`^background-\d+\.(png|jpg|jpeg|webp|gif
 // returns the copy's name for Settings.Background ("" when cancelled). Older
 // copies are removed.
 func (a *App) PickBackground() (string, error) {
-	path, err := wruntime.OpenFileDialog(a.ctx, wruntime.OpenDialogOptions{
-		Title:   i18n.T("选择背景图片"),
-		Filters: []wruntime.FileFilter{{DisplayName: i18n.T("图片") + " (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp"}},
-	})
+	path, err := a.shell.OpenFile(i18n.T("选择背景图片"),
+		[]FileFilter{{Name: i18n.T("图片") + " (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp"}})
 	if err != nil || path == "" {
 		return "", err
 	}
+	return a.SetBackgroundFrom(path)
+}
+
+// SetBackgroundFrom copies the picture at path into the data folder and
+// returns the copy's name for Settings.Background (the interface asked the
+// user for the file: the core process has no dialogs). Older copies are
+// removed.
+func (a *App) SetBackgroundFrom(path string) (string, error) {
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
 	name := fmt.Sprintf("background-%d.%s", time.Now().Unix(), ext)
 	if !backgroundName.MatchString(name) {
