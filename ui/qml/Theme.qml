@@ -130,6 +130,11 @@ QtObject {
     // Windows then draws it with whatever font it falls back to, thin and unlike
     // the rest. Chinese gets the interface's own font.
     function monoFor(text) { return /[\u2e80-\u9fff\uff00-\uffef]/.test(String(text)) ? font : mono }
+    // Semi-bold text. Not Font.DemiBold (600): for exactly that weight Qt finds no face of the
+    // system's Noto Sans SC and thickens a lighter one artificially, on top of the weight the
+    // variable font is already given: the letters come out 15 % heavier, wider and smeared.
+    // One less is matched without that; NextboxText reads it as 600.
+    readonly property int semiBold: 599
     readonly property int fsFaint: 11
     readonly property int fsSmall: 12
     readonly property int fsBody: 13

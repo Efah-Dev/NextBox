@@ -59,7 +59,7 @@ Item {
                 width: parent.width
                 spacing: 10
                 NextboxText { id: what; text: root.title; font.weight: Font.Bold }
-                NextboxText { id: far; anchors.baseline: what.baseline; text: root.count; color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+                NextboxText { id: far; anchors.baseline: what.baseline; text: root.count; color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
                 NextboxText { anchors.baseline: what.baseline; width: Math.max(0, parent.width - what.width - far.width - 20); text: root.now; color: Theme.text2 }
             }
             NextboxText { visible: root.note !== ""; width: parent.width; text: root.note; color: Theme.text3; font.pixelSize: Theme.fsFaint }

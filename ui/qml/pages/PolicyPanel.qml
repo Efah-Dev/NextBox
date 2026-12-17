@@ -338,7 +338,7 @@ Item {
                             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             spacing: 10
                             NextboxText { visible: pick.speed !== 0; text: pick.speed > 0 ? "↓ " + Format.speed(pick.speed) : I18n.t("失败"); color: pick.speed > 0 ? Theme.text2 : Theme.bad; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint }
-                            NextboxText { text: { editor.rev; return pick.modelData.latency > 0 ? pick.modelData.latency + " ms" : pick.modelData.latency < 0 ? I18n.t("超时") : "" } color: Theme.latencyColor(pick.modelData.latency); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold }
+                            NextboxText { text: { editor.rev; return pick.modelData.latency > 0 ? pick.modelData.latency + " ms" : pick.modelData.latency < 0 ? I18n.t("超时") : "" } color: Theme.latencyColor(pick.modelData.latency); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
                         }
                     }
                 }
@@ -393,7 +393,7 @@ Item {
                             id: timeRow
                             anchors.centerIn: parent
                             spacing: 6
-                            NextboxText { text: timeChip.modelData; color: Theme.accent; font.family: Theme.mono; font.weight: Font.DemiBold }
+                            NextboxText { text: timeChip.modelData; color: Theme.accent; font.family: Theme.mono; font.weight: Theme.semiBold }
                             NextboxPressable {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 14; height: 14

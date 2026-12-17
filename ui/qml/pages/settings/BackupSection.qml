@@ -297,7 +297,7 @@ Column {
             border.color: Theme.text3
             NextboxIcon { visible: tick.checked; anchors.centerIn: parent; name: "check"; size: 12; stroke: 3; color: Theme.white }
         }
-        NextboxText { id: tickLabel; anchors { left: box.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: tick.label; font.weight: Font.DemiBold }
+        NextboxText { id: tickLabel; anchors { left: box.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: tick.label; font.weight: Theme.semiBold }
         NextboxText { anchors { left: tickLabel.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter } text: tick.detail; color: Theme.text3; font.pixelSize: Theme.fsSmall }
     }
 

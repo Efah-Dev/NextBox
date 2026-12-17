@@ -60,7 +60,7 @@ NextboxDialog {
                         Row {
                             width: parent.width; spacing: 8
                             NextboxBadge { id: kb; tone: "good"; text: set.modelData.running ? I18n.t("正在使用") : I18n.t("保留") }
-                            NextboxText { width: Math.min(implicitWidth, parent.width - kb.width - kg.implicitWidth - 20); anchors.verticalCenter: parent.verticalCenter; text: set.modelData.keep.name; font.weight: Font.DemiBold; font.pixelSize: Theme.fsSmall }
+                            NextboxText { width: Math.min(implicitWidth, parent.width - kb.width - kg.implicitWidth - 20); anchors.verticalCenter: parent.verticalCenter; text: set.modelData.keep.name; font.weight: Theme.semiBold; font.pixelSize: Theme.fsSmall }
                             NextboxText { id: kg; anchors.verticalCenter: parent.verticalCenter; text: root.groupOf(set.modelData.keep.groupId); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                         }
                         Repeater {

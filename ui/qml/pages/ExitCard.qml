@@ -149,7 +149,7 @@ NextboxCard {
                         text: root.brief(svc.modelData)
                         color: root.tone(svc.modelData.kind)
                         font.pixelSize: Theme.fsSmall
-                        font.weight: svc.modelData.kind === "none" ? Font.Medium : Font.DemiBold
+                        font.weight: svc.modelData.kind === "none" ? Font.Medium : Theme.semiBold
                     }
                 }
             }

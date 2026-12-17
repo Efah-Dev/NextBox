@@ -256,7 +256,7 @@ Column {
                         Column {
                             anchors { left: exIcon.right; leftMargin: 10; right: exTo.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                             spacing: 1
-                            NextboxText { text: I18n.t("TUN 排除网段"); font.weight: Font.DemiBold }
+                            NextboxText { text: I18n.t("TUN 排除网段"); font.weight: Theme.semiBold }
                             NextboxText { width: parent.width; text: root.excludedRanges.slice(0, 3).join("  ") + (root.excludedRanges.length > 3 ? I18n.tf(" 等 {0} 个", root.excludedRanges.length) : ""); color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint }
                         }
                         NextboxText { id: exTo; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: Session.settings.tunEnabled ? I18n.t("Windows 路由") : I18n.t("直连"); color: Theme.text2; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
@@ -275,7 +275,7 @@ Column {
                         Column {
                             anchors { left: lanLock.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
                             spacing: 1
-                            NextboxText { text: I18n.t("局域网和本机地址"); font.weight: Font.DemiBold }
+                            NextboxText { text: I18n.t("局域网和本机地址"); font.weight: Theme.semiBold }
                             NextboxText { text: I18n.t("192.168.x.x、10.x.x.x、127.0.0.1 等"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                         }
                         NextboxText { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: I18n.t("直连"); color: Theme.good; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
@@ -309,7 +309,7 @@ Column {
                                 x: 12; anchors.verticalCenter: parent.verticalCenter
                                 width: parent.width - 12 - controls.width - 16
                                 spacing: 1
-                                NextboxText { width: parent.width; text: step.d.title; font.weight: Font.DemiBold }
+                                NextboxText { width: parent.width; text: step.d.title; font.weight: Theme.semiBold }
                                 NextboxText { width: parent.width; text: step.d.sub; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                             }
                             Row {
@@ -336,7 +336,7 @@ Column {
                                     kind: "ghost"; small: true; icon: "trash"; Accessible.name: I18n.t("删除")
                                     onClicked: { var l = root.copyRules(); l.splice(step.index, 1); root.saveRules(l) }
                                 }
-                                NextboxText { visible: step.d.fixed; anchors.verticalCenter: parent.verticalCenter; text: root.targetLabel(step.d.target); color: step.d.target === "block" ? Theme.bad : Theme.good; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; rightPadding: 4 }
+                                NextboxText { visible: step.d.fixed; anchors.verticalCenter: parent.verticalCenter; text: root.targetLabel(step.d.target); color: step.d.target === "block" ? Theme.bad : Theme.good; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; rightPadding: 4 }
                                 NextboxSelect {
                                     visible: !step.d.fixed
                                     small: true; width: 116
@@ -373,7 +373,7 @@ Column {
                         border.width: 1; border.color: Theme.accentLine
                         Column {
                             x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 1
-                            NextboxText { text: I18n.t("其余流量"); font.weight: Font.DemiBold }
+                            NextboxText { text: I18n.t("其余流量"); font.weight: Theme.semiBold }
                             NextboxText { text: I18n.t("以上各步都没有命中"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                         }
                         NextboxSelect {
@@ -407,7 +407,7 @@ Column {
                 Column {
                     id: said
                     x: 14; y: 10; width: parent.width - 28; spacing: 4
-                    NextboxText { width: parent.width; wrapMode: Text.Wrap; text: root.verdict; color: Theme.accent; font.weight: Font.DemiBold }
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; text: root.verdict; color: Theme.accent; font.weight: Theme.semiBold }
                     NextboxText { visible: !!root.match && !!root.match.resolved; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match && root.match.resolved ? I18n.tf("按 IP 判断的步骤用直连 DNS 解析出的 {0}", root.match.resolved) : "" }
                     NextboxText { visible: !!root.match && !!root.match.note; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match ? root.match.note || "" : "" }
                 }

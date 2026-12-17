@@ -35,8 +35,8 @@ Item {
                 NextboxText { text: Session.connections; font.pixelSize: 16; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter; tabular: true }
                 NextboxText { text: I18n.t("个连接"); color: Theme.text3; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
                 Rectangle { width: 1; height: 14; color: Theme.line; anchors.verticalCenter: parent.verticalCenter }
-                NextboxText { text: "↓ " + Format.bytes(Session.totalDown); color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
-                NextboxText { text: "↑ " + Format.bytes(Session.totalUp); color: Theme.chartUp; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                NextboxText { text: "↓ " + Format.bytes(Session.totalDown); color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
+                NextboxText { text: "↑ " + Format.bytes(Session.totalUp); color: Theme.chartUp; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
             }
             Row {
                 anchors.right: parent.right
@@ -71,7 +71,7 @@ Item {
             Item {
                 id: head
                 x: 14; width: parent.width - 28; height: 34
-                component Head: NextboxText { color: Theme.text3; font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                component Head: NextboxText { color: Theme.text3; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
                 Head { text: I18n.t("目标") }
                 Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed - table.wRule - table.wProcess; text: I18n.t("进程") }
                 Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed - table.wRule; text: I18n.t("命中规则 / 出口") }
@@ -139,7 +139,7 @@ Item {
                             Row {
                                 spacing: 3
                                 NextboxFlag { visible: !row.modelData.direct && row.modelData.code; code: row.modelData.code; size: 10; anchors.verticalCenter: parent.verticalCenter }
-                                NextboxText { text: row.modelData.exit; width: Math.min(implicitWidth, table.wRule - 26); color: row.modelData.direct ? Theme.good : Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold }
+                                NextboxText { text: row.modelData.exit; width: Math.min(implicitWidth, table.wRule - 26); color: row.modelData.direct ? Theme.good : Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
                             }
                         }
                         Column {
@@ -153,7 +153,7 @@ Item {
                             x: row.inner - table.wAge - table.wTraffic
                             width: table.wTraffic - 12
                             anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Format.bytes(row.modelData.down); font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold }
+                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Format.bytes(row.modelData.down); font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
                             NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Format.bytes(row.modelData.up); color: Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
                         }
                         NextboxText {
@@ -161,7 +161,7 @@ Item {
                             x: row.inner - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignHCenter
                             anchors.verticalCenter: parent.verticalCenter
                             text: Format.duration(Session.now - row.modelData.start)
-                            font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold
+                            font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold
                         }
                         NextboxButton {
                             visible: hover.hovered

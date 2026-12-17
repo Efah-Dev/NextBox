@@ -55,7 +55,7 @@ Rectangle {
         NextboxText {
             anchors.verticalCenter: parent.verticalCenter
             text: "NextBox"; color: Theme.white
-            font.pixelSize: 16; font.weight: Font.ExtraBold; font.letterSpacing: 0.3
+            font.pixelSize: 16; font.weight: Font.ExtraBold
         }
         Item {
             width: 8; height: 8
@@ -168,7 +168,7 @@ Rectangle {
             NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: updPill.phase === "ready" ? "refresh" : "download"; size: 13; color: Theme.white }
             NextboxText {
                 text: updPill.phase === "downloading" ? (Session.updateState.total > 0 ? updPill.percent + "%" : I18n.t("下载中")) : updPill.phase === "ready" ? I18n.t("重启更新") : Session.updateInfo ? I18n.tf("新版本 {0}", Session.updateInfo.latest) : ""
-                color: Theme.white; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold
+                color: Theme.white; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold
             }
         }
     }

@@ -55,7 +55,7 @@ NextboxDialog {
             delegate: Item {
                 required property var modelData
                 width: list.width; height: 24
-                NextboxText { id: nm; width: Math.min(implicitWidth, parent.width * 0.42); anchors.verticalCenter: parent.verticalCenter; text: modelData.name || "—"; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+                NextboxText { id: nm; width: Math.min(implicitWidth, parent.width * 0.42); anchors.verticalCenter: parent.verticalCenter; text: modelData.name || "—"; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
                 NextboxText { anchors { left: nm.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter } text: modelData.reason; color: Theme.text3; font.pixelSize: Theme.fsSmall }
             }
         }

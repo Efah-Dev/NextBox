@@ -36,7 +36,8 @@ Text {
     function fitWeight() {
         if (!made) return
         var luma = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b
-        var w = Math.min(900, Math.round(font.weight * thicken(luma) * AppInfo.weightScale / 20) * 20)
+        var asked = font.weight === Theme.semiBold ? 600 : font.weight
+        var w = Math.min(900, Math.round(asked * thicken(luma) * AppInfo.weightScale / 20) * 20)
         if (font.variableAxes.wght !== w) font.variableAxes = { "wght": w }
     }
     onFontChanged: fitWeight()

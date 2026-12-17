@@ -136,7 +136,7 @@ NextboxCard {
                             anchors.verticalCenter: parent.verticalCenter
                             text: step.modelData.tag || ""
                             color: Theme.text3
-                            font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold
+                            font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold
                         }
                         NextboxText {
                             anchors { left: kind.visible ? kind.right : parent.left; leftMargin: kind.visible ? 7 : 6; right: to.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
@@ -153,7 +153,7 @@ NextboxCard {
                                 text: step.modelData.exit
                                 width: Math.min(implicitWidth, step.width * 0.38)
                                 color: step.modelData.direct ? Theme.good : Theme.accent
-                                font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold
+                                font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                         }
@@ -164,7 +164,7 @@ NextboxCard {
                             horizontalAlignment: Text.AlignRight
                             text: Format.bytes(step.modelData.bytes)
                             color: Theme.text2
-                            font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; tabular: true
+                            font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; tabular: true
                         }
                     }
                 }

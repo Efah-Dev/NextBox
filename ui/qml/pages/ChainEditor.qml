@@ -185,7 +185,7 @@ NextboxDialog {
                             width: Math.min(implicitWidth, parent.width - 120)
                             text: hop.modelData.p ? Session.bareName(hop.modelData.name) : I18n.t("节点已不存在")
                             color: hop.modelData.p ? Theme.text : Theme.bad
-                            font.weight: Font.DemiBold
+                            font.weight: Theme.semiBold
                         }
                         NextboxBadge { anchors.verticalCenter: parent.verticalCenter; text: hop.modelData.p ? hop.modelData.role : I18n.t("已失效"); tone: hop.modelData.p ? "accent" : "bad" }
                     }
@@ -329,7 +329,7 @@ NextboxDialog {
             anchors.verticalCenter: parent.verticalCenter
             text: root.result ? I18n.t("端到端延迟") + "  " + (root.result.latency > 0 ? root.result.latency + " ms" : I18n.t("失败")) : ""
             color: root.result && root.result.latency > 0 ? Theme.latencyColor(root.result.latency) : Theme.bad
-            font.weight: Font.DemiBold
+            font.weight: Theme.semiBold
         }
     }
     NextboxText { visible: !root.picking && !!root.result && root.result.latency <= 0 && !!root.result.error; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.result ? root.result.error || "" : "" }

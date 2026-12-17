@@ -16,8 +16,7 @@ Rectangle {
         x: 4
         color: Theme.text3
         font.pixelSize: Theme.fsSmall
-        font.weight: Font.DemiBold
-        font.letterSpacing: 0.5
+        font.weight: Theme.semiBold
         bottomPadding: 8
     }
 
@@ -57,7 +56,7 @@ Rectangle {
                             visible: Session.hasNode
                             text: Format.latency(Session.node.latency)
                             color: Theme.latencyColor(Session.node.latency)
-                            font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold
+                            font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold
                         }
                     }
                     Row {
@@ -217,7 +216,7 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: Session.busy ? I18n.t("请稍候") : Session.running ? I18n.t("断开连接") : I18n.t("连接", "action")
                 color: Session.running ? Theme.accent : Theme.white
-                font.pixelSize: Theme.fsLaunch; font.weight: Font.Bold; font.letterSpacing: 2.2
+                font.pixelSize: Theme.fsLaunch; font.weight: Font.Bold; font.letterSpacing: 2
                 leftPadding: 2.2
             }
             NextboxText {

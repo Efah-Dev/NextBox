@@ -41,7 +41,7 @@ Column {
                 x: 38; y: 10
                 width: parent.width - 50
                 spacing: 2
-                NextboxText { width: parent.width; text: opt.modelData.label; wrapMode: Text.Wrap; font.weight: opt.on ? Font.DemiBold : Font.Medium }
+                NextboxText { width: parent.width; text: opt.modelData.label; wrapMode: Text.Wrap; font.weight: opt.on ? Theme.semiBold : Font.Medium }
                 NextboxText { visible: !!opt.modelData.hint; width: parent.width; text: opt.modelData.hint || ""; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint }
             }
         }

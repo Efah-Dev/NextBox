@@ -115,7 +115,7 @@ Item {
                     Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: root.problem ? Theme.bad : Theme.good }
                     NextboxText {
                         width: parent.width - 16
-                        font.weight: Font.DemiBold
+                        font.weight: Theme.semiBold
                         wrapMode: Text.Wrap
                         text: root.problem ? root.problem.title : !root.status ? "" : root.status.method === "service" ? I18n.t("由 NextBox 服务启动") : I18n.t("已加入 Windows 启动项")
                     }
@@ -142,7 +142,7 @@ Item {
                 spacing: 8
                 NextboxText { text: I18n.t("上次开机"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                 NextboxText { text: root.last ? root.last.at : ""; color: Theme.text2; font.pixelSize: Theme.fsFaint; font.family: Theme.mono }
-                NextboxText { text: root.last ? root.last.text : ""; color: root.ink(root.last ? root.last.tone : ""); font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold }
+                NextboxText { text: root.last ? root.last.text : ""; color: root.ink(root.last ? root.last.tone : ""); font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
                 NextboxText { width: Math.max(0, parent.width - x); text: root.last ? root.last.note : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint; elide: Text.ElideRight }
             }
         }

@@ -141,7 +141,7 @@ Window {
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
         text: ms > 0 ? ms + " ms" : ms < 0 ? "—" : ""
         color: ms < 0 ? Theme.bad : ms < 300 ? Theme.good : ms < 800 ? Theme.mid : Theme.bad
-        font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold
+        font.family: Theme.mono; font.pixelSize: 11; font.weight: Theme.semiBold
     }
 
     Item {
@@ -231,8 +231,8 @@ Window {
                                     required property var modelData
                                     width: parent.width; height: 18
                                     NextboxText { anchors.verticalCenter: parent.verticalCenter; text: modelData.k; color: Theme.text3; font.pixelSize: 11 }
-                                    NextboxText { anchors { right: upText.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 76; horizontalAlignment: Text.AlignRight; text: "↓ " + modelData.down; color: Theme.accent; font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                    NextboxText { id: upText; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 76; horizontalAlignment: Text.AlignRight; text: "↑ " + modelData.up; color: Theme.chartUp; font.family: Theme.mono; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                    NextboxText { anchors { right: upText.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 76; horizontalAlignment: Text.AlignRight; text: "↓ " + modelData.down; color: Theme.accent; font.family: Theme.mono; font.pixelSize: 11; font.weight: Theme.semiBold }
+                                    NextboxText { id: upText; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 76; horizontalAlignment: Text.AlignRight; text: "↑ " + modelData.up; color: Theme.chartUp; font.family: Theme.mono; font.pixelSize: 11; font.weight: Theme.semiBold }
                                 }
                             }
                         }
@@ -308,7 +308,7 @@ Window {
                         anchors { left: twist.right; leftMargin: 4; verticalCenter: parent.verticalCenter }
                         text: I18n.t("节点") + (Session.trayFolded ? " · " + (Session.trayGroups.length + (Session.policyCount ? 1 : 0)) + I18n.t(" 个分组") : "")
                         color: foldHover.hovered ? Theme.text2 : Theme.text3
-                        font.pixelSize: 11; font.weight: Font.Bold; font.letterSpacing: 0.5
+                        font.pixelSize: 11; font.weight: Font.Bold
                     }
                 }
                 Item {

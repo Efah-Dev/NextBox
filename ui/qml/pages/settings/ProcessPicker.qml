@@ -86,7 +86,7 @@ NextboxDialog {
                 }
                 Column {
                     anchors { left: box.right; leftMargin: 10; right: note.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                    NextboxText { width: parent.width; text: item.modelData.name; font.weight: Font.DemiBold; opacity: item.had ? 0.6 : 1 }
+                    NextboxText { width: parent.width; text: item.modelData.name; font.weight: Theme.semiBold; opacity: item.had ? 0.6 : 1 }
                     NextboxText { visible: !!item.modelData.path; width: parent.width; text: item.modelData.path || ""; color: Theme.text3; font.pixelSize: Theme.fsFaint; elide: Text.ElideMiddle }
                 }
                 NextboxText { id: note; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: item.had ? I18n.t("已在规则里") : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }

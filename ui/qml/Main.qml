@@ -349,7 +349,7 @@ Window {
                 Column {
                     anchors { left: parent.left; right: partSwitch.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                     spacing: 1
-                    NextboxText { width: parent.width; text: part.modelData.label; font.weight: Font.DemiBold }
+                    NextboxText { width: parent.width; text: part.modelData.label; font.weight: Theme.semiBold }
                     NextboxText { width: parent.width; text: part.modelData.detail; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                 }
                 NextboxSwitch { id: partSwitch; anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: !!clashDialog.opt[part.modelData.key]; Accessible.name: part.modelData.label; onToggled: on => clashDialog.flip(part.modelData.key, on) }

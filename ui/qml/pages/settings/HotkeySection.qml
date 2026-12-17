@@ -72,7 +72,7 @@ Column {
                             required property string modelData
                             width: cap.implicitWidth + 16; height: 24; radius: 6
                             color: Theme.fill; border.width: 1; border.color: Theme.stroke
-                            NextboxText { id: cap; anchors.centerIn: parent; text: parent.modelData; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+                            NextboxText { id: cap; anchors.centerIn: parent; text: parent.modelData; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
                         }
                     }
                 }

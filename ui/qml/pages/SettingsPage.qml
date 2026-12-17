@@ -136,7 +136,7 @@ Item {
                         x: 12; width: parent.width - 20
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 1
-                        NextboxText { width: parent.width; text: hit.modelData.label; font.weight: Font.DemiBold }
+                        NextboxText { width: parent.width; text: hit.modelData.label; font.weight: Theme.semiBold }
                         NextboxText { width: parent.width; text: root.sectionNames[hit.modelData.s] || ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                     }
                 }
@@ -183,7 +183,7 @@ Item {
                         required property var modelData
                         width: parent.width
                         topPadding: 4
-                        NextboxText { visible: grp.modelData.label; x: 4; text: grp.modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; topPadding: 8; bottomPadding: 6 }
+                        NextboxText { visible: grp.modelData.label; x: 4; text: grp.modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; topPadding: 8; bottomPadding: 6 }
                         Repeater {
                             model: grp.modelData.items
                             NextboxPressable {
@@ -211,7 +211,7 @@ Item {
                                     anchors { left: ni.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
                                     text: nav.modelData.label
                                     color: nav.active ? Theme.accent : Theme.text2
-                                    font.weight: nav.active ? Font.DemiBold : Font.Medium
+                                    font.weight: nav.active ? Theme.semiBold : Font.Medium
                                     Behavior on color { ColorAnimation { duration: Motion.base } }
                                 }
                             }

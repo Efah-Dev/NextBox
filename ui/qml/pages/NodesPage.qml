@@ -125,7 +125,7 @@ Item {
         color: Theme.panel
         Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.cardBorder }
 
-        NextboxText { id: sideTitle; x: 20; y: 18; text: I18n.t("分组"); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+        NextboxText { id: sideTitle; x: 20; y: 18; text: I18n.t("分组"); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
         ListView {
             id: groupView
             anchors { left: parent.left; right: parent.right; top: sideTitle.bottom; topMargin: 8; leftMargin: 16; rightMargin: 16 }
@@ -174,7 +174,7 @@ Item {
                     anchors { left: gi.right; leftMargin: 10; right: tail.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     text: AppInfo.mock ? group.modelData.name : Session.groupName(group.modelData)
                     color: group.active ? Theme.accent : Theme.text2
-                    font.weight: group.active ? Font.DemiBold : Font.Medium
+                    font.weight: group.active ? Theme.semiBold : Font.Medium
                 }
                 // what its last update left out, then how many nodes it has
                 Row {
@@ -200,7 +200,7 @@ Item {
             anchors { left: parent.left; right: parent.right; top: groupView.bottom; topMargin: 6; leftMargin: 16; rightMargin: 16 }
             height: 70
             readonly property bool active: root.view === "policies"
-            NextboxText { x: 4; y: 8; text: I18n.t("分组代理"); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+            NextboxText { x: 4; y: 8; text: I18n.t("分组代理"); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
             Item {
                 y: 32; width: parent.width; height: 38
                 HoverHandler { id: policyHover }
@@ -208,7 +208,7 @@ Item {
                 Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: policyEntry.active ? Theme.accentSoft : policyHover.hovered ? Theme.hover : "transparent" }
                 Rectangle { visible: policyEntry.active; y: 10; width: 3; height: 18; radius: 2; color: Theme.accent }
                 NextboxIcon { id: pi; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "layers"; size: 16; color: policyEntry.active ? Theme.accent : Theme.text2 }
-                NextboxText { anchors { left: pi.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: I18n.t("分组代理"); color: policyEntry.active ? Theme.accent : Theme.text2; font.weight: policyEntry.active ? Font.DemiBold : Font.Medium }
+                NextboxText { anchors { left: pi.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: I18n.t("分组代理"); color: policyEntry.active ? Theme.accent : Theme.text2; font.weight: policyEntry.active ? Theme.semiBold : Font.Medium }
                 // the connection uses a policy group
                 Rectangle { visible: Session.selectedPolicy !== 0; anchors { right: pcount.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 7; height: 7; radius: 4; color: Theme.good; Accessible.name: I18n.t("正在使用") }
                 NextboxText { id: pcount; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: Session.policyCount || ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
@@ -499,7 +499,7 @@ Item {
             visible: text !== ""
             text: busy === 4 ? I18n.t("等待中") : busy === 2 && speed <= 0 ? I18n.t("测速中") : speed > 0 ? "↓ " + Format.speed(speed) : speed < 0 ? I18n.t("失败") : ""
             color: busy === 2 ? Theme.accent : speed < 0 ? Theme.bad : busy === 4 ? Theme.text3 : Theme.text2
-            font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: speed > 0 ? Font.DemiBold : Font.Normal
+            font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: speed > 0 ? Theme.semiBold : Font.Normal
         }
     }
     // the small label of what a node adds to its protocol, or of its adapter
@@ -518,7 +518,7 @@ Item {
             anchors.centerIn: parent
             spacing: 3
             NextboxIcon { visible: chip.icon !== ""; anchors.verticalCenter: parent.verticalCenter; name: chip.icon || "ethernet"; size: 11; color: Theme.text2 }
-            NextboxText { text: chip.text; color: Theme.text2; font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold }
+            NextboxText { text: chip.text; color: Theme.text2; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
         }
     }
     // the protocol of a node, or what it is instead of one
@@ -718,7 +718,7 @@ Item {
                         x: col.modelData.mid ? (parent.width - width) / 2 : 0
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 4
-                        NextboxText { text: col.modelData.label; color: root.sortBy === col.modelData.key && col.modelData.key ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+                        NextboxText { text: col.modelData.label; color: root.sortBy === col.modelData.key && col.modelData.key ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
                         NextboxIcon { visible: !!col.modelData.key && (colHover.hovered || root.sortBy === col.modelData.key); anchors.verticalCenter: parent.verticalCenter; name: root.sortIcon(root.sortBy === col.modelData.key ? root.sortDir : ""); size: 12; color: root.sortBy === col.modelData.key ? Theme.accent : Theme.text3 }
                     }
                     HoverHandler { id: colHover; enabled: !!col.modelData.key; cursorShape: Qt.PointingHandCursor }
@@ -980,7 +980,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: cell.busy === 4 ? I18n.t("等待中") : cell.busy === 2 && cell.speed <= 0 ? I18n.t("测速中") : cell.speed > 0 ? "↓ " + Format.speed(cell.speed) : cell.speed < 0 ? I18n.t("失败") : ""
                             color: cell.busy === 2 ? Theme.accent : cell.speed < 0 ? Theme.bad : Theme.text2
-                            font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: cell.speed > 0 ? Font.DemiBold : Font.Normal
+                            font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: cell.speed > 0 ? Theme.semiBold : Font.Normal
                         }
                         Result { anchors.verticalCenter: parent.verticalCenter; latency: cell.latency; kind: cell.kind; note: cell.note; speed: 0; busy: cell.busy === 1 || cell.busy === 3 ? cell.busy : 0 }
                     }
@@ -1149,7 +1149,7 @@ Item {
                     readonly property bool waiting: modelData.waiting
                     readonly property color ink: waiting ? Theme.text2 : modelData.kind === "good" ? Theme.good : modelData.kind === "mid" ? Theme.mid : modelData.kind === "bad" ? Theme.bad : Theme.text2
                     width: parent.width; height: 36
-                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: svc.modelData.name; font.weight: Font.DemiBold }
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: svc.modelData.name; font.weight: Theme.semiBold }
                     Rectangle {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         width: chip.implicitWidth + 18; height: 22; radius: 11

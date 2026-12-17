@@ -25,7 +25,7 @@ Rectangle {
         text: root.text
         color: root.ink
         font.pixelSize: Theme.fsFaint
-        font.weight: tone === "accent" ? Font.DemiBold : Font.Bold
+        font.weight: tone === "accent" ? Theme.semiBold : Font.Bold
         font.strikeout: root.struck
     }
 }
