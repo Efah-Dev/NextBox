@@ -67,6 +67,7 @@ QtObject {
     function loadPolicies() { if (!mock) Api.getPolicies().then(function (p) { policies = p; policyCount = p.length }, function () {}) }
     function usePolicy(id) { if (!mock) Api.usePolicy(id).catch(fail) }
     property string dataDir: ""
+    property string corePath: ""
     // this program runs as administrator; the NextBox service is installed and answers
     property bool elevated: false
     property bool serviceReady: false
@@ -198,6 +199,50 @@ QtObject {
     signal debugToggle()
     // one node's test result arrived (the list changes that row alone)
     signal nodeLatency(double id, int latency)
+    // the same with how it was measured ("tcp" / "url") and why it failed
+    signal nodeResult(double id, int latency, string kind, string note)
+    // ---- the test that is running, for the strip above the node list
+    property string testKind: ""          // "tcp" or "url" while a latency test runs
+    property int testTotal: 0
+    property int testDone: 0
+    property int testActive: 0
+    property var testNames: ({})
+    property string testGroup: ""
+    property double testCurrent: 0
+    property int speedTotal: 0
+    property int speedDone: 0
+    property var speedNames: ({})
+    property string speedGroup: ""
+    property double speedCurrent: 0
+    function testingText(names, current, group, others) {
+        var name = names[current]
+        if (!name) return ""
+        var what = others > 1 ? I18n.tf("正在测试：{0} 等 {1} 个节点", bareName(name), others) : I18n.tf("正在测试：{0}", bareName(name))
+        return group ? group + " · " + what : what
+    }
+    // what a node adds to its protocol: "WS · TLS", "Reality", "gRPC · TLS"; "" for plain TCP
+    readonly property var transportNames: ({ ws: "WS", grpc: "gRPC", http: "HTTP", httpupgrade: "HTTPUpgrade", quic: "QUIC" })
+    function transportLabel(type, ob) {
+        var parts = [], tr = ob.transport, tls = ob.tls
+        if (tr && tr.type) parts.push(transportNames[tr.type] || tr.type)
+        if (ob.shadowtls) parts.push("ShadowTLS")
+        if (tls && tls.enabled) {
+            if (tls.reality && tls.reality.enabled) parts.push("Reality")
+            else if (["hysteria", "hysteria2", "tuic", "anytls", "naive", "shadowtls"].indexOf(type) < 0) parts.push("TLS")
+        }
+        if (ob.nextbox_via) parts.push(I18n.t("中转"))
+        return parts.join(" · ")
+    }
+    // what the list shows of a node besides its fields: flag, name, transport, and for a chain its hops
+    function dress(p) {
+        p.flag = flagOf(p)
+        p.shown = bareName(p.name)
+        p.transport = transportLabel(p.type, p.outbound || {})
+        var gone = []
+        ;(p.members || []).forEach(function (m, i) { if (m.missing) gone.push(i + 1) })
+        p.special = gone.length ? 3 : p.type === "chain" ? 1 : p.info ? 2 : 0
+        p.route = gone.length ? I18n.tf("第 {0} 跳的节点已不存在", gone.join("、")) : p.type === "chain" ? (p.members || []).map(m => bareName(m.name)).join(" → ") : ""
+    }
 
     // ------------------------------------------------------------ what pages call
 
@@ -219,7 +264,7 @@ QtObject {
 
     // one setting changed; the core answers with the new state
     function patch(changes) {
-        if (mock) return
+        if (mock) { settings = Object.assign({}, settings, changes); return }
         Api.saveSettings(Object.assign({}, settings, changes)).catch(fail)
     }
     function setQuick(key, on) {
@@ -268,6 +313,7 @@ QtObject {
     signal subOrNode(string url, string text)          // an address that may be either: asked
     signal subNameWanted(string url, string suggest)   // a subscription without a name
     signal goPage(string page)
+    property string tryHost: ""                        // an address to put to 试一试 (from a connection)
     property string backupFile: ""                     // a backup dropped on the window, for 数据与备份
     function localPath(url) { return decodeURIComponent(String(url).replace(/^file:\/\/\//, "")) }
     function importClipboard(text) {
@@ -388,6 +434,7 @@ QtObject {
         I18n.language = st.settings.language || "zh-CN"
         groupList = st.groups
         dataDir = st.dataDir || ""
+        corePath = st.corePath || ""
         elevated = !!st.elevated
         serviceReady = !!st.serviceReady
         encryption = st.encryption || ""
@@ -415,7 +462,7 @@ QtObject {
         Api.getProfiles(group).then(function (list) {
             if (group !== currentGroupId) return
             // the flag each row shows: detected, or read from the name
-            list.forEach(function (p) { p.flag = flagOf(p); p.shown = bareName(p.name) })
+            list.forEach(dress)
             profiles = list
         }, function () {})
     }
@@ -508,18 +555,35 @@ QtObject {
             break
         case "latency":
             if (data.skipped) break
+            testDone = Math.min(testTotal, testDone + 1)
+            testActive = Math.max(0, testActive - 1)
             nodeLatency(data.id, data.latency)
-            groups = groups.map(g => g.nodes.some(n => n.id === data.id) ? Object.assign({}, g, { nodes: g.nodes.map(n => n.id === data.id ? Object.assign({}, n, { latency: data.latency }) : n) }) : g)
+            nodeResult(data.id, data.latency, data.kind || "", data.error || "")
+            var tested = profiles.find(x => x.id === data.id)
+            if (tested) { tested.latency = data.latency; tested.latencyKind = data.kind || tested.latencyKind; tested.latencyError = data.error || "" }
+            // the tray menu's copy of the nodes, only while it is open (it is read again when it opens)
+            if (trayOpen) groups = groups.map(g => g.nodes.some(n => n.id === data.id) ? Object.assign({}, g, { nodes: g.nodes.map(n => n.id === data.id ? Object.assign({}, n, { latency: data.latency }) : n) }) : g)
             if (data.id === node.id) node = Object.assign({}, node, { latency: data.latency })
             break
-        case "latency-begin": testing = true; break
-        case "latency-start": nodeBusy(data, 1); break
-        case "latency-done": testing = false; nodeBusy(0, 0); loadProfiles(); break
-        case "speed-begin": speedTesting = true; (data.ids || []).forEach(function (id) { delete speeds[id]; nodeSpeed(id, 0) }); break
-        case "speed-start": nodeBusy(data, 2); break
+        case "latency-begin":
+            testing = true
+            testKind = data.mode || settings.testMode || "url"
+            testTotal = (data.ids || []).length; testDone = 0; testActive = 0; testCurrent = 0
+            testNames = data.names || {}; testGroup = data.group || ""
+            ;(data.ids || []).forEach(function (id) { nodeBusy(id, 3) })
+            break
+        case "latency-start": testCurrent = data; testActive++; nodeBusy(data, 1); break
+        case "latency-done": testing = false; testKind = ""; testActive = 0; testCurrent = 0; nodeBusy(0, 0); loadProfiles(); break
+        case "speed-begin":
+            speedTesting = true
+            speedTotal = (data.ids || []).length; speedDone = 0; speedCurrent = 0
+            speedNames = data.names || {}; speedGroup = data.group || ""
+            ;(data.ids || []).forEach(function (id) { delete speeds[id]; nodeSpeed(id, 0); nodeBusy(id, 4) })
+            break
+        case "speed-start": speedCurrent = data; nodeBusy(data, 2); break
         case "speed-tick": nodeSpeed(data.id, data.speed); break
-        case "speed": speeds[data.id] = data; nodeBusy(data.id, 0); nodeSpeed(data.id, data.speed > 0 ? data.speed : -1); break
-        case "speed-done": speedTesting = false; nodeBusy(0, 0); break
+        case "speed": speeds[data.id] = data; speedDone = Math.min(speedTotal, speedDone + 1); if (speedCurrent === data.id) speedCurrent = 0; nodeBusy(data.id, 0); nodeSpeed(data.id, data.speed > 0 ? data.speed : -1); break
+        case "speed-done": speedTesting = false; speedCurrent = 0; nodeBusy(0, 0); break
         case "results-cleared":
             (data.ids || []).forEach(function (id) {
                 if (data.speed) { delete speeds[id]; nodeSpeed(id, 0) }

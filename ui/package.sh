@@ -5,6 +5,7 @@
 #   nextbox-core.exe     the core process
 #   core/                sing-box, libcronet, the service program
 #   runtime/             the interface (NextBoxUi.exe) with Qt's files
+#   licenses/, LICENSE, THIRD_PARTY_NOTICES.md
 #
 # Build the interface first (bash ui/build.sh); the core is built here
 # (ui/build-core.sh). Never packs a config folder.
@@ -38,4 +39,8 @@ for f in qtiff qicns qtga qwbmp; do rm -f "$OUT/runtime/imageformats/$f.dll"; do
 for lib in Qt6QuickNativeStyle; do
   if ! grep -l -a "$lib.dll" "$OUT"/runtime/*.exe "$OUT"/runtime/*.dll "$OUT"/runtime/qml -r 2>/dev/null | grep -v "/$lib.dll" | grep -q .; then rm -f "$OUT/runtime/$lib.dll"; fi
 done
+# the licence texts of what is in the package, and the notices that list them
+mkdir -p "$OUT/licenses"
+cp licenses/* "$OUT/licenses/"
+cp ../LICENSE ../THIRD_PARTY_NOTICES.md "$OUT/"
 echo "dist: $(du -sh "$OUT" | cut -f1)"; ls "$OUT"

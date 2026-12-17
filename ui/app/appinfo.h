@@ -56,6 +56,8 @@ public:
     int dropped() const { return m_dropped; }
     int sampledFrames() const { return m_count; }
     Q_INVOKABLE QString clipboardText() const;
+    // Shift is held down right now (a click that means "the other way")
+    Q_INVOKABLE bool shiftDown() const;
     Q_INVOKABLE void setClipboardText(const QString &text) const;
 
     QString version() const;

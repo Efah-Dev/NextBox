@@ -233,6 +233,11 @@ QString AppInfo::pickSave(const QString &title, const QString &filter, const QSt
     return QString::fromWCharArray(buf.data()).replace(u'\\', u'/');
 }
 
+bool AppInfo::shiftDown() const
+{
+    return QGuiApplication::queryKeyboardModifiers().testFlag(Qt::ShiftModifier);
+}
+
 QString AppInfo::clipboardText() const
 {
     return QGuiApplication::clipboard()->text();

@@ -2,7 +2,11 @@ import QtQuick
 import NextBox
 
 Column {
+    id: testRoot
     spacing: 14
+    property bool customUrl: false
+    readonly property var urls: [{ value: "https://www.gstatic.com/generate_204", label: I18n.t("gstatic（推荐）") }, { value: "https://www.google.com/generate_204", label: "Google" }, { value: "https://cp.cloudflare.com/generate_204", label: "Cloudflare" }]
+    readonly property var updateHours: [{ value: 1, label: I18n.tf("每 {0} 小时", 1) }, { value: 6, label: I18n.tf("每 {0} 小时", 6) }, { value: 12, label: I18n.tf("每 {0} 小时", 12) }, { value: 24, label: I18n.t("每天") }, { value: 72, label: I18n.tf("每 {0} 天", 3) }, { value: 168, label: I18n.tf("每 {0} 天", 7) }]
     NextboxCard {
         title: I18n.t("延迟测试")
         width: parent.width; height: implicitHeight
@@ -12,7 +16,20 @@ Column {
                 label: I18n.t("测试方式"); hint: I18n.t("URL 测试经节点访问测试地址，结果接近真实使用；TCP 只测到服务器的握手")
                 KeySelect { key: "testMode"; width: 130; options: [{ value: "url", label: I18n.t("URL 测试") }, { value: "tcp", label: I18n.t("TCP 握手") }] }
             }
-            NextboxSettingRow { label: I18n.t("测试地址"); KeyField { key: "testUrl"; width: 300; mono: true } }
+            NextboxSettingRow {
+                label: I18n.t("测试地址"); hint: I18n.t("经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会全部超时")
+                NextboxSelect {
+                    width: 170
+                    value: testRoot.customUrl || !testRoot.urls.some(u => u.value === Session.settings.testUrl) ? "custom" : Session.settings.testUrl
+                    options: testRoot.urls.concat([{ value: "custom", label: I18n.t("自定义") }])
+                    onChosen: v => { testRoot.customUrl = v === "custom"; if (v !== "custom") Session.patch({ testUrl: v }) }
+                }
+            }
+            NextboxSettingRow {
+                shown: testRoot.customUrl || (!!Session.settings.testUrl && !testRoot.urls.some(u => u.value === Session.settings.testUrl))
+                label: I18n.t("或输入自定义地址")
+                KeyField { key: "testUrl"; width: 300; mono: true }
+            }
             NextboxSettingRow { label: I18n.t("超时（毫秒）"); KeyField { key: "testTimeout"; width: 96; mono: true; number: true; min: 500; max: 60000 } }
             NextboxSettingRow { label: I18n.t("同时测试的节点数"); KeyField { key: "testConcurrency"; width: 96; mono: true; number: true; min: 1; max: 64 } }
             NextboxSettingRow {
@@ -42,8 +59,17 @@ Column {
         width: parent.width; height: implicitHeight
         Column {
             width: parent.width
-            NextboxSettingRow { label: I18n.t("自动更新订阅"); KeySwitch { key: "subAutoUpdate" } }
-            NextboxSettingRow { label: I18n.t("更新间隔（小时）"); KeyField { key: "subUpdateHours"; width: 96; mono: true; number: true; min: 1; max: 720; enabled: !!Session.settings.subAutoUpdate } }
+            NextboxSettingRow {
+                label: I18n.t("自动更新订阅"); hint: I18n.t("NextBox 运行期间在后台更新")
+                NextboxSelect {
+                    visible: !!Session.settings.subAutoUpdate
+                    width: 130
+                    value: Session.settings.subUpdateHours || 24
+                    options: testRoot.updateHours.concat(testRoot.updateHours.some(h => h.value === (Session.settings.subUpdateHours || 24)) ? [] : [{ value: Session.settings.subUpdateHours, label: I18n.tf("每 {0} 小时", Session.settings.subUpdateHours) }])
+                    onChosen: v => Session.patch({ subUpdateHours: v })
+                }
+                KeySwitch { key: "subAutoUpdate"; anchors.verticalCenter: parent.verticalCenter }
+            }
             NextboxSettingRow {
                 label: I18n.t("下载方式"); hint: I18n.t("「自动」在已连接时先走代理，失败后改为直连")
                 NextboxSelect { width: 130; value: Session.settings.subFetch || (Session.settings.subUpdateByProxy ? "proxy" : ""); onChosen: v => Session.patch({ subFetch: v, subUpdateByProxy: v === "proxy" }); options: [{ value: "", label: I18n.t("自动") }, { value: "direct", label: I18n.t("直连") }, { value: "proxy", label: I18n.t("走代理") }] }

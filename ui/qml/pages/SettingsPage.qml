@@ -69,7 +69,8 @@ Item {
         { label: "", items: [{ id: "general", label: I18n.t("常规"), icon: "settings" }, { id: "appearance", label: I18n.t("外观"), icon: "palette" },
                              { id: "hotkeys", label: I18n.t("快捷键"), icon: "key" }, { id: "tray", label: I18n.t("托盘菜单"), icon: "tray" }] },
         { label: I18n.t("代理"), items: [{ id: "inbound", label: I18n.t("代理端口"), icon: "inbound" }, { id: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
-                                { id: "route", label: I18n.t("分流规则"), icon: "route" }, { id: "dns", label: "DNS", icon: "dns" }] },
+                                { id: "route", label: I18n.t("分流规则"), icon: "route" }, { id: "policy", label: I18n.t("分组代理"), icon: "layers" },
+                                { id: "dns", label: "DNS", icon: "dns" }] },
         { label: I18n.t("节点"), items: [{ id: "test", label: I18n.t("订阅与测试"), icon: "zap" }] },
         { label: I18n.t("数据"), items: [{ id: "backup", label: I18n.t("数据与备份"), icon: "backup" }, { id: "webdav", label: I18n.t("WebDAV 备份"), icon: "cloud" },
                                 { id: "security", label: I18n.t("安全"), icon: "lock" }, { id: "logs", label: I18n.t("日志"), icon: "logs" },
@@ -80,7 +81,7 @@ Item {
         general: "settings/GeneralSection.qml", appearance: "settings/AppearanceSection.qml", inbound: "settings/InboundSection.qml",
         tun: "settings/TunSection.qml", route: "settings/RouteSection.qml", dns: "settings/DnsSection.qml", test: "settings/TestSection.qml",
         hotkeys: "settings/HotkeySection.qml", tray: "settings/TraySection.qml", webdav: "settings/WebdavSection.qml", security: "settings/SecuritySection.qml",
-        diag: "settings/DiagSection.qml",
+        diag: "settings/DiagSection.qml", policy: "settings/PolicySection.qml",
         backup: "settings/BackupSection.qml", logs: "settings/LogSection.qml", about: "settings/AboutSection.qml"
     })
 

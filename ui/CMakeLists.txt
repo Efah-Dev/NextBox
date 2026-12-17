@@ -54,6 +54,7 @@ qt_add_qml_module(NextBoxUi
         qml/controls/NextboxSegmented.qml
         qml/controls/NextboxBadge.qml
         qml/controls/NextboxChoice.qml
+        qml/controls/NextboxTaskStrip.qml
         qml/controls/NextboxFlag.qml
         qml/controls/NextboxSparkline.qml
         qml/controls/NextboxRing.qml
@@ -106,6 +107,7 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/TunSection.qml
         qml/pages/settings/RouteSection.qml
         qml/pages/settings/ProcessPicker.qml
+        qml/pages/settings/PolicySection.qml
         qml/pages/settings/DnsSection.qml
         qml/pages/settings/TestSection.qml
         qml/pages/settings/BackupSection.qml

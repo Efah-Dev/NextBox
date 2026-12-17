@@ -210,6 +210,7 @@ Item {
             { label: I18n.t("这个程序走当前节点"), disabled: !conn || !conn.process, run: () => root.addRule("process", connMenu.conn.process, "proxy") },
             { label: I18n.t("这个程序直连"), disabled: !conn || !conn.process, run: () => root.addRule("process", connMenu.conn.process, "direct") },
             { separator: true },
+            { label: I18n.t("在「试一试」里查看路径"), icon: "route", run: () => { Session.tryHost = connMenu.host; Session.settingsSection = "route"; Session.goPage("settings") } },
             { label: I18n.t("复制地址"), icon: "copy", run: () => { AppInfo.setClipboardText(connMenu.host); Session.notice(I18n.t("已复制 ") + connMenu.host, "success") } },
             { label: I18n.t("关闭这个连接"), icon: "close", run: () => Api.closeConnection(connMenu.conn.id).catch(Session.fail) }
         ]

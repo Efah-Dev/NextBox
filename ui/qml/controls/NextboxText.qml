@@ -28,15 +28,20 @@ Text {
     // (The colour is read here, when it has changed, and not in a binding of
     // its own: a binding that reads `color` made Qt evaluate the colour's
     // binding, and those it depends on, while the text was still being
-    // created, before they could see the ids around them, and they failed.)
+    // created, before they could see the ids around them, and they failed.
+    // For the same reason nothing is read before the text is complete: the
+    // font changes several times while it is being made, and each change
+    // came here.)
+    property bool made: false
     function fitWeight() {
+        if (!made) return
         var luma = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b
         var w = Math.min(900, Math.round(font.weight * thicken(luma) * AppInfo.weightScale / 20) * 20)
         if (font.variableAxes.wght !== w) font.variableAxes = { "wght": w }
     }
     onFontChanged: fitWeight()
     onColorChanged: fitWeight()
-    Component.onCompleted: fitWeight()
+    Component.onCompleted: { made = true; fitWeight() }
     elide: Text.ElideRight
     textFormat: Text.PlainText
     // figures keep their width as they change

@@ -20,6 +20,12 @@ function duration(ms) {
     return h > 0 ? h + ":" + pad(m) + ":" + pad(sec) : pad(m) + ":" + pad(sec)
 }
 
+// "12/17 19:04", with the year instead of the time when it is another year
+function shortTime(unixSeconds) {
+    var d = new Date(unixSeconds * 1000), pad = function (x) { return (x < 10 ? "0" : "") + x }
+    if (d.getFullYear() !== new Date().getFullYear()) return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate()
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes())
+}
 function latency(ms) { return ms > 0 ? ms + " ms" : ms < 0 ? t("超时") : t("未测试") }
 
 // "DE" → the two regional indicator symbols of its flag

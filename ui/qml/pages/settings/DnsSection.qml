@@ -6,6 +6,9 @@ Column {
     spacing: 14
     property var path: []
     property string pathError
+    readonly property string defaultDirect: "https://223.5.5.5/dns-query"
+    property bool customDns: false
+    readonly property string directMode: { var d = Session.settings.directDns || ""; return customDns ? "custom" : !d || d === defaultDirect ? "doh" : d === "local" ? "local" : "custom" }
     function probe(what) {
         if (what !== "hits") return
         Session.settings = Object.assign({}, Session.settings, { dnsOverrides: [{ domains: ["corp.example.com"], server: "10.0.0.53" }, { domains: ["node.example.net"], ips: ["203.0.113.7"] }] })
@@ -26,7 +29,27 @@ Column {
         Column {
             width: parent.width
             NextboxSettingRow { label: I18n.t("代理 DNS"); hint: I18n.t("解析经过代理访问的域名，查询本身也走代理"); KeyField { key: "remoteDns"; width: 300; mono: true } }
-            NextboxSettingRow { label: I18n.t("直连 DNS"); hint: I18n.t("解析直连的域名和节点的服务器地址"); KeyField { key: "directDns"; width: 300; mono: true } }
+            NextboxSettingRow {
+                label: I18n.t("直连 DNS")
+                hint: dnsRoot.directMode === "doh" ? I18n.t("解析直连的域名和节点的服务器地址。加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询")
+                    : dnsRoot.directMode === "local" ? I18n.t("使用 Windows 的 DNS：公司、学校内网需要内网域名时选它") : I18n.t("解析直连的域名和节点的服务器地址")
+                NextboxSegmented {
+                    width: 280
+                    value: dnsRoot.directMode
+                    options: [{ value: "doh", label: I18n.t("加密 DNS") }, { value: "local", label: I18n.t("系统 DNS") }, { value: "custom", label: I18n.t("自定义") }]
+                    onChosen: m => {
+                        dnsRoot.customDns = m === "custom"
+                        if (m === "doh") Session.patch({ directDns: dnsRoot.defaultDirect })
+                        else if (m === "local") Session.patch({ directDns: "local" })
+                    }
+                }
+            }
+            NextboxSettingRow {
+                shown: dnsRoot.directMode === "custom"
+                label: I18n.t("自定义直连 DNS")
+                hint: I18n.t("支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址") + (/^[a-z0-9]+:\/\/[^\/\d]*[a-z][^\/]*/i.test(Session.settings.directDns || "") ? "\n" + I18n.t("写成域名的 DNS 会先用 DNS 复写里给它写的 IP；没写时用 223.5.5.5 查它自己的地址") : "")
+                KeyField { key: "directDns"; width: 300; mono: true; placeholder: dnsRoot.defaultDirect }
+            }
             NextboxSettingRow { label: "IPv6"; hint: I18n.t("同时解析并使用 IPv6 地址"); KeySwitch { key: "enableIpv6" } }
             NextboxSettingRow { label: I18n.t("嗅探域名"); hint: I18n.t("从连接内容识别域名，按域名规则分流只有 IP 的连接"); KeySwitch { key: "sniff" } }
             NextboxSettingRow { label: I18n.t("识别进程"); hint: I18n.t("记录每个连接来自哪个程序，按程序分流需要它"); last: true; KeySwitch { key: "findProcess" } }

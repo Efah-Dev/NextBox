@@ -29,6 +29,13 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const
     case SpeedRole: return double(n.speed);
     case BusyRole: return n.busy;
     case NicRole: return n.nic;
+    case TrafficRole: return n.traffic;
+    case TransportRole: return n.transport;
+    case KindRole: return n.kind;
+    case NoteRole: return n.note;
+    case SpecialRole: return n.special;
+    case RouteRole: return n.route;
+    case HostRole: return n.host;
     }
     return {};
 }
@@ -39,6 +46,8 @@ QHash<int, QByteArray> NodeModel::roleNames() const
         {IdRole, "nodeId"}, {NameRole, "name"}, {TypeRole, "type"}, {ServerRole, "server"},
         {LatencyRole, "latency"}, {CountryRole, "country"}, {SelectedRole, "selected"}, {CheckedRole, "checked"},
         {SpeedRole, "speed"}, {BusyRole, "busy"}, {NicRole, "nic"},
+        {TrafficRole, "traffic"}, {TransportRole, "transport"}, {KindRole, "kind"}, {NoteRole, "note"},
+        {SpecialRole, "special"}, {RouteRole, "route"}, {HostRole, "host"},
     };
 }
 
@@ -77,6 +86,12 @@ void NodeModel::fill(int n)
         node.latency = roll < 6 ? -1 : roll < 12 ? 0 : 30 + rng.bounded(520);
         if (i % 3 == 0 && node.latency > 0)
             node.speed = qint64(2 + rng.bounded(60)) * 512 * 1024;
+        static const char *const adds[] = {"Reality", "WS · TLS", "", "TLS", "", "gRPC · TLS"};
+        node.transport = QString::fromUtf8(adds[i % 6]);
+        node.traffic = double(rng.bounded(6000)) * 1024 * 1024 * 8;
+        if (node.latency != 0)
+            node.kind = QStringLiteral("URL");
+        node.host = node.server.section(u':', 0, 0);
         m_nodes.append(node);
     }
     m_selected = 0;
@@ -135,6 +150,14 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
         node.country = p.contains("flag") ? p.value("flag").toString() : p.value("country").toString();
         node.latency = p.value("latency").toInt();
         node.nic = p.value("interface").toString();
+        node.traffic = p.value("upload").toDouble() + p.value("download").toDouble();
+        // worked out by the session (Session.loadProfiles), as "flag" and "shown" are
+        node.transport = p.value("transport").toString();
+        node.special = p.value("special").toInt();
+        node.route = p.value("route").toString();
+        node.kind = p.value("latencyKind").toString().toUpper();
+        node.note = p.value("latencyError").toString();
+        node.host = ob.value("server").toString();
         const QString host = ob.value("server").toString();
         if (!host.isEmpty()) {
             const QString port = ob.value("server_port").toString();
@@ -170,6 +193,19 @@ void NodeModel::setLatency(double id, int latency)
     m_nodes[i].latency = latency;
     m_nodes[i].busy = 0;
     emit dataChanged(index(i), index(i), {LatencyRole, BusyRole});
+}
+
+void NodeModel::setResult(double id, int latency, const QString &kind, const QString &note)
+{
+    const int i = rowOf(qint64(id));
+    if (i < 0)
+        return;
+    m_nodes[i].latency = latency;
+    if (!kind.isEmpty())
+        m_nodes[i].kind = kind.toUpper();
+    m_nodes[i].note = note;
+    m_nodes[i].busy = 0;
+    emit dataChanged(index(i), index(i), {LatencyRole, KindRole, NoteRole, BusyRole});
 }
 
 void NodeModel::setSpeed(double id, double speed)

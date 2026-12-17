@@ -17,7 +17,8 @@ class NodeModel : public QAbstractListModel {
     Q_PROPERTY(int checkedCount READ checkedCount NOTIFY checkedChanged)
 
 public:
-    enum Role { IdRole = Qt::UserRole + 1, NameRole, TypeRole, ServerRole, LatencyRole, CountryRole, SelectedRole, CheckedRole, SpeedRole, BusyRole, NicRole };
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, TypeRole, ServerRole, LatencyRole, CountryRole, SelectedRole, CheckedRole, SpeedRole, BusyRole, NicRole,
+                TrafficRole, TransportRole, KindRole, NoteRole, SpecialRole, RouteRole, HostRole };
 
     explicit NodeModel(QObject *parent = nullptr);
 
@@ -34,10 +35,12 @@ public:
     Q_INVOKABLE void setProfiles(const QVariantList &profiles, double selectedId);
     // One node's new test result: only its row changes.
     Q_INVOKABLE void setLatency(double id, int latency);
+    // A test result with how it was measured ("tcp" / "url") and what went wrong.
+    Q_INVOKABLE void setResult(double id, int latency, const QString &kind, const QString &note);
     // The download speed of a node (bytes per second; 0 = none, -1 = failed), and of many at once.
     Q_INVOKABLE void setSpeed(double id, double speed);
     Q_INVOKABLE void setSpeeds(const QVariantList &results);
-    // A node is being tested (1 = latency, 2 = download speed, 0 = no longer); id 0 clears all.
+    // A node is being tested (1 = latency, 2 = download speed, 3 / 4 = waiting for one of them, 0 = no longer); id 0 clears all.
     Q_INVOKABLE void setBusy(double id, int busy);
     Q_INVOKABLE void setSelectedId(double id);
     Q_INVOKABLE double idAt(int row) const;
@@ -64,6 +67,13 @@ private:
         qint64 speed = 0; // bytes per second; 0 = not tested, -1 = failed
         int busy = 0;     // 1 = its latency, 2 = its download speed is being measured
         QString nic;      // the adapter it connects from, "" = the default one
+        double traffic = 0; // bytes that went through it, all time
+        QString transport;  // "WS · TLS", "Reality": what it adds to its protocol
+        QString kind;       // how the latency was measured: "TCP" or "URL"
+        QString note;       // why the last test failed
+        int special = 0;    // 1 = chain proxy, 2 = an information entry of the subscription, 3 = a chain with a hop that is gone
+        QString route;      // a chain's hops, or what is wrong with it
+        QString host;       // the server alone, for copying
         bool checked = false;
     };
     QVector<Node> m_nodes;

@@ -3,8 +3,9 @@ import QtQuick.Controls.Basic
 import QtQuick.Effects
 import NextBox
 
-// A menu that opens at a point: items are { label, icon, danger, disabled,
-// separator, run }. It stays inside the window.
+// A menu that opens at a point: items are { label, hint, icon, danger,
+// disabled, separator, title, run }. hint is a second, smaller line under
+// the label; title makes the entry a heading. It stays inside the window.
 Popup {
     id: root
     property var items: []
@@ -69,16 +70,18 @@ Popup {
                 id: entry
                 required property var modelData
                 readonly property bool sep: !!modelData.separator
+                readonly property bool head: !!modelData.title
+                readonly property bool two: !!modelData.hint
                 readonly property real wants: sep ? 0 : row.implicitWidth + 30
                 onWantsChanged: column.measure()
                 Component.onCompleted: column.measure()
                 width: Math.max(root.minWidth - 8, column.widest)
-                height: sep ? 9 : 30
+                height: sep ? 9 : head ? 26 : two ? 46 : 30
                 opacity: modelData.disabled ? 0.45 : 1
                 Rectangle { visible: entry.sep; x: 6; y: 4; width: parent.width - 12; height: 1; color: Theme.line }
-                HoverHandler { id: hover; enabled: !entry.sep && !entry.modelData.disabled }
+                HoverHandler { id: hover; enabled: !entry.sep && !entry.head && !entry.modelData.disabled }
                 TapHandler {
-                    enabled: !entry.sep && !entry.modelData.disabled
+                    enabled: !entry.sep && !entry.head && !entry.modelData.disabled
                     onTapped: { root.close(); entry.modelData.run() }
                 }
                 Rectangle { visible: !entry.sep; anchors.fill: parent; radius: 6; color: hover.hovered ? Theme.hover : "transparent" }
@@ -89,12 +92,23 @@ Popup {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
                     Item {
-                        visible: root.icons
+                        visible: root.icons && !entry.head
                         width: 15; height: 15
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: entry.two ? 3 : (parent.height - height) / 2
                         NextboxIcon { visible: !!entry.modelData.icon; name: entry.modelData.icon || ""; size: 15; color: label.color }
                     }
-                    NextboxText { id: label; text: entry.modelData.label || ""; color: entry.modelData.danger ? Theme.bad : Theme.text }
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 1
+                        NextboxText {
+                            id: label
+                            text: entry.modelData.label || ""
+                            color: entry.head ? Theme.text3 : entry.modelData.danger ? Theme.bad : Theme.text
+                            font.pixelSize: entry.head ? Theme.fsFaint : Theme.fsBody
+                            font.weight: entry.head ? Font.Bold : Font.Medium
+                        }
+                        NextboxText { visible: entry.two; text: entry.modelData.hint || ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                    }
                 }
             }
         }

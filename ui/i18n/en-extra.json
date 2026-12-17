@@ -518,5 +518,16 @@
  "测速失败": "Failed",
  "节点与配置": "Nodes and configs",
  "所有文件": "All files",
- "NextBox-备份-": "NextBox-backup-"
+ "NextBox-备份-": "NextBox-backup-",
+ "链式代理“{0}”有一跳已不存在，请编辑后再使用": "A hop of the chain proxy \"{0}\" no longer exists: edit it before using it",
+ "时间写成 21:00 这样": "Write the time like 21:00",
+ "按间隔：连接期间每隔一段时间测试一次。每天定时：每天到了这些时间测试一次；那时没有连接就跳过，电脑睡眠时醒来后补测。": "By interval: tested every so often while connected. Daily: tested once at each of these times; skipped when not connected then, and made up for after the computer wakes from sleep.",
+ "解析直连的域名和节点的服务器地址。加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询": "Resolves the domains reached directly and the nodes' server names. Encrypted DNS (AliDNS): some providers intercept plain DNS queries",
+ "使用 Windows 的 DNS：公司、学校内网需要内网域名时选它": "The DNS Windows uses: choose it when a company or campus network needs its own names",
+ "自定义直连 DNS": "Custom direct DNS",
+ "在「启动」或「节点」页按 Ctrl+V，读取剪贴板，自动判断是订阅链接还是节点链接并导入。": "Ctrl+V on Home or Nodes reads the clipboard, tells a subscription address from node links and imports it. ",
+ "。分流规则的去向也可以选分组代理：不同的网站走不同的一组节点。": ". A routing rule can send traffic to a policy group too: different sites through different sets of nodes.",
+ "界面框架": "Interface framework",
+ "地区旗帜": "Country flags",
+ "命名管道": "Named pipes"
 }

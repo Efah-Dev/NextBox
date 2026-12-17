@@ -123,6 +123,10 @@ Column {
         })
         Session.notice(I18n.t("已恢复默认分流规则"), "success")
     }
+    // an address sent here from a connection: asked at once
+    function takeTry() { if (!Session.tryHost) return; tryField.text = Session.tryHost; Session.tryHost = ""; tryRoute(tryField.text) }
+    Timer { interval: 500; running: true; onTriggered: root.takeTry() }
+    Connections { target: Session; function onTryHostChanged() { root.takeTry() } }
     function probe(what) {
         if (what === "setcheck") { editSet(-1); setName.text = "流媒体"; setDialog.texts = { url: "https://example.com/rules/media.srs\nhttps://example.com/rules/extra.yaml" }; setDialog.shown = ["url"]; Qt.callLater(function () { setDialog.checkAll(["https://example.com/rules/media.srs", "https://example.com/rules/extra.yaml"]) }) }
         else if (what === "proc") procPicker.ask(["steam.exe"])

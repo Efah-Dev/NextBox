@@ -244,6 +244,8 @@ Window {
 
     UpdateDialog { id: updateDialog }
     SkippedDialog { id: skippedDialog }
+    // Ctrl+V on 启动 or 节点 imports what the clipboard holds: a subscription address or node links (a text field keeps its own paste)
+    Shortcut { sequences: [StandardKey.Paste]; enabled: (win.page === "home" || win.page === "nodes") && !AppInfo.mock && !Session.locked; onActivated: Session.importClipboard(AppInfo.clipboardText()) }
     // 测延迟后的排序, asked before the first test of a whole group
     NextboxDialog {
         id: sortDialog

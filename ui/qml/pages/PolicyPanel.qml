@@ -8,6 +8,7 @@ import "../Places.js" as Places
 // the connection instead of a single node, or be the target of routing rules.
 Item {
     id: root
+    function probe(what) { if (what === "edit") { editor.edit(null); editor.setMode("speed") } }
     readonly property var modes: [
         { value: "select", label: I18n.t("手动选择") }, { value: "auto", label: I18n.t("自动选延迟最低") },
         { value: "fallback", label: I18n.t("故障转移") }, { value: "speed", label: I18n.t("自动选下载最快") }
@@ -139,8 +140,34 @@ Item {
         property string mode: "auto"
         property double scope: 0
         property var picked: []
+        // when its nodes are tested: every so many minutes, or at times of the day
+        property string schedule: ""
+        property int interval: 10
+        property var times: []
+        property int speedTop: 5
+        readonly property var intervals: mode === "speed" ? [30, 60, 120, 180, 360, 720] : [1, 3, 5, 10, 15, 30, 60]
+        readonly property int minEvery: mode === "speed" ? 30 : 1
+        property bool customEvery: false
+        function setMode(m) {
+            // 下载最快 tests at 21:00 each day unless told otherwise: a download test uses traffic
+            if (m === "speed" && mode !== "speed" && schedule !== "daily") { schedule = "daily"; if (!times.length) times = ["21:00"] }
+            mode = m
+            interval = Math.max(minEvery, interval)
+            customEvery = intervals.indexOf(interval) < 0
+        }
+        function addTime(v) {
+            var m = /^(\d{1,2})[:：](\d{2})$/.exec(v.trim())
+            if (!m || +m[1] > 23 || +m[2] > 59) { Session.notice(I18n.t("时间写成 21:00 这样"), "error"); return false }
+            var t = (m[1].length < 2 ? "0" : "") + m[1] + ":" + m[2]
+            if (times.indexOf(t) < 0) times = times.concat([t]).sort()
+            return true
+        }
         function edit(p) {
             policy = p
+            schedule = p && p.schedule === "daily" ? "daily" : ""
+            interval = Math.max(p && p.mode === "speed" ? 30 : 1, p && p.interval ? p.interval : 10)
+            times = p && p.times ? p.times.slice() : []
+            speedTop = p && p.speedTop ? p.speedTop : 5
             name.text = p ? p.name : ""
             match = p ? p.match : "country"
             mode = p ? p.mode : "auto"
@@ -148,6 +175,8 @@ Item {
             country.text = p && p.country ? p.country : ""
             keyword.text = p && p.keyword ? p.keyword : ""
             picked = p && p.members ? p.members.slice() : []
+            customEvery = intervals.indexOf(interval) < 0
+            timeField.text = ""
             open()
         }
         title: policy ? I18n.t("编辑分组代理") : I18n.t("新建分组代理")
@@ -209,7 +238,89 @@ Item {
             }
         }
         NextboxText { text: I18n.t("选用方式"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxSelect { width: parent.width; value: editor.mode; options: root.modes; onChosen: v => editor.mode = v }
+        NextboxSelect { width: parent.width; value: editor.mode; options: root.modes; onChosen: v => editor.setMode(v) }
+        NextboxText {
+            width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
+            text: editor.mode === "auto" ? I18n.t("连接期间按设定的时间测试组内所有节点的延迟，使用最快的一个；延迟相差 50 ms 以内不切换，当前节点不可用时立即换用其他节点。")
+                : editor.mode === "speed" ? I18n.t("按设定的时间测试下载速度，使用下载最快的节点。测下载会用掉一些流量，建议每天测一两次。")
+                : editor.mode === "fallback" ? I18n.t("按设定的时间测试，使用排在最前、可用的节点；前面的节点恢复后自动换回去。适合主线路加备用线路（同 Clash 的 fallback）。")
+                : I18n.t("始终使用你选定的节点，可以在分组代理卡片、节点页或托盘菜单里随时切换。")
+        }
+        // ---- 测试时间 (not for a group whose node is picked by hand)
+        Column {
+            visible: editor.mode !== "select"
+            width: parent.width
+            spacing: 6
+            NextboxText { text: I18n.t("测试时间"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            Row {
+                spacing: 8
+                NextboxSegmented { width: 190; value: editor.schedule; options: [{ value: "", label: I18n.t("按间隔") }, { value: "daily", label: I18n.t("每天定时") }]; onChosen: v => { editor.schedule = v; if (v === "daily" && !editor.times.length) editor.times = ["21:00"] } }
+                NextboxSelect {
+                    visible: editor.schedule !== "daily"
+                    width: 120
+                    value: editor.customEvery ? "custom" : String(editor.interval)
+                    options: editor.intervals.map(m => ({ value: String(m), label: I18n.tf("{0} 分钟", m) })).concat([{ value: "custom", label: I18n.t("自定义") }])
+                    onChosen: v => { editor.customEvery = v === "custom"; if (v !== "custom") editor.interval = Number(v) }
+                }
+                NextboxTextField {
+                    visible: editor.schedule !== "daily" && editor.customEvery
+                    width: 76; mono: true
+                    text: String(editor.interval)
+                    onCommitted: t => { var n = Math.round(Number(t)) || 10; editor.interval = Math.max(editor.minEvery, Math.min(1440, n)); text = String(editor.interval) }
+                }
+                NextboxText { visible: editor.schedule !== "daily" && editor.customEvery; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("分钟"); color: Theme.text3 }
+            }
+            Flow {
+                visible: editor.schedule === "daily"
+                width: parent.width
+                spacing: 6
+                Repeater {
+                    model: editor.times
+                    Rectangle {
+                        id: timeChip
+                        required property string modelData
+                        width: timeRow.implicitWidth + 16; height: Theme.controlSm; radius: 8
+                        color: Theme.accentSoft
+                        Row {
+                            id: timeRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            NextboxText { text: timeChip.modelData; color: Theme.accent; font.family: Theme.mono; font.weight: Font.DemiBold }
+                            NextboxPressable {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 14; height: 14
+                                Accessible.name: I18n.t("删除")
+                                onClicked: editor.times = editor.times.filter(x => x !== timeChip.modelData)
+                                NextboxIcon { anchors.centerIn: parent; name: "close"; size: 10; color: Theme.accent }
+                            }
+                        }
+                    }
+                }
+                NextboxTextField { id: timeField; width: 76; small: true; mono: true; placeholder: "21:00"; onCommitted: t => { if (t.trim() && editor.addTime(t)) text = "" } }
+                NextboxButton { small: true; icon: "plus"; text: I18n.t("添加时间"); onClicked: { if (timeField.text.trim() && editor.addTime(timeField.text)) timeField.text = "" } }
+            }
+            NextboxText {
+                width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
+                text: I18n.t("按间隔：连接期间每隔一段时间测试一次。每天定时：每天到了这些时间测试一次；那时没有连接就跳过，电脑睡眠时醒来后补测。")
+            }
+        }
+        // ---- 测下载: the nodes with the lowest latency get a download test
+        Column {
+            visible: editor.mode === "speed"
+            width: parent.width
+            spacing: 6
+            NextboxText { text: I18n.t("测下载"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            Row {
+                spacing: 8
+                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("延迟最低的前") }
+                NextboxSelect { width: 90; value: editor.speedTop; options: [3, 5, 8, 10].map(n => ({ value: n, label: I18n.tf("{0} 个", n) })); onChosen: v => editor.speedTop = v }
+            }
+            NextboxText {
+                width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
+                text: I18n.t("先测全部节点的延迟，再对延迟最低的几个测下载速度，用最快的一个。新节点要比正在用的快 20% 以上才切换；正在用的节点不可用时立即换掉。") + " "
+                      + I18n.tf("每次最多用 {0} MB 流量（{1} 个 × {2} MB，大小在「设置 → 测速」里改）", editor.speedTop * (Session.settings.speedTestMb || 50), editor.speedTop, Session.settings.speedTestMb || 50)
+            }
+        }
         onConfirmed: {
             var p = Object.assign({}, policy || {}, { name: name.text.trim(), match: match, mode: mode })
             // the view's own fields are not part of what is saved
@@ -218,6 +329,10 @@ Item {
             p.keyword = match === "keyword" ? keyword.text.trim() : ""
             p.members = match === "manual" ? picked : []
             p.groupId = match === "manual" ? 0 : scope
+            p.schedule = mode === "select" ? "" : schedule
+            p.interval = mode === "select" || schedule === "daily" ? 0 : Math.max(minEvery, interval)
+            p.times = mode !== "select" && schedule === "daily" ? times : []
+            p.speedTop = mode === "speed" ? speedTop : 0
             Api.savePolicy(p).then(function () { close(); Session.loadPolicies() }, Session.fail)
         }
     }

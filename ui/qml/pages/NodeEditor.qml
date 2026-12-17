@@ -10,7 +10,26 @@ NextboxDialog {
     property string mode: "form"       // "form" or "json"
     property int rev: 0                // bumped when ob changes, so the fields read it again
 
-    title: I18n.t("编辑节点")
+    readonly property bool creating: !!profile && !profile.id
+    title: creating ? I18n.t("新建节点") : I18n.t("编辑节点")
+    readonly property var types: ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "socks", "http", "naive", "ssh"]
+    function create() {
+        profile = { id: 0, groupId: Session.currentGroupId, name: "", type: "vless" }
+        ob = { type: "vless", server: "", server_port: 443 }
+        name.text = ""
+        mode = "form"
+        rev++
+        open()
+        name.input.forceActiveFocus()
+    }
+    // another protocol for the node being made: what both have is kept
+    function retype(t) {
+        var next = { type: t, server: ob.server || "", server_port: ob.server_port || 443 }
+        if (ob.tls && hasTLSFor(t)) next.tls = ob.tls
+        ob = next
+        rev++
+    }
+    function hasTLSFor(t) { return ["vless", "vmess", "trojan", "hysteria2", "hysteria", "tuic", "anytls", "http", "naive", "shadowtls"].indexOf(t) >= 0 }
     confirmText: I18n.t("保存")
     width: 580
     confirmEnabled: name.text.trim() !== ""
@@ -101,6 +120,14 @@ NextboxDialog {
         NextboxText { anchors.verticalCenter: parent.verticalCenter; text: parent.label }
     }
 
+    // a new node: its protocol first, the fields below follow it
+    Column {
+        visible: root.creating
+        width: parent.width
+        spacing: 3
+        NextboxText { text: I18n.t("协议"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxSelect { width: 220; value: root.ob.type || "vless"; options: root.types.map(t => ({ value: t, label: Session.typeNames[t] || t })); onChosen: v => root.retype(v) }
+    }
     Row {
         width: parent.width
         spacing: 10

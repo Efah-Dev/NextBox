@@ -60,6 +60,23 @@ Column {
         width: parent.width; height: implicitHeight
         Column {
             width: parent.width
+            // not one of the global ones: it works in the window only and cannot be changed
+            NextboxSettingRow {
+                label: I18n.t("粘贴导入")
+                hint: I18n.t("在「启动」或「节点」页按 Ctrl+V，读取剪贴板，自动判断是订阅链接还是节点链接并导入。") + I18n.t("仅在窗口内有效，不可修改")
+                Row {
+                    spacing: 4
+                    Repeater {
+                        model: ["Ctrl", "V"]
+                        Rectangle {
+                            required property string modelData
+                            width: cap.implicitWidth + 16; height: 24; radius: 6
+                            color: Theme.fill; border.width: 1; border.color: Theme.stroke
+                            NextboxText { id: cap; anchors.centerIn: parent; text: parent.modelData; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+                        }
+                    }
+                }
+            }
             Repeater {
                 model: root.actions
                 NextboxSettingRow {
