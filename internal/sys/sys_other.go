@@ -19,6 +19,7 @@ func FlushDNSCache()                     {}
 func CursorPos() (x, y int)              { return 0, 0 }
 func SeeRealPixels()                     {}
 func AllowForeground()                   {}
+func MessageBox(title, text string)      {}
 func SeesRealPixels() bool               { return true }
 func IsElevated() bool                   { return os.Geteuid() == 0 }
 func RestartAsAdmin() error              { return errUnsupported() }

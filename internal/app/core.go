@@ -42,6 +42,7 @@ func RunCore(o CoreOptions) error {
 	}
 	defer srv.Close()
 	a.shell = &coreShell{a: a, srv: srv, quit: cancel}
+	a.leaveOldLayout()
 	a.startup(ctx)
 	go srv.Serve()
 	if !o.Minimised && !o.NoWindow {
@@ -50,6 +51,25 @@ func RunCore(o CoreOptions) error {
 	<-ctx.Done()
 	a.shutdown(ctx)
 	return nil
+}
+
+// leaveOldLayout: the first Beta builds had the core in nextbox-core.exe and a
+// small NextBox.exe that only started the interface. After an update from one
+// of those the old core is still in the folder, and Windows may still start it
+// at sign-in: it is removed, and the start entry is written again for this
+// program.
+func (a *App) leaveOldLayout() {
+	old := filepath.Join(a.baseDir, "nextbox-core.exe")
+	if exe, err := os.Executable(); err != nil || strings.EqualFold(filepath.Base(exe), "nextbox-core.exe") {
+		return
+	}
+	if _, err := os.Stat(old); err != nil {
+		return
+	}
+	os.Remove(old)
+	if s := a.store.Settings(); s.AutoStart {
+		a.applyAutoStart(s)
+	}
 }
 
 // ErrNeedsInterface: the core has no dialogs; the interface asks for the
@@ -112,19 +132,38 @@ func (s *coreShell) OpenURL(raw string) {
 	}
 }
 
-// startInterface starts the interface process (NextBox.exe beside the core);
-// it connects to the pipe by itself.
+// startInterface starts the interface process; it connects to the pipe by
+// itself.
 func (s *coreShell) startInterface(args ...string) {
-	exe := filepath.Join(s.a.baseDir, "NextBox.exe")
+	if err := StartInterface(s.a.baseDir, args...); err != nil {
+		s.a.log(err.Error())
+	}
+}
+
+// InterfacePath is where the interface is: NextBoxUi.exe in the "runtime"
+// folder beside NextBox.exe, with Qt's libraries, plugins and QML modules.
+// (Windows looks for a program's libraries next to the program itself, so
+// they stay out of NextBox's own folder.)
+func InterfacePath(baseDir string) string {
+	return filepath.Join(baseDir, "runtime", "NextBoxUi.exe")
+}
+
+// StartInterface starts the interface and does not wait for it. A second
+// interface of the same user shows the first one's window and leaves, so
+// this is also how a running NextBox is brought to the front.
+func StartInterface(baseDir string, args ...string) error {
+	exe := InterfacePath(baseDir)
 	if _, err := os.Stat(exe); err != nil {
-		s.a.log(i18n.T("找不到界面程序: ") + exe)
-		return
+		return errors.New(i18n.T("找不到界面程序: ") + exe)
 	}
 	cmd := exec.Command(exe, args...)
-	cmd.Dir = s.a.baseDir
+	cmd.Dir = baseDir
 	if err := cmd.Start(); err != nil {
-		s.a.log(i18n.T("无法启动界面程序: ") + err.Error())
-		return
+		return errors.New(i18n.T("无法启动界面程序: ") + err.Error())
 	}
 	go cmd.Wait()
+	return nil
 }
+
+// BaseDir is the folder NextBox is installed in (where NextBox.exe is).
+func BaseDir() string { return NewApp().baseDir }

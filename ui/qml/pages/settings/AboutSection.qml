@@ -26,7 +26,7 @@ Column {
     ]
     readonly property var versions: [
         { name: "NextBox", what: I18n.t("客户端"), current: AppInfo.version, channel: "beta", status: status(update ? update.app : null), latest: update ? update.app.latest : "", url: update ? update.app.url : "", own: true },
-        { name: I18n.t("内核进程"), what: "nextbox-core", current: AppInfo.mock ? I18n.t("模拟数据") : Core.connected ? Core.version : I18n.t("未连接"), channel: "", status: "", latest: "", url: "", own: false },
+        { name: I18n.t("内核进程"), what: "NextBox.exe", current: AppInfo.mock ? I18n.t("模拟数据") : Core.connected ? Core.version : I18n.t("未连接"), channel: "", status: "", latest: "", url: "", own: false },
         { name: "sing-box", what: I18n.t("代理内核"), current: core && core.found ? core.version : core ? "" : "…", channel: core && core.channel ? core.channel : "",
           status: core && core.found && update && update.core.current ? status(update.core) : "", latest: update ? update.core.latest : "", url: update ? update.core.url : "", own: false },
         { name: "Qt", what: I18n.t("界面框架"), current: AppInfo.qtVersion, channel: "", status: "", latest: "", url: "", own: false }
@@ -94,7 +94,7 @@ Column {
                                     anchors.centerIn: parent
                                     spacing: 5
                                     NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: chip.modelData.icon; size: 13; color: chip.hovered ? Theme.accent : Theme.text2 }
-                                    NextboxText { text: chip.modelData.label; color: chip.hovered ? Theme.accent : Theme.text2; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold }
+                                    NextboxText { text: chip.modelData.label; color: chip.hovered ? Theme.accent : Theme.text2; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
                                 }
                             }
                         }
@@ -147,7 +147,7 @@ Column {
                         width: parent.width; height: 44
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { text: ver.modelData.name; font.weight: Font.DemiBold }
+                            NextboxText { text: ver.modelData.name; font.weight: Theme.semiBold }
                             NextboxText { text: ver.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                         }
                         Column {
@@ -178,7 +178,7 @@ Column {
                     visible: !!root.core && !!root.core.environment
                     width: parent.width; height: visible ? 36 : 0
                     Rectangle { width: parent.width; height: 1; color: Theme.line }
-                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("构建环境"); font.weight: Font.DemiBold }
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("构建环境"); font.weight: Theme.semiBold }
                     NextboxText { anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: parent.width - 90; horizontalAlignment: Text.AlignRight; text: root.core ? root.core.environment || "" : ""; color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint }
                 }
                 Flow {
@@ -213,7 +213,7 @@ Column {
                         required property int index
                         width: parent.width; height: 44
                         Rectangle { visible: env.index > 0; width: parent.width; height: 1; color: Theme.line }
-                        NextboxText { id: envLabel; anchors.verticalCenter: parent.verticalCenter; text: env.modelData.label; font.weight: Font.DemiBold }
+                        NextboxText { id: envLabel; anchors.verticalCenter: parent.verticalCenter; text: env.modelData.label; font.weight: Theme.semiBold }
                         NextboxText {
                             anchors { left: envLabel.right; leftMargin: 12; right: envOpen.visible ? envOpen.left : parent.right; rightMargin: envOpen.visible ? 4 : 0; verticalCenter: parent.verticalCenter }
                             horizontalAlignment: Text.AlignRight
@@ -265,7 +265,7 @@ Column {
                         Column {
                             x: 12; anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - 24 - lic.width - 8
-                            NextboxText { width: parent.width; text: part.modelData.name; font.weight: Font.DemiBold }
+                            NextboxText { width: parent.width; text: part.modelData.name; font.weight: Theme.semiBold }
                             NextboxText { width: parent.width; text: part.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                         }
                         NextboxBadge { id: lic; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: part.modelData.license; tone: "plain" }

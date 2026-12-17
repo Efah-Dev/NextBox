@@ -98,7 +98,7 @@ int main(int argc, char *argv[])
         qputenv("QSG_ATLAS_HEIGHT", "512");
     }
     QGuiApplication app(argc, argv);
-    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/NextBox/launcher/icon.ico")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/NextBox/assets/icon.ico")));
     app.setApplicationName(u"NextBox"_s);
     app.setOrganizationName(u"NextBox"_s);
     const QStringList args = app.arguments();
@@ -185,7 +185,7 @@ int main(int argc, char *argv[])
             if (arg.startsWith(u"--updated="_s) || arg == u"--update-failed"_s)
                 forward << arg;
         CoreClient::instance()->setCoreArgs(forward);
-        CoreClient::instance()->start(pipe, pipe.isEmpty() ? installDir + u"/nextbox-core.exe"_s : QString());
+        CoreClient::instance()->start(pipe, pipe.isEmpty() ? installDir + u"/NextBox.exe"_s : QString());
     }
     info->setUiFamily(family);
     info->setTextRendering(text);

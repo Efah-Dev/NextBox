@@ -42,7 +42,7 @@
 | | 2.7（main 分支） | 3.0 Beta（本分支） |
 |---|---|---|
 | 界面 | Vue 3，WebView2 渲染 | Qt Quick（QML），Direct3D 11 渲染 |
-| 进程 | 一个程序加 WebView2 的多个进程 | 内核进程 `nextbox-core.exe` + 界面进程 `NextBoxUi.exe` |
+| 进程 | 一个程序加 WebView2 的多个进程 | 主程序 `NextBox.exe`（内核进程）+ 界面进程 `runtime\NextBoxUi.exe` |
 | 界面与功能的连接 | Wails 绑定 | 命名管道上的 JSON 消息（`internal/ipc`） |
 | 关闭到托盘 | 界面常驻 | 界面进程保留，页面全部卸载并交还内存 |
 | 运行环境 | 需要 WebView2 Runtime | 自带 Qt 运行库，不依赖 WebView2 |
@@ -87,7 +87,7 @@ bash ui/run.sh --mock --dark --page nodes
 <summary>目录结构</summary>
 
 ```
-cmd/nextbox-core/        内核进程：应用的全部功能，通过命名管道向界面提供接口
+cmd/nextbox-core/        NextBox.exe（内核进程）：应用的全部功能，启动界面并通过命名管道向它提供接口
 cmd/nextbox-ctl/         命令行调用内核进程接口（调试用）
 cmd/genapi/              从 Go 源码生成 ui/qml/Api.qml
 cmd/nextbox-service/     NextBoxService.exe（服务模式）
@@ -98,7 +98,6 @@ internal/
   clash/ config/ store/ link/ sub/ core/ geo/ vault/ service/ sys/ …   与 main 分支相同
 ui/
   app/       C++：启动、内核连接、窗口边框与 Mica、托盘图标、节点列表模型
-  launcher/  NextBox.exe：启动内核进程的小程序
   qml/       界面：controls/ 控件，shell/ 标题栏、托盘菜单和对话框，pages/ 各页面与设置分区
   i18n/      界面文字的英文与繁体中文
   tools/     生成翻译表、设置搜索索引、图标和旗帜的脚本

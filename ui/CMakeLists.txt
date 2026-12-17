@@ -7,8 +7,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.8 REQUIRED COMPONENTS Quick QuickControls2 Svg)
 qt_standard_project_setup(REQUIRES 6.8)
 
-# The interface is runtime/NextBoxUi.exe, with Qt beside it; NextBox.exe
-# (launcher/) starts it from there. See launcher/launcher.c.
+# The interface is runtime/NextBoxUi.exe, with Qt beside it; NextBox.exe (the
+# core process, cmd/nextbox-core) starts it from there.
 qt_add_executable(NextBoxUi WIN32
     app/main.cpp
     app/appinfo.h app/appinfo.cpp
@@ -116,7 +116,7 @@ qt_add_qml_module(NextBoxUi
         qml/pages/PlaceholderPage.qml
     RESOURCES
         assets/paw.svg
-        launcher/icon.ico
+        assets/icon.ico
         ${NEXTBOX_FLAGS}
 )
 
@@ -133,9 +133,3 @@ endif()
 
 set_target_properties(NextBoxUi PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/runtime")
 
-# the launcher: plain C, linked statically, so that it needs nothing beside it
-add_executable(NextBox WIN32 launcher/launcher.c launcher/launcher.rc)
-target_link_options(NextBox PRIVATE -static -municode -s)
-add_dependencies(NextBox NextBoxUi)
-# no Qt code in it (and the resource compiler cannot take the generated include path, which has spaces)
-set_target_properties(NextBox PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

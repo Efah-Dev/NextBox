@@ -1,15 +1,17 @@
-// nextbox-core is NextBox without a window: the node list, the sing-box core
-// it runs, the tray icon, subscriptions, tests and backups, as a process of
-// its own. The interface (NextBox.exe, Qt) is another process and connects
-// over a pipe (internal/ipc); it can be closed while this one keeps the
-// connection up.
+// nextbox-core is NextBox.exe of the Qt version: NextBox without a window —
+// the node list, the sing-box core it runs, the tray icon, subscriptions,
+// tests and backups. The interface (runtime\NextBoxUi.exe, Qt) is another
+// process that this one starts and that connects over a pipe (internal/ipc);
+// it can be closed while this one keeps the connection up.
 //
-//	nextbox-core                 run (one per Windows user)
-//	nextbox-core --minimized     started by Windows: no window is asked for
-//	nextbox-core --no-window     started by the interface, which is open already
-//	nextbox-core --describe      print the methods the interface can call, as JSON
+//	NextBox                 run (one per Windows user) and open the window;
+//	                        when NextBox runs already, show its window
+//	NextBox --minimized     started by Windows: no window is asked for
+//	NextBox --no-window     started by the interface, which is open already
+//	NextBox --describe      print the methods the interface can call, as JSON
 //
-// Build with the tag nextbox_core, which leaves the Wails window out:
+// Build with the tag nextbox_core, which leaves the Wails window out
+// (ui/build-core.sh does it, with the icon; ui/package.sh names it NextBox.exe):
 //
 //	go build -tags nextbox_core -o build/bin/nextbox-core.exe ./cmd/nextbox-core
 package main
@@ -99,7 +101,18 @@ func main() {
 	}
 	if err := app.RunCore(o); err != nil {
 		if errors.Is(err, ipc.ErrRunning) {
-			os.Exit(3) // the interface connects to the core that is there
+			// NextBox runs already. Started by the user: its window is shown
+			// (the interface that is open comes to the front, or one opens
+			// and connects to the core that is there). Started by the
+			// interface or by Windows: nothing to do.
+			if !o.Minimised && !o.NoWindow {
+				if err := app.StartInterface(app.BaseDir()); err != nil {
+					sys.MessageBox("NextBox", err.Error())
+					os.Exit(1)
+				}
+				return
+			}
+			os.Exit(3)
 		}
 		log.Fatal(err)
 	}

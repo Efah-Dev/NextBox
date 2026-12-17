@@ -42,7 +42,7 @@ The interface of 2.7 is Wails + Vue, running in WebView2. In 3.0 the interface i
 | | 2.7 (main branch) | 3.0 Beta (this branch) |
 |---|---|---|
 | Interface | Vue 3, drawn by WebView2 | Qt Quick (QML), drawn with Direct3D 11 |
-| Processes | One program plus WebView2's processes | The core process `nextbox-core.exe` + the interface `NextBoxUi.exe` |
+| Processes | One program plus WebView2's processes | The program `NextBox.exe` (the core process) + the interface `runtime\NextBoxUi.exe` |
 | Between the two | Wails bindings | JSON messages over a named pipe (`internal/ipc`) |
 | Closed to the tray | The interface stays loaded | The interface process stays, its pages are unloaded and their memory given back |
 | Needs | WebView2 Runtime | Nothing: the Qt libraries come with it |
@@ -87,7 +87,7 @@ bash ui/run.sh --mock --dark --page nodes
 <summary>Layout</summary>
 
 ```
-cmd/nextbox-core/        The core process: everything the application does, offered to the interface over a named pipe
+cmd/nextbox-core/        NextBox.exe (the core process): everything the application does; it starts the interface and serves it over a named pipe
 cmd/nextbox-ctl/         Calls the core process from the command line (for debugging)
 cmd/genapi/              Generates ui/qml/Api.qml from the Go source
 cmd/nextbox-service/     NextBoxService.exe (service mode)
@@ -98,7 +98,6 @@ internal/
   clash/ config/ store/ link/ sub/ core/ geo/ vault/ service/ sys/ …   as on the main branch
 ui/
   app/       C++: start-up, the connection to the core, the window frame and Mica, the tray icon, the node list model
-  launcher/  NextBox.exe: the small program that starts the core process
   qml/       The interface: controls/, shell/ (title bar, tray menu, dialogs), pages/ (the pages and the settings sections)
   i18n/      English and Traditional Chinese for the interface's texts
   tools/     Scripts that generate the translation table, the settings search index, icons and flags

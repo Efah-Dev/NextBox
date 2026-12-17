@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Puts the runnable NextBox together in ui/dist:
 #
-#   NextBox.exe          the launcher
-#   nextbox-core.exe     the core process
+#   NextBox.exe          NextBox: the core process, which starts the interface
 #   core/                sing-box, libcronet, the service program
 #   runtime/             the interface (NextBoxUi.exe) with Qt's files
 #   licenses/, LICENSE, THIRD_PARTY_NOTICES.md
@@ -19,9 +18,8 @@ bash ./build-core.sh
 if [ -e "$OUT/config" ]; then echo "dist/config exists: remove it first (it is somebody's data)"; exit 1; fi
 rm -rf "$OUT"
 mkdir -p "$OUT/runtime" "$OUT/core"
-cp build/NextBox.exe "$OUT/"
+cp "$BIN/nextbox-core.exe" "$OUT/NextBox.exe"
 cp build/runtime/NextBoxUi.exe "$OUT/runtime/"
-cp "$BIN/nextbox-core.exe" "$OUT/"
 cp "$BIN/core/sing-box.exe" "$BIN/core/libcronet.dll" "$BIN/core/NextBoxService.exe" "$OUT/core/"
 windeployqt --release --qmldir qml --no-translations --no-system-d3d-compiler --no-opengl-sw \
   --skip-plugin-types qmltooling,generic,networkinformation,tls "$OUT/runtime/NextBoxUi.exe" >/dev/null

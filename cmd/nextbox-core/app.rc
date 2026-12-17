@@ -1,0 +1,28 @@
+// The resources of NextBox.exe: its icon and what Windows shows as its
+// properties. ui/build-core.sh compiles this into rsrc_windows_amd64.syso,
+// which the Go linker picks up; NEXTBOX_VERSION* come from its command line.
+1 ICON "../../build/windows/icon.ico"
+
+1 VERSIONINFO
+FILEVERSION NEXTBOX_VERSION_NUMBERS
+PRODUCTVERSION NEXTBOX_VERSION_NUMBERS
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "FileDescription", "NextBox"
+      VALUE "ProductName", "NextBox"
+      VALUE "OriginalFilename", "NextBox.exe"
+      VALUE "FileVersion", NEXTBOX_VERSION
+      VALUE "ProductVersion", NEXTBOX_VERSION
+      VALUE "LegalCopyright", "GPL-3.0-or-later"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

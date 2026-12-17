@@ -503,3 +503,14 @@ func AllowForeground() {
 	const anyProcess = ^uintptr(0) // ASFW_ANY
 	procAllowSetForegroundWindow.Call(anyProcess)
 }
+
+var procMessageBox = windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxW")
+
+// MessageBox shows an error in a window of Windows' own: for the few things
+// that go wrong before NextBox has a window to say them in.
+func MessageBox(title, text string) {
+	t, _ := windows.UTF16PtrFromString(title)
+	m, _ := windows.UTF16PtrFromString(text)
+	const mbIconError = 0x10
+	procMessageBox.Call(0, uintptr(unsafe.Pointer(m)), uintptr(unsafe.Pointer(t)), mbIconError)
+}
