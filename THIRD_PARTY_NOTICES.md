@@ -52,8 +52,7 @@ The interface of the 3.0 Beta (`ui/`, packaged in `runtime/`) uses the following
 | winpthreads (`libwinpthread-1.dll`) | MIT and BSD-3-Clause | Unmodified, in `runtime/` |
 | Twemoji flag artwork (`ui/assets/flags/*.svg`, drawn from the colour layers of the Twemoji Country Flags font by `ui/tools/gen-flags.mjs`) | CC-BY-4.0, Copyright Twitter, Inc and other contributors | Compiled into `NextBoxUi.exe` |
 | OpenCC conversion tables through opencc-js (the Traditional Chinese of the interface's texts is converted from the Simplified text when the translation table is built) | Apache-2.0 | Build time only; the converted texts are in `ui/i18n/strings.json` |
-
-The Qt interface does not bundle Noto Sans SC: it uses the font when the system has it.
+| Noto Sans SC (`runtime/fonts/NotoSansSC-VF.ttf`, the interface's font, loaded only where Windows does not have it) | SIL Open Font License 1.1 | Unmodified, as a file of its own |
 
 ## Rule-set data
 

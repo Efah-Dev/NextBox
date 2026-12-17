@@ -48,7 +48,7 @@ Column {
                 NextboxButton { text: I18n.t("保存"); kind: "primary"; enabled: !root.working; onClicked: root.run(Api.saveWebDAV(root.current()), function () { Session.notice(I18n.t("WebDAV 设置已保存"), "success") }) }
                 NextboxButton { text: I18n.t("测试连接"); enabled: !root.working && url.text.trim() !== ""; onClicked: root.run(Api.testWebDAV(root.current()), function () { Session.notice(I18n.t("连接成功"), "success") }) }
                 NextboxButton { text: I18n.t("立即备份"); enabled: !root.working && url.text.trim() !== ""; onClicked: root.run(Api.saveWebDAV(root.current()).then(() => Api.webDAVBackupNow()), function (m) { Session.notice(m, "success"); root.load() }) }
-                NextboxButton { text: I18n.t("查看服务器上的备份"); enabled: !root.working && url.text.trim() !== ""; onClicked: root.run(Api.webDAVList(), function (l) { root.files = l; if (!l.length) Session.notice(I18n.t("服务器上还没有备份"), "info") }) }
+                NextboxButton { text: I18n.t("查看服务器上的备份"); enabled: !root.working && url.text.trim() !== ""; onClicked: root.run(Api.webDAVList(), function (l) { root.files = l || []; if (!l.length) Session.notice(I18n.t("服务器上还没有备份"), "info") }) }
             }
         }
     }
@@ -68,8 +68,8 @@ Column {
                     last: index === root.files.length - 1
                     NextboxButton {
                         small: true; text: I18n.t("恢复")
-                        onClicked: root.run(Api.webDAVRestore(modelData.name).then(r => Api.importBackup(r.path, { nodes: true, rules: true, appearance: true, settings: true, password: r.password || "", replace: true })),
-                                            function (m) { Session.notice(m, "success") })
+                        // downloaded, then handed to 数据与备份, where what it holds is shown before anything is taken
+                        onClicked: root.run(Api.webDAVRestore(modelData.name), function (r) { Session.backupPassword = r.password || ""; Session.backupFile = r.path; Session.settingsSection = "backup" })
                     }
                 }
             }

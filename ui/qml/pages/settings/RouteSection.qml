@@ -14,7 +14,7 @@ Column {
     readonly property var rules: Session.settings.rules || []
     readonly property var scenes: Session.settings.scenes || []
     property var policies: []
-    Component.onCompleted: if (!AppInfo.mock) { Api.getPolicies().then(p => policies = p, function () {}); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
+    Component.onCompleted: if (!AppInfo.mock) { Api.getPolicies().then(p => policies = p || [], function () {}); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
 
     function targetOptions(withBlock) {
         var out = [{ value: "proxy", label: I18n.t("当前节点") }, { value: "direct", label: I18n.t("直连") }]
@@ -128,11 +128,37 @@ Column {
     Timer { interval: 500; running: true; onTriggered: root.takeTry() }
     Connections { target: Session; function onTryHostChanged() { root.takeTry() } }
     function probe(what) {
-        if (what === "setcheck") { editSet(-1); setName.text = "流媒体"; setDialog.texts = { url: "https://example.com/rules/media.srs\nhttps://example.com/rules/extra.yaml" }; setDialog.shown = ["url"]; Qt.callLater(function () { setDialog.checkAll(["https://example.com/rules/media.srs", "https://example.com/rules/extra.yaml"]) }) }
+        if (what === "path") {
+            Session.patch({ routeMode: "rule", blockAds: true, routeHideOff: false, tunExclude: "100.64.0.0/10", rules: [{ kind: "ads", values: [], target: "" }, { kind: "scene", values: ["ai"], target: "" }, { kind: "scene", values: ["media"], target: "" }, { kind: "suffix", values: ["example.com"], target: "direct", name: "公司" }, { kind: "scene", values: ["cn"], target: "" }],
+                            scenes: [{ id: "cn", enabled: true, target: "direct" }, { id: "ai", enabled: true, target: "proxy", only: ["claude"] }, { id: "media", enabled: false, target: "proxy" }] })
+            tryField.text = "claude.ai"; tryRoute(tryField.text)
+        }
+        else if (what === "only") onlyDialog.ask("ai", "AI 服务")
+        else if (what === "setcheck") { editSet(-1); setName.text = "流媒体"; setDialog.texts = { url: "https://example.com/rules/media.srs\nhttps://example.com/rules/extra.yaml" }; setDialog.shown = ["url"]; Qt.callLater(function () { setDialog.checkAll(["https://example.com/rules/media.srs", "https://example.com/rules/extra.yaml"]) }) }
         else if (what === "proc") procPicker.ask(["steam.exe"])
         else if (what === "try") { tryField.text = "chat.openai.com"; tryRoute(tryField.text) }
         else if (what === "reset") ask.ask(I18n.t("恢复默认分流规则"), I18n.t("会删除你添加的所有规则，常用场景和步骤顺序恢复成刚安装时的样子（只开启「绕过中国大陆」）。路由模式、屏蔽广告开关和分组代理不受影响。"), I18n.t("恢复默认"), root.resetRules)
     }
+    // ---- the path as 2.7 shows it: numbered steps, the fixed first one, steps that are off hidden on request
+    readonly property bool hideOff: !!Session.settings.routeHideOff
+    readonly property int offCount: rules.filter((r, i) => !describe(r, i).on).length
+    readonly property var excludedRanges: String(Session.settings.tunExclude || "").split("\n").map(l => l.split("#")[0].trim()).filter(l => l)
+    // the number a step shows: the fixed first step is 1, hidden steps are not counted
+    function stepNo(index) {
+        var n = 2
+        for (var i = 0; i < index; i++) if (!hideOff || describe(rules[i], i).on) n++
+        return n
+    }
+    readonly property int stepCount: 2 + rules.filter((r, i) => !hideOff || describe(r, i).on).length
+    // where the tried address was caught: "excluded", "private", "final", or the index of the step
+    function hitAt(index, d) {
+        var m = match
+        if (!m) return false
+        if (m.source === "scene") return d.kind === "scene" && d.scene === m.scene
+        return (m.source === "rule" || m.source === "ads") && m.index === index
+    }
+    // the services a scene can be narrowed to (AI 服务: only Claude)
+    readonly property var sceneServices: ({ ai: ["chatgpt", "claude", "gemini", "perplexity", "copilot", "grok", "poe"], media: ["youtube", "netflix", "disney", "spotify", "hbo", "primevideo", "tiktok"] })
     function targetLabel(t) {
         var o = targetOptions(true).find(x => x.value === t)
         return o ? o.label : t
@@ -172,6 +198,13 @@ Column {
             title: I18n.t("路由路径")
             width: parent.width; height: implicitHeight
             actions: [
+                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.tf("共 {0} 步", root.stepCount); color: Theme.text3; font.pixelSize: Theme.fsSmall },
+                NextboxButton {
+                    visible: root.offCount > 0
+                    small: true; kind: "ghost"; icon: root.hideOff ? "eye" : "eye-off"
+                    text: root.hideOff ? I18n.tf("已隐藏 {0} 个", root.offCount) : I18n.t("隐藏未开启的步骤")
+                    onClicked: Session.patch({ routeHideOff: !root.hideOff })
+                },
                 NextboxButton { small: true; icon: "layers"; text: I18n.t("新建规则集"); onClicked: root.editSet(-1) },
                 NextboxButton { kind: "primary"; small: true; icon: "plus"; text: I18n.t("添加规则"); onClicked: root.editRule(-1) }
             ]
@@ -185,9 +218,21 @@ Column {
                     property color dot: Theme.accent
                     property bool first: false
                     property bool lastOne: false
+                    property string no            // the step's number, in place of the dot
+                    property bool hit: false      // the tried address was caught here
                     width: 28; height: parent.height
                     Rectangle { x: 13; y: first ? parent.height / 2 : 0; width: 2; height: lastOne ? parent.height / 2 : parent.height - y; color: Theme.line }
-                    Rectangle { x: 8; anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; radius: 6; color: Theme.card; border.width: 3; border.color: parent.dot }
+                    Rectangle { visible: parent.no === ""; x: 8; anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; radius: 6; color: Theme.card; border.width: 3; border.color: parent.dot }
+                    Rectangle {
+                        visible: parent.no !== ""
+                        x: 4; anchors.verticalCenter: parent.verticalCenter
+                        width: 20; height: 20; radius: 10
+                        color: parent.hit ? parent.dot : Theme.card
+                        border.width: 2
+                        border.color: parent.dot
+                        Behavior on color { ColorAnimation { duration: Motion.base } }
+                        NextboxText { anchors.centerIn: parent; text: parent.parent.no; color: parent.parent.hit ? Theme.white : Theme.text2; font.pixelSize: 10; font.weight: Font.Bold }
+                    }
                 }
 
                 Item {
@@ -197,6 +242,46 @@ Column {
                     NextboxText { x: 100; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自上而下匹配，命中第一步后不再往下"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
                 }
 
+                // ---- what never reaches the rules: the ranges kept out of the TUN
+                Item {
+                    visible: root.excludedRanges.length > 0
+                    width: parent.width; height: visible ? 54 : 0
+                    Node { dot: Theme.text3 }
+                    Rectangle {
+                        x: 34; y: 4; width: parent.width - 34; height: 46
+                        radius: Theme.radiusSm + 2
+                        color: Theme.fill
+                        border.width: 1; border.color: root.match && root.match.source === "excluded" ? Theme.accent : Theme.stroke
+                        NextboxIcon { id: exIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "tun"; size: 15; color: Theme.text2 }
+                        Column {
+                            anchors { left: exIcon.right; leftMargin: 10; right: exTo.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            spacing: 1
+                            NextboxText { text: I18n.t("TUN 排除网段"); font.weight: Font.DemiBold }
+                            NextboxText { width: parent.width; text: root.excludedRanges.slice(0, 3).join("  ") + (root.excludedRanges.length > 3 ? I18n.tf(" 等 {0} 个", root.excludedRanges.length) : ""); color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint }
+                        }
+                        NextboxText { id: exTo; anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: Session.settings.tunEnabled ? I18n.t("Windows 路由") : I18n.t("直连"); color: Theme.text2; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+                    }
+                }
+                // ---- step 1, fixed: the local network and this computer
+                Item {
+                    width: parent.width; height: 54
+                    Node { dot: Theme.good; no: "1"; hit: !!root.match && root.match.source === "private" }
+                    Rectangle {
+                        x: 34; y: 4; width: parent.width - 34; height: 46
+                        radius: Theme.radiusSm + 2
+                        color: Theme.fill
+                        border.width: 1; border.color: root.match && root.match.source === "private" ? Theme.accent : Theme.stroke
+                        NextboxIcon { id: lanLock; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "lock"; size: 13; color: Theme.text3; Accessible.name: I18n.t("固定在第一步") }
+                        Column {
+                            anchors { left: lanLock.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            spacing: 1
+                            NextboxText { text: I18n.t("局域网和本机地址"); font.weight: Font.DemiBold }
+                            NextboxText { text: I18n.t("192.168.x.x、10.x.x.x、127.0.0.1 等"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                        }
+                        NextboxText { anchors { right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter } text: I18n.t("直连"); color: Theme.good; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+                    }
+                }
+
                 Repeater {
                     model: root.rules
                     Item {
@@ -204,16 +289,21 @@ Column {
                         required property var modelData
                         required property int index
                         readonly property var d: root.describe(modelData, index)
+                        readonly property bool hit: root.hitAt(index, d)
+                        readonly property bool shownStep: d.on || !root.hideOff
+                        // which of the scene's services it covers, when it can be narrowed
+                        readonly property var choice: d.kind === "scene" && root.sceneServices[d.scene] ? (root.sceneOf(d.scene).only || []) : null
                         width: path.width
-                        height: 54
-                        Node { dot: !step.d.on ? Theme.text3 : step.d.target === "direct" ? Theme.good : step.d.target === "block" ? Theme.bad : Theme.accent }
+                        visible: shownStep
+                        height: shownStep ? 54 : 0
+                        Node { no: String(root.stepNo(step.index)); hit: step.hit; dot: !step.d.on ? Theme.text3 : step.d.target === "direct" ? Theme.good : step.d.target === "block" ? Theme.bad : Theme.accent }
                         HoverHandler { id: hover }
                         Rectangle {
                             x: 34; y: 4; width: parent.width - 34; height: 46
                             radius: Theme.radiusSm + 2
-                            color: hover.hovered ? Theme.fillHover : Theme.fill
+                            color: step.hit ? Theme.accentSoft : hover.hovered ? Theme.fillHover : Theme.fill
                             Behavior on color { ColorAnimation { duration: Motion.fast } }
-                            border.width: 1; border.color: Theme.stroke
+                            border.width: 1; border.color: step.hit ? Theme.accent : Theme.stroke
                             opacity: step.d.on ? 1 : 0.6
                             Column {
                                 x: 12; anchors.verticalCenter: parent.verticalCenter
@@ -226,6 +316,14 @@ Column {
                                 id: controls
                                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                                 spacing: 6
+                                // 全部服务, or the ones this scene is narrowed to
+                                NextboxButton {
+                                    visible: step.choice !== null && step.d.on
+                                    small: true; iconAfter: "down"
+                                    text: !step.choice || step.choice.length === 0 ? I18n.t("全部服务") : step.choice.length === 1 ? (Data.services[step.choice[0]] || step.choice[0]) : I18n.tf("{0} 个服务", step.choice.length)
+                                    Accessible.description: I18n.t("只让选中的服务走这个场景")
+                                    onClicked: onlyDialog.ask(step.d.scene, step.d.title)
+                                }
                                 NextboxButton { visible: hover.hovered; kind: "ghost"; small: true; icon: "up"; enabled: step.index > 0; Accessible.name: I18n.t("上移"); onClicked: root.move(step.index, -1) }
                                 NextboxButton { visible: hover.hovered; kind: "ghost"; small: true; icon: "down"; enabled: step.index < root.rules.length - 1; Accessible.name: I18n.t("下移"); onClicked: root.move(step.index, 1) }
                                 NextboxButton {
@@ -267,7 +365,7 @@ Column {
 
                 Item {
                     width: parent.width; height: 54
-                    Node { lastOne: true; dot: (Session.settings.finalTarget || "proxy") === "direct" ? Theme.good : Theme.accent }
+                    Node { lastOne: true; no: String(root.stepCount); hit: !!root.match && root.match.source === "final"; dot: (Session.settings.finalTarget || "proxy") === "direct" ? Theme.good : Theme.accent }
                     Rectangle {
                         x: 34; y: 4; width: parent.width - 34; height: 46
                         radius: Theme.radiusSm + 2
@@ -363,6 +461,57 @@ Column {
     ProcessPicker {
         id: procPicker
         onChosen: names => { var t = addValues.text.replace(/[\s,]+$/, ""); addValues.text = (t ? t + "\n" : "") + names.join("\n") }
+    }
+    // 只让选中的服务走这个场景: all of them ticked means the whole category
+    NextboxDialog {
+        id: onlyDialog
+        property string scene
+        property var picked: []
+        readonly property var all: root.sceneServices[scene] || []
+        function ask(id, name) {
+            scene = id
+            title = name
+            var only = root.sceneOf(id).only || []
+            picked = only.length ? only.slice() : (root.sceneServices[id] || []).slice()
+            open()
+        }
+        function flip(id) { var l = picked.slice(), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.push(id); picked = l }
+        width: 380
+        confirmText: I18n.t("保存")
+        confirmEnabled: picked.length > 0
+        onConfirmed: { var p = picked.length === all.length ? [] : all.filter(s => picked.indexOf(s) >= 0); close(); root.setScene(scene, { only: p }) }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: I18n.t("只让选中的服务走这个场景") + I18n.t("；全部勾选即整个分类。") }
+        Grid {
+            width: parent.width
+            columns: 2
+            columnSpacing: 8
+            rowSpacing: 4
+            Repeater {
+                model: onlyDialog.all
+                Item {
+                    id: svc
+                    required property string modelData
+                    readonly property bool on: onlyDialog.picked.indexOf(modelData) >= 0
+                    width: (parent.width - 8) / 2; height: 32
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: Data.services[modelData] || modelData
+                    Accessible.checked: on
+                    HoverHandler { id: svcHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: onlyDialog.flip(svc.modelData) }
+                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: svc.on ? Theme.accentSoft : svcHover.hovered ? Theme.hover : Theme.fill }
+                    Rectangle {
+                        id: svcBox
+                        x: 8; anchors.verticalCenter: parent.verticalCenter
+                        width: 16; height: 16; radius: 5
+                        color: svc.on ? Theme.accent : "transparent"
+                        border.width: svc.on ? 0 : 1.5
+                        border.color: Theme.text3
+                        NextboxIcon { visible: svc.on; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
+                    }
+                    NextboxText { anchors { left: svcBox.right; leftMargin: 8; verticalCenter: parent.verticalCenter } text: Data.services[svc.modelData] || svc.modelData }
+                }
+            }
+        }
     }
     NextboxDialog {
         id: ask

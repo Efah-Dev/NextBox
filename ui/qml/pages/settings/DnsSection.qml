@@ -10,11 +10,12 @@ Column {
     property bool customDns: false
     readonly property string directMode: { var d = Session.settings.directDns || ""; return customDns ? "custom" : !d || d === defaultDirect ? "doh" : d === "local" ? "local" : "custom" }
     function probe(what) {
+        if (what === "subdns") { subDns.sample = [{ id: 1, name: "机场 A", url: "x", suggestedDns: { resolver: "223.5.5.5", remote: "https://dns.example.com/dns-query" } }, { id: 2, name: "机场 B", url: "x", dns: { resolver: "10.0.0.53" } }, { id: 3, name: "机场 C", url: "x" }]; return }
         if (what !== "hits") return
         Session.settings = Object.assign({}, Session.settings, { dnsOverrides: [{ domains: ["corp.example.com"], server: "10.0.0.53" }, { domains: ["node.example.net"], ips: ["203.0.113.7"] }] })
         overrides.hits = [{ count: 0, names: [] }, { count: 3, names: ["hk.node.example.net", "jp.node.example.net"] }]
     }
-    function loadPath() { if (!AppInfo.mock) Api.dnsPath(Session.settings).then(function (p) { path = p; pathError = "" }, function (e) { path = []; pathError = e.message }) }
+    function loadPath() { if (!AppInfo.mock) Api.dnsPath(Session.settings).then(function (p) { path = p || []; pathError = "" }, function (e) { path = []; pathError = e.message }) }
     Component.onCompleted: loadPath()
     Connections { target: Session; function onSettingsChanged() { dnsRoot.loadPath() } }
     function stepText(s) {
@@ -69,7 +70,17 @@ Column {
         Component.onCompleted: countHits()
         function save(next) { Session.patch({ dnsOverrides: next }) }
         function copy() { return JSON.parse(JSON.stringify(list)) }
-        actions: NextboxButton { kind: "primary"; small: true; icon: "plus"; text: I18n.t("添加"); onClicked: { ovDomains.text = ""; ovServer.text = ""; ovIps.text = ""; ovKind.value = "server"; ovProxy.checked = false; ovDialog.open() } }
+        actions: NextboxButton { kind: "primary"; small: true; icon: "plus"; text: I18n.t("添加"); onClicked: overrides.edit(-1) }
+        function edit(i) {
+            var o = i >= 0 ? list[i] : null
+            ovDialog.index = i
+            ovDomains.text = o ? (o.domains || []).join(", ") : ""
+            ovServer.text = o && o.server ? o.server : ""
+            ovIps.text = o && o.ips ? o.ips.join(", ") : ""
+            ovKind.value = o && o.ips && o.ips.length ? "ips" : "server"
+            ovProxy.on = !!(o && o.viaProxy)
+            ovDialog.open()
+        }
         Column {
             width: parent.width
             NextboxText { visible: overrides.list.length === 0; width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; text: I18n.t("没有覆盖。可以让公司内网域名使用内网 DNS，或给某个域名指定固定的 IP。"); bottomPadding: 4 }
@@ -83,6 +94,7 @@ Column {
                     hint: (modelData.ips && modelData.ips.length ? I18n.t("固定地址 ") + modelData.ips.join(", ") : "DNS " + modelData.server + (modelData.viaProxy ? I18n.t("（经代理查询）") : "")) + (modelData.from ? I18n.t(" · 来自订阅") : "")
                           + (overrides.hits[index] && overrides.hits[index].count ? " · " + I18n.tf("含 {0} 个节点", overrides.hits[index].count) + "（" + I18n.t("也用来解析这些节点的服务器地址：") + " " + (overrides.hits[index].names || []).join("、") + (overrides.hits[index].count > (overrides.hits[index].names || []).length ? I18n.t(" 等") : "") + "）" : "")
                     last: index === overrides.list.length - 1
+                    NextboxButton { kind: "ghost"; small: true; icon: "edit"; anchors.verticalCenter: parent.verticalCenter; Accessible.name: I18n.t("编辑"); onClicked: overrides.edit(ov.index) }
                     NextboxSwitch { checked: !ov.modelData.disabled; anchors.verticalCenter: parent.verticalCenter; onToggled: on => { var l = overrides.copy(); l[ov.index].disabled = !on; overrides.save(l) } }
                     NextboxButton { kind: "ghost"; small: true; icon: "trash"; anchors.verticalCenter: parent.verticalCenter; Accessible.name: I18n.t("删除"); onClicked: { var l = overrides.copy(); l.splice(ov.index, 1); overrides.save(l) } }
                 }
@@ -90,8 +102,9 @@ Column {
         }
         NextboxDialog {
             id: ovDialog
-            title: I18n.t("添加域名覆盖")
-            confirmText: I18n.t("添加")
+            property int index: -1
+            title: index >= 0 ? I18n.t("编辑 DNS 复写") : I18n.t("添加 DNS 复写")
+            confirmText: index >= 0 ? I18n.t("保存") : I18n.t("添加")
             confirmEnabled: ovDomains.text.trim() !== "" && (ovKind.value === "server" ? ovServer.text.trim() !== "" : ovIps.text.trim() !== "")
             NextboxText { text: I18n.t("域名（多个用逗号分隔）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
             NextboxTextField { id: ovDomains; width: parent.width; mono: true; placeholder: "corp.example.com" }
@@ -108,6 +121,7 @@ Column {
                 spacing: 8
                 NextboxSwitch { id: ovProxy; property bool on: false; checked: on; onToggled: v => on = v }
                 NextboxText { text: I18n.t("经代理查询"); anchors.verticalCenter: parent.verticalCenter }
+                NextboxText { text: I18n.t("机场提供的解锁 DNS 一般需要打开"); anchors.verticalCenter: parent.verticalCenter; color: Theme.text3; font.pixelSize: Theme.fsFaint }
             }
             NextboxTextField { id: ovIps; visible: ovKind.value === "ips"; width: parent.width; mono: true; placeholder: "192.0.2.10, 2001:db8::10" }
             onConfirmed: {
@@ -115,9 +129,84 @@ Column {
                 var item = { domains: split(ovDomains.text) }
                 if (ovKind.value === "server") { item.server = ovServer.text.trim(); if (ovProxy.on) item.viaProxy = true }
                 else item.ips = split(ovIps.text)
-                var l = overrides.copy(); l.push(item); overrides.save(l)
+                var l = overrides.copy()
+                if (index >= 0) { if (l[index].disabled) item.disabled = true; if (l[index].from) item.from = l[index].from; l[index] = item } else l.push(item)
+                overrides.save(l)
                 close()
             }
+        }
+    }
+
+    // 订阅专属 DNS: the DNS a subscription names (read when it is added or
+    // updated) is used for its own nodes; each subscription has a switch, and
+    // a DNS of one's own can be typed in with 编辑.
+    NextboxCard {
+        id: subDns
+        title: I18n.t("订阅专属 DNS")
+        width: parent.width; height: implicitHeight
+        readonly property var subs: AppInfo.mock ? subDns.sample : Session.groupList.filter(g => !!g.url)
+        property var sample: []
+        function filled(d) { return !!(d && (d.remote || d.resolver)) }
+        // nothing set and not switched off: the server it names resolves its node names by itself
+        function auto(g) { return !filled(g.dns) && !g.noSubDns && filled(g.suggestedDns) }
+        function addrs(d) { return [d.remote ? I18n.tf("远程 {0}", d.remote) : "", d.resolver ? I18n.tf("节点域名 {0}", d.resolver) : ""].filter(x => x) }
+        function status(g) {
+            if (filled(g.dns)) {
+                var lines = addrs(g.dns)
+                if (g.suggestedDns && g.suggestedDns.remote && !g.dns.remote) lines.push(I18n.tf("订阅提供的远程 {0} 未使用", g.suggestedDns.remote))
+                return { text: g.clash && (g.clash.subDns || g.clash.subRemote) ? I18n.t("使用订阅自带的 DNS") : I18n.t("手动设置"), lines: lines, on: true }
+            }
+            if (auto(g)) return { text: I18n.t("自动使用订阅自带的 DNS 解析节点"), lines: [I18n.tf("节点域名 {0}", g.suggestedDns.resolver || g.suggestedDns.remote || "")], on: true }
+            if (filled(g.suggestedDns)) return { text: I18n.t("订阅提供了 DNS，未使用"), lines: addrs(g.suggestedDns), on: false }
+            return { text: I18n.t("订阅没有提供，使用全局 DNS"), lines: [], on: false }
+        }
+        function edit(g) {
+            subDnsDialog.group = g
+            sdRemote.text = g.dns && g.dns.remote ? g.dns.remote : ""
+            sdResolver.text = g.dns && g.dns.resolver ? g.dns.resolver : ""
+            subDnsDialog.open()
+        }
+        function toggle(g, on) {
+            if (on && !filled(g.suggestedDns)) { edit(g); return }
+            Api.useSubscriptionDNS(g.id, on).catch(Session.fail)
+        }
+        Column {
+            width: parent.width
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; bottomPadding: 6; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: I18n.t("订阅自带的 DNS，仅用于其节点；机场的私有 DNS 填这里") }
+            NextboxText { visible: subDns.subs.length === 0; text: I18n.t("还没有添加订阅"); color: Theme.text3; bottomPadding: 4 }
+            Repeater {
+                model: subDns.subs
+                NextboxSettingRow {
+                    id: sd
+                    required property var modelData
+                    required property int index
+                    readonly property var st: subDns.status(modelData)
+                    label: Session.groupName(modelData)
+                    hint: sd.st.text + (sd.st.lines.length ? "\n" + sd.st.lines.join(" · ") : "")
+                    last: index === subDns.subs.length - 1
+                    NextboxButton { kind: "ghost"; small: true; text: I18n.t("编辑"); anchors.verticalCenter: parent.verticalCenter; onClicked: subDns.edit(sd.modelData) }
+                    NextboxSwitch {
+                        visible: subDns.filled(sd.modelData.dns) || subDns.filled(sd.modelData.suggestedDns)
+                        anchors.verticalCenter: parent.verticalCenter
+                        checked: sd.st.on
+                        Accessible.name: Session.groupName(sd.modelData)
+                        onToggled: on => subDns.toggle(sd.modelData, on)
+                    }
+                }
+            }
+        }
+        NextboxDialog {
+            id: subDnsDialog
+            property var group: null
+            width: 480
+            title: group ? I18n.tf("订阅专属 DNS：{0}", Session.groupName(group)) : ""
+            confirmText: I18n.t("保存")
+            onConfirmed: { var g = group; close(); Api.setGroupDNS(g.id, sdRemote.text.trim(), sdResolver.text.trim()).then(function () { Session.notice(I18n.t("已保存"), "success") }, Session.fail) }
+            NextboxText { text: I18n.t("专属远程 DNS（留空用全局的远程 DNS）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            NextboxTextField { id: sdRemote; width: parent.width; mono: true; placeholder: "https://dns.example.com/dns-query" }
+            NextboxText { text: I18n.t("节点域名解析 DNS（留空用直连 DNS）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            NextboxTextField { id: sdResolver; width: parent.width; mono: true; placeholder: "10.0.0.53" }
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("只用于这个订阅的节点：连接它的节点时代替远程 DNS，并用来解析它的节点地址。手动设置后，更新订阅不会再覆盖。") }
         }
     }
 

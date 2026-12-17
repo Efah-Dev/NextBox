@@ -59,7 +59,7 @@ The Go code is shared with the main branch (subscriptions, config generation, ru
 
 - Every page passes the automated checks with sample data; the main pages were also checked against a real core.
 - Not yet tried widely across graphics cards, scale factors and refresh rates: text rendering and the smoothness of animations may differ from one machine to another.
-- The interface uses Noto Sans SC when it is installed, the system's default font otherwise.
+- The interface's font is Noto Sans SC: Windows 11 has it, elsewhere the copy that comes with the package is used.
 - The Beta has a NextBox service of its own and can be installed beside the stable version. Its data is in the `config` folder next to the program, apart from the stable version's.
 
 ## Building from source

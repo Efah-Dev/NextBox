@@ -141,7 +141,39 @@ Rectangle {
         }
     }
 
+    // a new version: offered, being downloaded (with how far), or ready to install; a click opens the update dialog
+    NextboxPressable {
+        id: updPill
+        readonly property string phase: Session.updateState.phase || ""
+        readonly property int percent: Session.updateState.total > 0 ? Math.round((Session.updateState.done || 0) / Session.updateState.total * 100) : 0
+        visible: phase === "downloading" || phase === "ready" || (!!Session.updateInfo && !!Session.updateInfo.latest)
+        anchors { right: winButtons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+        width: pillRow.implicitWidth + 20; height: 26
+        activeFocusOnTab: false
+        Accessible.name: I18n.t("更新 NextBox")
+        onClicked: Session.updateWanted()
+        Rectangle {
+            anchors.fill: parent; radius: 13
+            color: Qt.rgba(1, 1, 1, updPill.hovered ? 0.30 : 0.20)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.35)
+            clip: true
+            // how far the download is
+            Rectangle { visible: updPill.phase === "downloading"; anchors.bottom: parent.bottom; x: 0; width: parent.width * updPill.percent / 100; height: 2; color: Theme.white; Behavior on width { NumberAnimation { duration: Motion.base } } }
+        }
+        Row {
+            id: pillRow
+            anchors.centerIn: parent
+            spacing: 5
+            NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: updPill.phase === "ready" ? "refresh" : "download"; size: 13; color: Theme.white }
+            NextboxText {
+                text: updPill.phase === "downloading" ? (Session.updateState.total > 0 ? updPill.percent + "%" : I18n.t("下载中")) : updPill.phase === "ready" ? I18n.t("重启更新") : Session.updateInfo ? I18n.tf("新版本 {0}", Session.updateInfo.latest) : ""
+                color: Theme.white; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold
+            }
+        }
+    }
     Row {
+        id: winButtons
         anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
         Repeater {
             model: [

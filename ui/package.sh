@@ -39,6 +39,11 @@ for f in qtiff qicns qtga qwbmp; do rm -f "$OUT/runtime/imageformats/$f.dll"; do
 for lib in Qt6QuickNativeStyle; do
   if ! grep -l -a "$lib.dll" "$OUT"/runtime/*.exe "$OUT"/runtime/*.dll "$OUT"/runtime/qml -r 2>/dev/null | grep -v "/$lib.dll" | grep -q .; then rm -f "$OUT/runtime/$lib.dll"; fi
 done
+# the interface's font, for computers that do not have it (Windows 10); taken from this one, which does
+FONT=/c/Windows/Fonts/NotoSansSC-VF.ttf
+if [ ! -f "$FONT" ]; then echo "missing $FONT: the package would have no font of its own"; exit 1; fi
+mkdir -p "$OUT/runtime/fonts"
+cp "$FONT" "$OUT/runtime/fonts/"
 # the licence texts of what is in the package, and the notices that list them
 mkdir -p "$OUT/licenses"
 cp licenses/* "$OUT/licenses/"

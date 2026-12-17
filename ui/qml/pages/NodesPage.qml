@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import NextBox
 import "../Format.js" as Format
 
@@ -33,6 +34,15 @@ Item {
         else if (what === "nodemenu") { nodeMenu.id = 2; nodeMenu.name = "Hong Kong 01"; nodeMenu.host = "node2.example.net"; nodeMenu.openAt(root, 520, 200) }
         else if (what === "task") { Session.testKind = "url"; Session.testTotal = 1000; Session.testDone = 372; Session.testNames = ({ 5: "Taipei 01" }); Session.testCurrent = 5; Session.testActive = 16; Session.testGroup = ""; Session.testing = true; nodes.setBusy(5, 1); nodes.setBusy(6, 3); nodes.setBusy(7, 3) }
         else if (what === "newnode") nodeEditor.create()
+        // sample nodes (documentation addresses) into the open group, for trying the list against a real core
+        else if (what === "seedgroup") Api.addGroup("Sample B").catch(Session.fail)
+        else if (what === "seed") Session.importNodes(["vless://11111111-2222-3333-4444-555555555555@hk01.example.net:443?security=reality&pbk=SbVKOEMjK0sIlbwg4akyBg5mL5KZwwB-ed4eEE7YnRc&sid=abcd1234&sni=www.example.com&fp=chrome&type=tcp&flow=xtls-rprx-vision#Hong%20Kong%2001",
+                                                       "trojan://sample@jp01.example.net:443?type=ws&path=%2Fws&host=jp01.example.net&sni=jp01.example.net#Tokyo%2001",
+                                                       "hysteria2://sample@sg01.example.net:443?sni=sg01.example.net#Singapore%2001",
+                                                       "ss://YWVzLTI1Ni1nY206c2FtcGxl@us01.example.net:8388#Los%20Angeles%2001"].join("\n"))
+        else if (what.indexOf("find:") === 0) { root.query = what.slice(5); search.text = root.query }
+        else if (what === "editnode") nodeEditor.edit({ id: 5, groupId: 1, name: "Tokyo 01", type: "hysteria2", interface: "", outbound: { type: "hysteria2", server: "tokyo01.example.net", server_port: 443, password: "sample", obfs: { type: "salamander", password: "sample" }, tls: { enabled: true, server_name: "tokyo01.example.net", alpn: ["h3"] } } })
+        else if (what === "editnaive") nodeEditor.edit({ id: 6, groupId: 1, name: "Seoul 01", type: "naive", interface: "", outbound: { type: "naive", server: "seoul01.example.net", server_port: 443, username: "user", password: "sample", extra_headers: { "X-Client": "nextbox" }, tls: { enabled: true } } })
         else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I18n.t("可用") + " · US", kind: "good" }, { name: "Disney+", text: I18n.t("不可用"), kind: "bad" }, { name: "YouTube Premium", text: I18n.t("可用") + " · JP", kind: "good" }, { name: "ChatGPT", text: I18n.t("部分可用"), kind: "mid" }, { name: "Gemini", text: I18n.t("检测失败"), kind: "none" }]; unlockDialog.open() }
         else if (what === "dup") { dupDialog.sets = [{ keep: { name: "香港 01 IEPL", groupId: 1 }, drop: [{ name: "HK-01", groupId: 2 }, { name: "Hong Kong 1 (copy)", groupId: 2 }], running: true }, { keep: { name: "日本 03", groupId: 2 }, drop: [{ name: "JP 03 | Tokyo", groupId: 1 }] }]; dupDialog.open() }
         else if (what === "dead") { deadDialog.info = { count: 12, names: ["美国 01", "美国 02", "德国 01", "新加坡 05", "台湾 02"], untested: 3 }; deadDialog.gid = 1; deadDialog.open() }
@@ -49,7 +59,36 @@ Item {
                                             || String((p.outbound || {}).server || "").toLowerCase().indexOf(q) >= 0)
     }
     function reload() { nodes.setProfiles(shownProfiles(), Session.selectedNode); nodes.setSpeeds(Object.values(Session.speeds)) }
-    onQueryChanged: if (!AppInfo.mock) reload()
+    onQueryChanged: { if (!AppInfo.mock) reload(); keepQuery() }
+    // What was searched for in each group stays, also when NextBox is closed
+    // (a file in the data folder, not the registry), until it is cleared.
+    Loader {
+        id: kept
+        active: Session.dataDir !== "" && !AppInfo.mock
+        sourceComponent: Component {
+            Settings {
+                location: "file:///" + Session.dataDir.replace(/\\/g, "/") + "/ui.ini"
+                category: "nodes"
+                property string queries: "{}"
+            }
+        }
+        onLoaded: root.takeQuery()
+    }
+    function savedQueries() { try { return kept.item ? JSON.parse(kept.item.queries) || {} : {} } catch (e) { return {} } }
+    property bool taking: false
+    function takeQuery() {
+        taking = true
+        query = savedQueries()[String(Session.currentGroupId)] || ""
+        search.text = query
+        taking = false
+    }
+    function keepQuery() {
+        if (taking || !kept.item) return
+        var all = savedQueries(), key = String(Session.currentGroupId)
+        if (query.trim()) all[key] = query; else delete all[key]
+        kept.item.queries = JSON.stringify(all)
+    }
+    Connections { target: Session; function onCurrentGroupIdChanged() { root.takeQuery() } }
 
     NodeModel {
         id: nodes
@@ -96,14 +135,34 @@ Item {
             spacing: 2
             boundsBehavior: Flickable.StopAtBounds
             model: AppInfo.mock ? [{ id: 1, name: I18n.t("示例订阅"), url: "x", updatedAt: 0 }, { id: 2, name: I18n.t("手动添加"), url: "" }] : Session.groupList
+            Rectangle {
+                visible: root.groupFrom >= 0 && root.groupTo >= 0
+                parent: groupView.contentItem
+                z: 5
+                y: root.groupTo * 40 - 2
+                width: groupView.width; height: 2; radius: 1
+                color: Theme.accent
+            }
             delegate: Item {
                 id: group
                 required property var modelData
                 readonly property bool active: root.view === "nodes" && (AppInfo.mock ? modelData.id === 1 : modelData.id === Session.currentGroupId)
                 width: groupView.width
                 height: 38
+                required property int index
                 HoverHandler { id: groupHover }
                 TapHandler { onTapped: { root.view = "nodes"; root.stopPicking(); Session.openGroup(group.modelData.id) } }
+                DragHandler {
+                    target: null
+                    xAxis.enabled: false
+                    enabled: !AppInfo.mock && Session.groupList.length > 1
+                    onActiveChanged: { if (active) root.groupFrom = group.index; else root.dropGroup() }
+                    onCentroidChanged: if (active) {
+                        var y = group.mapToItem(groupView.contentItem, 0, centroid.position.y).y
+                        root.groupTo = Math.max(0, Math.min(Session.groupList.length, Math.round(y / (group.height + groupView.spacing))))
+                    }
+                }
+                opacity: root.groupFrom === index ? 0.5 : 1
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: ev => { groupMenu.target = group.modelData; groupMenu.openAt(group, ev.position.x, ev.position.y) }
@@ -226,7 +285,18 @@ Item {
         ids[i] = ids[j]; ids[j] = g.id
         Api.reorderGroups(ids).catch(Session.fail)
     }
-    // a row dragged by its handle to another place
+    // a group dragged to another place
+    property int groupFrom: -1
+    property int groupTo: -1
+    function dropGroup() {
+        var from = groupFrom, to = groupTo
+        groupFrom = -1; groupTo = -1
+        if (from < 0 || to < 0 || to === from || to === from + 1) return
+        var ids = Session.groupList.map(g => g.id), moved = ids.splice(from, 1)[0]
+        ids.splice(to > from ? to - 1 : to, 0, moved)
+        Api.reorderGroups(ids).catch(Session.fail)
+    }
+    // a row dragged to another place
     property int dragFrom: -1
     property int dragTo: -1
     function dropRow() {
@@ -504,6 +574,17 @@ Item {
                     width: Math.max(110, Math.min(170, bar.width - barTitle.width - tools.rest - 24))
                     placeholder: I18n.t("搜索节点")
                     onEdited: t => root.query = t
+                    // kept until cleared: said, with the way to clear it
+                    NextboxPressable {
+                        visible: root.query !== ""
+                        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                        width: 18; height: 18
+                        Accessible.name: I18n.t("清除")
+                        Accessible.description: I18n.t("关闭软件后仍然保留，点 ✕ 清除")
+                        onClicked: { root.query = ""; search.text = "" }
+                        NextboxIcon { anchors.centerIn: parent; name: "close"; size: 11; color: parent.hovered ? Theme.text : Theme.text3 }
+                    }
+                    NextboxBadge { visible: root.query.trim() !== "" && search.width > 150; anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter } tone: "plain"; text: I18n.t("已保存") }
                 }
                 // ---- nothing chosen: the group
                 NextboxButton { visible: !root.picked && !!(root.group && root.group.url); icon: "refresh"; text: main.tight ? "" : I18n.t("更新"); Accessible.name: I18n.t("更新订阅"); onClicked: root.updateGroup(root.group) }
@@ -774,32 +855,25 @@ Item {
                 }
                 // ---- what can be done with it, while the pointer is over the row
                 Row {
-                    visible: rowHover.hovered && !root.picked && !gripDrag.active
-                    anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                    visible: rowHover.hovered && !root.picked && !rowDrag.active
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 0
                     NextboxButton { kind: "ghost"; small: true; icon: "zap"; iconSize: 14; Accessible.name: I18n.t("测延迟"); Accessible.description: root.boltTitle(row.nodeId); onClicked: root.testOne(row.nodeId, AppInfo.shiftDown()) }
                     NextboxButton { kind: "ghost"; small: true; icon: "edit"; iconSize: 14; Accessible.name: I18n.t("编辑"); onClicked: root.editNode(row.nodeId) }
                     NextboxButton { kind: "ghost"; small: true; icon: "link"; iconSize: 14; enabled: row.special !== 1 && row.special !== 3; Accessible.name: row.special === 1 ? I18n.t("链式代理没有分享链接") : I18n.t("复制分享链接"); onClicked: root.copyLinks([row.nodeId]) }
                     NextboxButton { kind: "danger"; small: true; icon: "trash"; iconSize: 14; Accessible.name: I18n.t("删除"); onClicked: root.askDelete([row.nodeId], I18n.t("删除节点"), I18n.tf("确定删除“{0}”吗？", row.name), () => Api.deleteProfiles([row.nodeId])) }
                 }
-                // drag by the handle to move the row (not while searching: the list is then a part of the group)
-                Item {
-                    id: grip
-                    visible: (rowHover.hovered || gripDrag.active) && !root.query && !AppInfo.mock && !root.picked && !root.sortBy
-                    anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
-                    width: 14; height: 30
-                    Accessible.name: I18n.t("拖动排序")
-                    Column { anchors.centerIn: parent; spacing: 3; Repeater { model: 3; Row { spacing: 3; Repeater { model: 2; Rectangle { width: 2.5; height: 2.5; radius: 1.25; color: Theme.text3 } } } } }
-                    HoverHandler { cursorShape: Qt.SizeVerCursor }
-                    DragHandler {
-                        id: gripDrag
-                        target: null
-                        xAxis.enabled: false
-                        onActiveChanged: { if (active) root.dragFrom = row.index; else root.dropRow() }
-                        onCentroidChanged: if (active) {
-                            var y = grip.mapToItem(list.contentItem, 0, centroid.position.y).y
-                            root.dragTo = Math.max(0, Math.min(nodes.count, Math.round(y / (row.height + list.spacing))))
-                        }
+                // The row itself is dragged to another place (not while searching, choosing or
+                // sorted by a column: the list is then not the group's own order).
+                DragHandler {
+                    id: rowDrag
+                    target: null
+                    xAxis.enabled: false
+                    enabled: !root.query && !AppInfo.mock && !root.picked && !root.sortBy && nodes.count > 1
+                    onActiveChanged: { if (active) root.dragFrom = row.index; else root.dropRow() }
+                    onCentroidChanged: if (active) {
+                        var y = row.mapToItem(list.contentItem, 0, centroid.position.y).y
+                        root.dragTo = Math.max(0, Math.min(nodes.count, Math.round(y / (row.height + list.spacing))))
                     }
                 }
             }

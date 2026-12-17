@@ -140,6 +140,63 @@ Item {
         property string mode: "auto"
         property double scope: 0
         property var picked: []
+        // every node of every group, to show which ones the group gets and to pick from
+        property var all: null
+        property int rev: 0
+        property string search: ""
+        property string sortKey: ""
+        property string countryCode: ""
+        property string keywordText: ""
+        property bool nameTyped: false
+        readonly property var inScope: (all || []).filter(p => p.type !== "chain" && !p.info && (!scope || p.groupId === scope))
+        readonly property var countries: {
+            var n = {}
+            inScope.forEach(function (p) { if (p.flag) n[p.flag] = (n[p.flag] || 0) + 1 })
+            return Object.keys(n).map(c => ({ code: c, count: n[c] })).sort((x, y) => y.count - x.count)
+        }
+        readonly property var keywords: keywordText.toLowerCase().split(/[\s,，|]+/).filter(k => k)
+        readonly property var matched: {
+            if (match === "manual") { var by = {}; (all || []).forEach(p => by[p.id] = p); return picked.map(id => by[id]).filter(p => p) }
+            return inScope.filter(p => match === "country" ? !!countryCode && p.flag === countryCode : keywords.some(k => p.name.toLowerCase().indexOf(k) >= 0))
+        }
+        function ordered(list) {
+            rev
+            if (!sortKey) return list
+            var l = list.slice()
+            if (sortKey === "latency") l.sort((x, y) => (x.latency > 0 ? x.latency : 1e9) - (y.latency > 0 ? y.latency : 1e9))
+            else l.sort((x, y) => ((Session.speeds[y.id] || {}).speed || 0) - ((Session.speeds[x.id] || {}).speed || 0))
+            return l
+        }
+        readonly property var listed: {
+            if (match !== "manual") return ordered(matched).slice(0, 100)
+            var q = search.trim().toLowerCase()
+            return ordered(inScope.filter(p => !q || p.name.toLowerCase().indexOf(q) >= 0)).slice(0, 400)
+        }
+        // the name follows what was chosen until one is typed
+        function suggest() {
+            if (policy || nameTyped) return
+            var how = mode === "auto" ? I18n.t("自动") : mode === "speed" ? I18n.t("下载最快") : mode === "fallback" ? I18n.t("按顺序") : I18n.t("手选")
+            name.text = match === "country" && countryCode ? Places.name(countryCode, Session.language) + " " + how : match === "keyword" && keywordText.trim() ? keywordText.trim() + " " + how : ""
+        }
+        Connections {
+            target: Session
+            enabled: editor.opened
+            function onNodeResult(id, latency) { var p = (editor.all || []).find(x => x.id === id); if (p) { p.latency = latency; editor.rev++ } }
+            function onNodeSpeed(id) { editor.rev++ }
+        }
+        function loadAll() {
+            if (AppInfo.mock) {
+                all = [["Hong Kong 01", "HK", 48], ["Hong Kong 02", "HK", 55], ["Tokyo 01", "JP", 62], ["Tokyo 02", "JP", 71], ["Osaka 01", "JP", 80], ["Singapore 02", "SG", 85], ["Los Angeles 01", "US", 160]]
+                    .map((n, i) => ({ id: i + 1, groupId: 1, name: n[0], shown: n[0], type: "vless", flag: n[1], latency: n[2] }))
+                if (!countryCode && countries.length) countryCode = countries[0].code
+                return
+            }
+            Api.getProfiles(0).then(function (list) {
+                list.forEach(Session.dress)
+                editor.all = list
+                if (!editor.countryCode && editor.countries.length) { editor.countryCode = editor.countries[0].code; country.text = editor.countryCode; editor.suggest() }
+            }, function () { editor.all = [] })
+        }
         // when its nodes are tested: every so many minutes, or at times of the day
         property string schedule: ""
         property int interval: 10
@@ -152,6 +209,7 @@ Item {
             // 下载最快 tests at 21:00 each day unless told otherwise: a download test uses traffic
             if (m === "speed" && mode !== "speed" && schedule !== "daily") { schedule = "daily"; if (!times.length) times = ["21:00"] }
             mode = m
+            suggest()
             interval = Math.max(minEvery, interval)
             customEvery = intervals.indexOf(interval) < 0
         }
@@ -174,6 +232,13 @@ Item {
             scope = p && p.groupId ? p.groupId : 0
             country.text = p && p.country ? p.country : ""
             keyword.text = p && p.keyword ? p.keyword : ""
+            countryCode = country.text
+            keywordText = keyword.text
+            nameTyped = !!p
+            search = ""
+            sortKey = ""
+            all = null
+            loadAll()
             picked = p && p.members ? p.members.slice() : []
             customEvery = intervals.indexOf(interval) < 0
             timeField.text = ""
@@ -181,61 +246,104 @@ Item {
         }
         title: policy ? I18n.t("编辑分组代理") : I18n.t("新建分组代理")
         confirmText: I18n.t("保存")
-        width: 520
-        confirmEnabled: name.text.trim() !== "" && (match === "country" ? /^[A-Za-z]{2}$/.test(country.text.trim()) : match === "keyword" ? keyword.text.trim() !== "" : picked.length > 0)
+        width: 580
+        confirmEnabled: name.text.trim() !== "" && (match === "country" ? /^[A-Za-z]{2}$/.test(countryCode) : match === "keyword" ? keywordText.trim() !== "" : picked.length > 0)
 
         NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxTextField { id: name; width: parent.width }
-        NextboxText { text: I18n.t("成员"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxTextField { id: name; width: parent.width; placeholder: I18n.t("例如：日本 自动"); onEdited: t => editor.nameTyped = t.trim() !== "" }
+        NextboxText { text: I18n.t("节点来源"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxSegmented {
             width: parent.width
             value: editor.match
             options: [{ value: "country", label: I18n.t("按地区") }, { value: "keyword", label: I18n.t("按名称关键词") }, { value: "manual", label: I18n.t("手动选定") }]
-            onChosen: v => editor.match = v
+            onChosen: v => { editor.match = v; editor.suggest() }
         }
+        // ---- which nodes: a region or words in the name (new nodes of the subscriptions join by themselves), or picked by hand
         Row {
-            visible: editor.match === "country"
-            spacing: 8
-            NextboxTextField { id: country; width: 90; mono: true; placeholder: "JP" }
-            NextboxText { anchors.verticalCenter: parent.verticalCenter; color: Theme.text3; font.pixelSize: Theme.fsSmall
-                          text: /^[A-Za-z]{2}$/.test(country.text.trim()) ? Places.name(country.text.trim().toUpperCase(), Session.language) : I18n.t("两位国家或地区代码，例如 JP、US、HK") }
-        }
-        NextboxTextField { id: keyword; visible: editor.match === "keyword"; width: parent.width; placeholder: I18n.t("例如 IPLC、专线、Premium") }
-        Column {
-            visible: editor.match === "manual"
             width: parent.width
-            spacing: 4
-            NextboxText { text: I18n.t("从当前打开的分组里勾选（已选 ") + editor.picked.length + I18n.t(" 个）"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
-            Rectangle {
-                width: parent.width; height: 150; radius: Theme.radiusSm; color: Theme.inputBg; border.width: 1; border.color: Theme.inputBorder
-                ListView {
-                    anchors { fill: parent; margins: 4 }
-                    clip: true
-                    model: Session.profiles
-                    boundsBehavior: Flickable.StopAtBounds
-                    delegate: Item {
-                        id: pick
-                        required property var modelData
-                        readonly property bool on: editor.picked.indexOf(modelData.id) >= 0
-                        width: ListView.view.width; height: 28
-                        TapHandler { onTapped: { var l = editor.picked.slice(), i = l.indexOf(pick.modelData.id); if (i >= 0) l.splice(i, 1); else l.push(pick.modelData.id); editor.picked = l } }
-                        Rectangle { x: 6; width: 16; height: 16; radius: 5; anchors.verticalCenter: parent.verticalCenter; color: pick.on ? Theme.accent : Theme.card; border.width: pick.on ? 0 : 2; border.color: Theme.inputBorder
-                                    NextboxIcon { visible: pick.on; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white } }
-                        NextboxText { x: 30; width: parent.width - 36; anchors.verticalCenter: parent.verticalCenter; text: pick.modelData.shown || pick.modelData.name }
-                    }
-                }
-            }
-        }
-        Row {
-            visible: editor.match !== "manual"
             spacing: 8
-            NextboxText { text: I18n.t("范围"); color: Theme.text2; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
             NextboxSelect {
-                width: 220
+                visible: editor.match === "country"
+                width: 230
+                value: editor.countryCode
+                options: editor.countries.map(c => ({ value: c.code, label: Places.name(c.code, Session.language) + " · " + c.count })).concat(editor.countryCode && !editor.countries.some(c => c.code === editor.countryCode) ? [{ value: editor.countryCode, label: Places.name(editor.countryCode, Session.language) + " · 0" }] : [])
+                onChosen: v => { editor.countryCode = v; country.text = v; editor.suggest() }
+            }
+            NextboxTextField { id: country; visible: false; width: 90; mono: true }
+            NextboxTextField { id: keyword; visible: editor.match === "keyword"; width: 230; placeholder: I18n.t("例如：IPLC 洛杉矶"); onEdited: t => { editor.keywordText = t; editor.suggest() } }
+            NextboxSelect {
+                width: 200
                 value: editor.scope
                 options: [{ value: 0, label: I18n.t("全部分组") }].concat(Session.groupList.map(g => ({ value: g.id, label: Session.groupName(g) })))
                 onChosen: v => editor.scope = v
             }
+        }
+        NextboxText {
+            visible: editor.match !== "manual"
+            width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint
+            text: editor.match === "keyword" ? I18n.t("空格分隔，包含任意一个即匹配") + " · " + I18n.t("订阅更新后自动包含新节点") : I18n.t("订阅更新后自动包含新节点")
+        }
+        // ---- the nodes it has now (or the ones to pick from), with their results
+        Column {
+            width: parent.width
+            spacing: 6
+            Item {
+                width: parent.width; height: Theme.controlSm
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 8
+                    NextboxText { text: editor.match === "manual" ? I18n.t("挑选节点") : I18n.t("包含的节点"); font.weight: Font.Bold }
+                    NextboxText { anchors.baseline: parent.children[0].baseline; text: I18n.tf("{0} 个", editor.matched.length); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                }
+                Row {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    NextboxTextField { visible: editor.match === "manual"; width: 130; small: true; placeholder: I18n.t("搜索"); onEdited: t => editor.search = t }
+                    NextboxButton { small: true; icon: "zap"; text: Session.testing ? I18n.t("停止测试") : I18n.t("测延迟"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的延迟"); onClicked: { if (Session.testing) Api.stopTest(); else Session.testNodes(editor.listed.map(p => p.id), false) } }
+                    NextboxButton { small: true; icon: "download"; text: Session.speedTesting ? I18n.t("停止测速") : I18n.t("测下载"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的下载速度"); onClicked: { if (Session.speedTesting) Api.stopTest(); else Api.testSpeed(editor.listed.map(p => p.id)).catch(Session.fail) } }
+                    NextboxButton { small: true; kind: editor.sortKey === "latency" ? "normal" : "ghost"; icon: editor.sortKey === "latency" ? "sort-asc" : "sort"; Accessible.name: I18n.t("按延迟排序"); onClicked: editor.sortKey = editor.sortKey === "latency" ? "" : "latency" }
+                    NextboxButton { small: true; kind: editor.sortKey === "speed" ? "normal" : "ghost"; icon: editor.sortKey === "speed" ? "sort-desc" : "gauge"; Accessible.name: I18n.t("按下载排序"); onClicked: editor.sortKey = editor.sortKey === "speed" ? "" : "speed" }
+                }
+            }
+            Rectangle {
+                width: parent.width; height: 168
+                radius: Theme.radiusSm; color: Theme.inputBg; border.width: 1; border.color: Theme.inputBorder
+                NextboxText { visible: editor.listed.length === 0; anchors.centerIn: parent; text: editor.all === null ? I18n.t("正在读取…") : I18n.t("现在没有符合条件的节点"); color: Theme.text3 }
+                ListView {
+                    id: memberView
+                    anchors { fill: parent; margins: 4 }
+                    clip: true
+                    model: editor.listed
+                    boundsBehavior: Flickable.StopAtBounds
+                    delegate: Item {
+                        id: pick
+                        required property var modelData
+                        readonly property bool manual: editor.match === "manual"
+                        readonly property bool on: editor.picked.indexOf(modelData.id) >= 0
+                        readonly property double speed: { editor.rev; var r = Session.speeds[modelData.id]; return r ? (r.speed > 0 ? r.speed : -1) : 0 }
+                        width: memberView.width; height: 30
+                        HoverHandler { id: pickHover; enabled: pick.manual }
+                        TapHandler { enabled: pick.manual; onTapped: { var l = editor.picked.slice(), i = l.indexOf(pick.modelData.id); if (i >= 0) l.splice(i, 1); else l.push(pick.modelData.id); editor.picked = l } }
+                        Rectangle { anchors.fill: parent; radius: 6; color: pick.manual && pick.on ? Theme.accentSoft : pickHover.hovered ? Theme.hover : "transparent" }
+                        Rectangle {
+                            visible: pick.manual
+                            x: 6; width: 16; height: 16; radius: 5; anchors.verticalCenter: parent.verticalCenter
+                            color: pick.on ? Theme.accent : "transparent"; border.width: pick.on ? 0 : 1.5; border.color: Theme.text3
+                            NextboxIcon { visible: pick.on; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
+                        }
+                        NextboxFlag { id: pickFlag; x: pick.manual ? 30 : 8; anchors.verticalCenter: parent.verticalCenter; code: pick.modelData.flag || ""; size: 14 }
+                        NextboxText { anchors { left: pickFlag.right; leftMargin: 8; right: pickNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: pick.modelData.shown || pick.modelData.name }
+                        Row {
+                            id: pickNote
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 10
+                            NextboxText { visible: pick.speed !== 0; text: pick.speed > 0 ? "↓ " + Format.speed(pick.speed) : I18n.t("失败"); color: pick.speed > 0 ? Theme.text2 : Theme.bad; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint }
+                            NextboxText { text: { editor.rev; return pick.modelData.latency > 0 ? pick.modelData.latency + " ms" : pick.modelData.latency < 0 ? I18n.t("超时") : "" } color: Theme.latencyColor(pick.modelData.latency); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: Font.DemiBold }
+                        }
+                    }
+                }
+            }
+            NextboxText { visible: editor.match !== "manual" && editor.matched.length > 100; text: I18n.t("最多使用前 100 个节点"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
         }
         NextboxText { text: I18n.t("选用方式"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxSelect { width: parent.width; value: editor.mode; options: root.modes; onChosen: v => editor.setMode(v) }
@@ -325,8 +433,8 @@ Item {
             var p = Object.assign({}, policy || {}, { name: name.text.trim(), match: match, mode: mode })
             // the view's own fields are not part of what is saved
             delete p.nodes; delete p.now; delete p.rules
-            p.country = match === "country" ? country.text.trim().toUpperCase() : ""
-            p.keyword = match === "keyword" ? keyword.text.trim() : ""
+            p.country = match === "country" ? countryCode.toUpperCase() : ""
+            p.keyword = match === "keyword" ? keywordText.trim() : ""
             p.members = match === "manual" ? picked : []
             p.groupId = match === "manual" ? 0 : scope
             p.schedule = mode === "select" ? "" : schedule

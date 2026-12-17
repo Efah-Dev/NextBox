@@ -1,46 +1,138 @@
 import QtQuick
 import NextBox
 
-// 编辑节点: the fields of a node as a form, or its sing-box outbound as JSON
-// for what the form does not show. Both edit the same outbound.
+// 编辑节点 / 新建节点: a form made from what each protocol has (the fields of
+// 2.7), or the whole outbound as JSON. The form writes into `ob`, a sing-box
+// outbound without its tag.
 NextboxDialog {
     id: root
     property var profile: null
     property var ob: ({})              // the outbound being edited
     property string mode: "form"       // "form" or "json"
     property int rev: 0                // bumped when ob changes, so the fields read it again
+    property string nic: ""            // the adapter it connects from
+    property var nics: []
+    property bool reveal: false        // passwords and keys shown
 
     readonly property bool creating: !!profile && !profile.id
     title: creating ? I18n.t("新建节点") : I18n.t("编辑节点")
-    readonly property var types: ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "socks", "http", "naive", "ssh"]
-    function create() {
-        profile = { id: 0, groupId: Session.currentGroupId, name: "", type: "vless" }
-        ob = { type: "vless", server: "", server_port: 443 }
-        name.text = ""
-        mode = "form"
-        rev++
-        open()
-        name.input.forceActiveFocus()
-    }
-    // another protocol for the node being made: what both have is kept
-    function retype(t) {
-        var next = { type: t, server: ob.server || "", server_port: ob.server_port || 443 }
-        if (ob.tls && hasTLSFor(t)) next.tls = ob.tls
-        ob = next
-        rev++
-    }
-    function hasTLSFor(t) { return ["vless", "vmess", "trojan", "hysteria2", "hysteria", "tuic", "anytls", "http", "naive", "shadowtls"].indexOf(t) >= 0 }
     confirmText: I18n.t("保存")
     width: 580
-    confirmEnabled: name.text.trim() !== ""
+    confirmEnabled: mode === "json" || String(ob.server || "").trim() !== ""
 
+    // ---- what each protocol has. kind: "" (text), "number", "select", "list" (comma separated), "switch", "headers"
+    readonly property var types: ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "naive", "socks", "http"]
+    readonly property var tlsTypes: ["vmess", "vless", "trojan", "http", "hysteria2", "tuic", "anytls", "shadowtls", "naive"]
+    readonly property var transportTypes: ["vmess", "vless", "trojan"]
+    readonly property var secret: ["password", "uuid", "private_key", "pre_shared_key", "obfs.password", "tls.reality.public_key"]
+    readonly property var protocolFields: ({
+        shadowsocks: [
+            { key: "method", label: I18n.t("加密方式"), kind: "select", options: ["2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305", "aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305", "none"] },
+            { key: "password", label: I18n.t("密码") },
+            { key: "plugin", label: I18n.t("插件"), kind: "select", options: ["", "obfs-local", "v2ray-plugin"] },
+            { key: "plugin_opts", label: I18n.t("插件参数"), hint: "obfs=http;obfs-host=example.com", when: "plugin" }
+        ],
+        vmess: [
+            { key: "uuid", label: "UUID" },
+            { key: "security", label: I18n.t("加密"), kind: "select", options: ["auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"] },
+            { key: "alter_id", label: "Alter ID", kind: "number" }
+        ],
+        vless: [
+            { key: "uuid", label: "UUID" },
+            { key: "flow", label: "Flow", kind: "select", options: ["", "xtls-rprx-vision"] },
+            { key: "packet_encoding", label: I18n.t("UDP 封装"), kind: "select", options: ["", "xudp", "packetaddr"] }
+        ],
+        trojan: [{ key: "password", label: I18n.t("密码") }],
+        hysteria2: [
+            { key: "password", label: I18n.t("密码") },
+            { key: "up_mbps", label: I18n.t("上行 Mbps"), kind: "number", hint: I18n.t("留空使用 BBR") },
+            { key: "down_mbps", label: I18n.t("下行 Mbps"), kind: "number", hint: I18n.t("留空使用 BBR") },
+            { key: "obfs.type", label: I18n.t("混淆"), kind: "select", options: ["", "salamander"] },
+            { key: "obfs.password", label: I18n.t("混淆密码"), when: "obfs.type" },
+            { key: "server_ports", label: I18n.t("端口跳跃"), kind: "list", hint: "20000:30000, 40000:50000" }
+        ],
+        tuic: [
+            { key: "uuid", label: "UUID" },
+            { key: "password", label: I18n.t("密码") },
+            { key: "congestion_control", label: I18n.t("拥塞控制"), kind: "select", options: ["bbr", "cubic", "new_reno"] },
+            { key: "udp_relay_mode", label: I18n.t("UDP 中继"), kind: "select", options: ["native", "quic"] }
+        ],
+        anytls: [{ key: "password", label: I18n.t("密码") }],
+        naive: [
+            { key: "username", label: I18n.t("用户名") },
+            { key: "password", label: I18n.t("密码") },
+            { key: "quic", label: I18n.t("使用 HTTP/3 (QUIC)"), kind: "switch" },
+            { key: "extra_headers", label: I18n.t("额外请求头"), kind: "headers", hint: I18n.t("每行一个，例如 X-Client: nextbox") }
+        ],
+        socks: [
+            { key: "version", label: I18n.t("版本"), kind: "select", options: ["5", "4a", "4"] },
+            { key: "username", label: I18n.t("用户名") },
+            { key: "password", label: I18n.t("密码") }
+        ],
+        http: [{ key: "username", label: I18n.t("用户名") }, { key: "password", label: I18n.t("密码") }]
+    })
+    readonly property var tlsFields: [
+        { key: "tls.enabled", label: I18n.t("启用 TLS"), kind: "switch" },
+        { key: "tls.server_name", label: "SNI", when: "tls.enabled" },
+        { key: "tls.insecure", label: I18n.t("跳过证书验证"), kind: "switch", when: "tls.enabled" },
+        { key: "tls.alpn", label: "ALPN", kind: "list", hint: "h2, http/1.1", when: "tls.enabled" },
+        { key: "tls.utls.fingerprint", label: I18n.t("uTLS 指纹"), kind: "select", options: ["", "chrome", "firefox", "edge", "safari", "ios", "android", "random", "randomized"], when: "tls.enabled" },
+        { key: "tls.reality.public_key", label: I18n.t("Reality 公钥"), when: "tls.enabled" },
+        { key: "tls.reality.short_id", label: "Reality Short ID", when: "tls.reality.public_key" }
+    ]
+    readonly property var transportFields: [
+        { key: "transport.type", label: I18n.t("传输方式"), kind: "select", options: ["", "ws", "grpc", "http", "httpupgrade", "quic"] },
+        { key: "transport.path", label: I18n.t("路径"), tr: ["ws", "http", "httpupgrade"] },
+        { key: "transport.headers.Host", label: "Host", tr: ["ws"] },
+        { key: "transport.host", label: "Host", tr: ["httpupgrade"] },
+        { key: "transport.host", label: I18n.t("Host 列表"), kind: "list", tr: ["http"] },
+        { key: "transport.service_name", label: I18n.t("gRPC 服务名"), tr: ["grpc"] },
+        { key: "transport.max_early_data", label: I18n.t("0-RTT 长度"), kind: "number", tr: ["ws"] }
+    ]
+    // the sections of the form for the protocol being edited, each with the fields that apply now
+    readonly property var sections: {
+        rev
+        var typ = ob.type || "", list = [{ title: I18n.t("服务器"), fields: [{ key: "server", label: I18n.t("地址") }, { key: "server_port", label: I18n.t("端口"), kind: "number" }] }]
+        if (protocolFields[typ]) list.push({ title: I18n.t("协议"), fields: protocolFields[typ] })
+        if (transportTypes.indexOf(typ) >= 0) list.push({ title: I18n.t("传输"), fields: transportFields })
+        if (tlsTypes.indexOf(typ) >= 0) {
+            // protocols that are always over TLS have no switch for it, and show its fields at once
+            var always = ["hysteria2", "tuic", "anytls", "naive"].indexOf(typ) >= 0
+            var fields = typ === "naive" ? tlsFields.slice(1, 2) : always ? tlsFields.slice(1) : tlsFields
+            list.push({ title: "TLS", fields: always ? fields.map(f => Object.assign({}, f, { when: f.key === "tls.reality.short_id" ? f.when : "" })) : fields })
+        }
+        return list.map(s => ({ title: s.title, fields: s.fields.filter(f => (!f.when || !!root.get(f.when)) && (!f.tr || f.tr.indexOf(root.get("transport.type") || "") >= 0)) }))
+    }
+
+    function begin() {
+        mode = "form"
+        reveal = false
+        rev++
+        open()
+        if (!AppInfo.mock) Api.networkInterfaces().then(l => root.nics = l || [], function () { root.nics = [] })
+    }
     function edit(p) {
         profile = p
         ob = JSON.parse(JSON.stringify(p.outbound || {}))
         name.text = p.name
-        mode = "form"
+        nic = p.interface || ""
+        begin()
+    }
+    function create() {
+        profile = { id: 0, groupId: Session.currentGroupId, name: "", type: "vless", latency: 0, upload: 0, download: 0 }
+        ob = { type: "vless", server: "", server_port: 443 }
+        name.text = ""
+        nic = ""
+        begin()
+        name.input.forceActiveFocus()
+    }
+    // another protocol: the server stays, the rest starts again
+    function retype(t) {
+        var next = { type: t, server: ob.server || "", server_port: ob.server_port || 443 }
+        if (["hysteria2", "tuic", "anytls", "naive"].indexOf(t) >= 0) next.tls = t === "tuic" ? { enabled: true, alpn: ["h3"] } : { enabled: true }
+        if (t === "trojan") next.tls = { enabled: true }
+        ob = next
         rev++
-        open()
     }
 
     // "tls.reality.public_key" in ob
@@ -49,185 +141,204 @@ NextboxDialog {
         for (var i = 0; i < parts.length; i++) { if (v === null || typeof v !== "object") return undefined; v = v[parts[i]] }
         return v
     }
+    // sets a value; an empty one removes the key, and the objects that are left empty with it
     function set(path, value) {
-        var parts = path.split("."), o = ob
-        for (var i = 0; i < parts.length - 1; i++) { if (typeof o[parts[i]] !== "object" || o[parts[i]] === null) o[parts[i]] = {}; o = o[parts[i]] }
-        if (value === "" || value === undefined) delete o[parts[parts.length - 1]]
-        else o[parts[parts.length - 1]] = value
-    }
-
-    readonly property var labels: ({
-        server: I18n.t("服务器地址"), server_port: I18n.t("端口"), uuid: "UUID", password: I18n.t("密码"), method: I18n.t("加密方式"), username: I18n.t("用户名"), flow: I18n.t("流控（flow）"),
-        security: I18n.t("加密方式"), alter_id: "Alter ID", congestion_control: I18n.t("拥塞控制"), up_mbps: I18n.t("上行（Mbps）"), down_mbps: I18n.t("下行（Mbps）"), network: I18n.t("网络（tcp / udp）"),
-        version: I18n.t("版本"), private_key: I18n.t("私钥"), peer_public_key: I18n.t("对端公钥"), pre_shared_key: I18n.t("预共享密钥"), mtu: "MTU", server_ports: I18n.t("端口范围"), packet_encoding: I18n.t("UDP 封装"),
-        udp_relay_mode: I18n.t("UDP 转发方式"), plugin: I18n.t("插件"), plugin_opts: I18n.t("插件参数"), hop_interval: I18n.t("端口跳跃间隔"), detour: I18n.t("前置出站")
-    })
-    readonly property var numeric: ["server_port", "alter_id", "up_mbps", "down_mbps", "mtu", "version"]
-    readonly property var secret: ["password", "uuid", "private_key", "pre_shared_key"]
-    // what a node of this type may have: shown even when this one has none yet
-    readonly property var byType: ({
-        vless: ["uuid", "flow"], vmess: ["uuid", "security", "alter_id"], trojan: ["password"], shadowsocks: ["method", "password"],
-        hysteria2: ["password", "up_mbps", "down_mbps"], hysteria: ["up_mbps", "down_mbps"], tuic: ["uuid", "password", "congestion_control"],
-        anytls: ["password"], socks: ["username", "password"], http: ["username", "password"], naive: ["username", "password"], ssh: ["username", "password"]
-    })
-    readonly property bool hasTLS: ["vless", "vmess", "trojan", "hysteria2", "hysteria", "tuic", "anytls", "http", "naive", "shadowtls"].indexOf(ob.type) >= 0
-    readonly property bool hasTransport: ["vless", "vmess", "trojan"].indexOf(ob.type) >= 0
-    // server, port, the type's own fields, then every other plain value the node has
-    readonly property var fields: {
-        rev
-        var keys = ["server", "server_port"].concat(byType[ob.type] || [])
-        for (var k in ob) {
-            var v = ob[k]
-            if (k === "type" || k === "tag" || keys.indexOf(k) >= 0 || v === null || typeof v === "object" || typeof v === "boolean") continue
-            keys.push(k)
+        var keys = path.split("."), empty = value === "" || value === undefined || value === null || (Array.isArray(value) && !value.length)
+        var parents = [ob], cur = ob
+        for (var i = 0; i < keys.length - 1; i++) {
+            if (cur[keys[i]] === undefined || cur[keys[i]] === null || typeof cur[keys[i]] !== "object") { if (empty) return; cur[keys[i]] = {} }
+            cur = cur[keys[i]]
+            parents.push(cur)
         }
-        return keys
-    }
-
-    component Field: Column {
-        property string path
-        property string label
-        property bool number: false
-        property bool hide: false
-        property bool list: false          // a list of words, written with commas
-        width: (form.width - 12) / 2
-        spacing: 3
-        NextboxText { text: parent.label; color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxTextField {
-            width: parent.width
-            mono: true
-            password: parent.hide && !reveal.on
-            text: { root.rev; var v = root.get(parent.path); return v === undefined ? "" : Array.isArray(v) ? v.join(", ") : String(v) }
-            onEdited: t => {
-                var p = parent
-                if (p.list) root.set(p.path, t.trim() ? t.split(",").map(s => s.trim()).filter(s => s) : "")
-                else if (p.number) { var n = parseInt(t); root.set(p.path, isNaN(n) ? "" : n) }
-                else root.set(p.path, t.trim())
-            }
+        var last = keys[keys.length - 1]
+        if (empty) delete cur[last]; else cur[last] = value
+        for (var j = keys.length - 2; j >= 0; j--) {
+            var obj = parents[j + 1], n = Object.keys(obj).length
+            if (n === 0 || (n === 1 && obj.enabled !== undefined && j > 0)) delete parents[j][keys[j]]
+            else break
         }
     }
-    component Tick: Row {
-        property string path
-        property string label
-        width: (form.width - 12) / 2
-        height: 52
-        spacing: 8
-        NextboxSwitch {
-            anchors.verticalCenter: parent.verticalCenter
-            checked: { root.rev; return root.get(parent.path) === true }
-            onToggled: on => { root.set(parent.path, on ? true : ""); root.rev++ }
-        }
-        NextboxText { anchors.verticalCenter: parent.verticalCenter; text: parent.label }
+    function shown(f) {
+        var v = get(f.key)
+        if (f.kind === "list") return Array.isArray(v) ? v.join(", ") : v === undefined ? "" : String(v)
+        if (f.kind === "headers") return v && typeof v === "object" ? Object.keys(v).map(k => k + ": " + v[k]).join("\n") : ""
+        return v === undefined || v === null ? "" : String(v)
+    }
+    function put(f, raw) {
+        var v = raw
+        if (f.kind === "number") v = raw === "" ? "" : Number(raw)
+        else if (f.kind === "list") v = String(raw).split(",").map(s => s.trim()).filter(s => s)
+        else if (f.kind === "switch") v = raw ? true : ""
+        else if (f.kind === "headers") {
+            var h = {}
+            String(raw).split(/\r?\n/).forEach(function (line) { var i = line.indexOf(":"); if (i > 0 && line.slice(0, i).trim()) h[line.slice(0, i).trim()] = line.slice(i + 1).trim() })
+            v = Object.keys(h).length ? h : ""
+        } else v = String(raw).trim()
+        if (f.kind === "number" && isNaN(v)) return
+        var had = !!get(f.key)
+        set(f.key, v)
+        if (f.key.indexOf("tls.utls.") === 0 && ob.tls && ob.tls.utls) ob.tls.utls.enabled = true
+        if (f.key.indexOf("tls.reality.") === 0 && ob.tls && ob.tls.reality) ob.tls.reality.enabled = true
+        if (f.key.indexOf("tls.") === 0 && f.key !== "tls.enabled" && ob.tls && v !== "") ob.tls.enabled = true
+        // what decides which fields show: the form is laid out again
+        // (a text field only when it starts or stops having a value: reading it back while it is typed in would drop a trailing space)
+        if (f.kind === "select" || f.kind === "switch" || (f.key === "tls.reality.public_key" && had !== !!get(f.key))) rev++
+    }
+    function toJSON() { json.text = JSON.stringify(ob, null, 2); jsonError = "" }
+    property string jsonError
+    function fromJSON() {
+        try {
+            var v = JSON.parse(json.text)
+            if (typeof v !== "object" || !v || !v.type) throw new Error(I18n.t("需要一个包含 type 字段的出站对象"))
+            delete v.tag
+            ob = v
+            jsonError = ""
+            rev++
+            return true
+        } catch (e) { jsonError = e.message; return false }
     }
 
-    // a new node: its protocol first, the fields below follow it
-    Column {
-        visible: root.creating
-        width: parent.width
-        spacing: 3
-        NextboxText { text: I18n.t("协议"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxSelect { width: 220; value: root.ob.type || "vless"; options: root.types.map(t => ({ value: t, label: Session.typeNames[t] || t })); onChosen: v => root.retype(v) }
-    }
+    // ---- name and protocol
     Row {
         width: parent.width
         spacing: 10
         Column {
-            width: parent.width - 200
+            width: parent.width - 190
             spacing: 3
             NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-            NextboxTextField { id: name; width: parent.width }
+            NextboxTextField { id: name; width: parent.width; placeholder: I18n.t("节点名称") }
         }
         Column {
-            width: 190
+            width: 180
             spacing: 3
-            NextboxText { text: I18n.t("编辑方式"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-            NextboxSegmented {
+            NextboxText { text: I18n.t("协议"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            NextboxSelect {
                 width: parent.width
-                value: root.mode
-                options: [{ value: "form", label: I18n.t("表单") }, { value: "json", label: "JSON" }]
-                onChosen: v => {
-                    if (v === root.mode) return
-                    if (v === "json") json.text = JSON.stringify(root.ob, null, 2)
-                    else { try { root.ob = JSON.parse(json.text) } catch (e) { Session.notice(I18n.t("JSON 有错误：") + e.message, "error"); return } root.rev++ }
-                    root.mode = v
-                }
+                enabled: root.mode !== "json"
+                opacity: enabled ? 1 : 0.5
+                value: root.ob.type || ""
+                options: root.types.map(t => ({ value: t, label: Session.typeNames[t] || t })).concat(root.ob.type && root.types.indexOf(root.ob.type) < 0 ? [{ value: root.ob.type, label: Session.typeNames[root.ob.type] || root.ob.type }] : [])
+                onChosen: v => { if (v !== root.ob.type) root.retype(v) }
             }
         }
     }
+    Item {
+        width: parent.width; height: Theme.control
+        NextboxSegmented {
+            width: 220
+            value: root.mode
+            options: [{ value: "form", label: I18n.t("表单") }, { value: "json", label: I18n.t("完整 JSON") }]
+            onChosen: v => {
+                if (v === root.mode) return
+                if (v === "json") { root.toJSON(); root.mode = "json" }
+                else if (root.fromJSON()) root.mode = "form"
+            }
+        }
+        Row {
+            visible: root.mode === "form"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            spacing: 8
+            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("显示密码和密钥"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            NextboxSwitch { checked: root.reveal; Accessible.name: I18n.t("显示密码和密钥"); onToggled: on => root.reveal = on }
+        }
+    }
 
-    Flickable {
+    // ---- the form
+    Column {
+        id: form
         visible: root.mode === "form"
         width: parent.width
-        height: Math.min(360, form.height)
-        contentHeight: form.height
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        spacing: 12
+        NextboxText { visible: !root.protocolFields[root.ob.type || ""]; width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; text: I18n.t("此协议没有表单，请使用“完整 JSON”编辑。") }
+        Repeater {
+            model: root.sections
+            Column {
+                id: section
+                required property var modelData
+                width: form.width
+                spacing: 6
+                NextboxText { text: section.modelData.title; font.weight: Font.Bold }
+                Flow {
+                    width: parent.width
+                    spacing: 10
+                    Repeater {
+                        model: section.modelData.fields
+                        Column {
+                            id: field
+                            required property var modelData
+                            readonly property string kind: modelData.kind || ""
+                            width: kind === "headers" ? form.width : (form.width - 10) / 2
+                            spacing: 3
+                            NextboxText { visible: field.kind !== "switch"; text: field.modelData.label; color: Theme.text2; font.pixelSize: Theme.fsSmall }
+                            NextboxTextField {
+                                visible: field.kind === "" || field.kind === "number" || field.kind === "list"
+                                width: parent.width
+                                mono: field.kind !== "number"
+                                password: root.secret.indexOf(field.modelData.key) >= 0 && !root.reveal
+                                placeholder: field.modelData.hint || ""
+                                text: { root.rev; return root.shown(field.modelData) }
+                                onEdited: t => root.put(field.modelData, t)
+                            }
+                            NextboxSelect {
+                                visible: field.kind === "select"
+                                width: parent.width
+                                value: { root.rev; return root.shown(field.modelData) }
+                                options: (field.modelData.options || []).map(o => ({ value: o, label: o || I18n.t("无") })).concat(field.kind === "select" && root.shown(field.modelData) && (field.modelData.options || []).indexOf(root.shown(field.modelData)) < 0 ? [{ value: root.shown(field.modelData), label: root.shown(field.modelData) }] : [])
+                                onChosen: v => root.put(field.modelData, v)
+                            }
+                            Row {
+                                visible: field.kind === "switch"
+                                height: Theme.control + 17
+                                spacing: 8
+                                NextboxSwitch { anchors.bottom: parent.bottom; anchors.bottomMargin: 4; checked: { root.rev; return !!root.get(field.modelData.key) } Accessible.name: field.modelData.label; onToggled: on => root.put(field.modelData, on) }
+                                NextboxText { anchors.bottom: parent.bottom; anchors.bottomMargin: 9; text: field.modelData.label }
+                            }
+                            NextboxTextArea {
+                                visible: field.kind === "headers"
+                                width: parent.width; implicitHeight: 62
+                                placeholder: field.modelData.hint || ""
+                                Component.onCompleted: text = root.shown(field.modelData)
+                                onTextChanged: if (field.kind === "headers" && input.activeFocus) root.put(field.modelData, text)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // ---- the adapter it connects from
         Column {
-            id: form
             width: parent.width
-            spacing: 10
-            Row {
-                spacing: 8
-                NextboxBadge { text: Session.typeNames[root.ob.type] || root.ob.type || ""; anchors.verticalCenter: parent.verticalCenter }
-                NextboxSwitch { id: reveal; property bool on: false; checked: on; onToggled: v => on = v; anchors.verticalCenter: parent.verticalCenter }
-                NextboxText { text: I18n.t("显示密码和密钥"); color: Theme.text2; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
+            spacing: 3
+            NextboxText { text: I18n.t("出站网卡"); font.weight: Font.Bold }
+            NextboxSelect {
+                width: (form.width - 10) / 2
+                value: root.nic
+                options: [{ value: "", label: I18n.t("自动（系统默认网卡）") }]
+                    .concat(root.nics.map(n => ({ value: n.name, label: n.name + (n.addrs && n.addrs.length ? " · " + n.addrs[0] : "") })))
+                    .concat(root.nic && !root.nics.some(n => n.name === root.nic) ? [{ value: root.nic, label: I18n.tf("{0}（现在不在线）", root.nic) }] : [])
+                onChosen: v => root.nic = v
             }
-            Flow {
-                width: parent.width; spacing: 12
-                Repeater {
-                    model: root.fields
-                    Field {
-                        required property string modelData
-                        path: modelData
-                        label: root.labels[modelData] || modelData
-                        number: root.numeric.indexOf(modelData) >= 0
-                        hide: root.secret.indexOf(modelData) >= 0
-                    }
-                }
-            }
-            NextboxText { visible: root.hasTLS; text: "TLS"; font.weight: Font.Bold; topPadding: 4 }
-            Flow {
-                visible: root.hasTLS
-                width: parent.width; spacing: 12
-                Tick { path: "tls.enabled"; label: I18n.t("启用 TLS") }
-                Tick { path: "tls.insecure"; label: I18n.t("不验证证书（不安全）") }
-                Field { path: "tls.server_name"; label: "SNI" }
-                Field { path: "tls.alpn"; label: I18n.t("ALPN（逗号分隔）"); list: true }
-                Field { path: "tls.utls.fingerprint"; label: I18n.t("uTLS 指纹") }
-                Field { path: "tls.reality.public_key"; label: I18n.t("Reality 公钥"); hide: true }
-                Field { path: "tls.reality.short_id"; label: "Reality Short ID" }
-            }
-            NextboxText { visible: root.hasTransport; text: I18n.t("传输"); font.weight: Font.Bold; topPadding: 4 }
-            Flow {
-                visible: root.hasTransport
-                width: parent.width; spacing: 12
-                Column {
-                    width: (form.width - 12) / 2; spacing: 3
-                    NextboxText { text: I18n.t("方式"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-                    NextboxSelect {
-                        width: parent.width
-                        value: { root.rev; return root.get("transport.type") || "" }
-                        options: [{ value: "", label: I18n.t("TCP（无）") }, { value: "ws", label: "WebSocket" }, { value: "grpc", label: "gRPC" }, { value: "http", label: "HTTP/2" }, { value: "httpupgrade", label: "HTTPUpgrade" }]
-                        onChosen: v => { if (v) root.set("transport.type", v); else delete root.ob.transport; root.rev++ }
-                    }
-                }
-                Field { visible: { root.rev; return ["ws", "http", "httpupgrade"].indexOf(root.get("transport.type")) >= 0 } path: "transport.path"; label: I18n.t("路径") }
-                Field { visible: { root.rev; return root.get("transport.type") === "ws" } path: "transport.headers.Host"; label: "Host" }
-                Field { visible: { root.rev; return ["http", "httpupgrade"].indexOf(root.get("transport.type")) >= 0 } path: "transport.host"; label: "Host"; list: root.get("transport.type") === "http" }
-                Field { visible: { root.rev; return root.get("transport.type") === "grpc" } path: "transport.service_name"; label: "Service Name" }
-            }
-            Item { width: 1; height: 2 }
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("多块网卡（如电信和移动两条宽带）时，指定这个节点从哪块网卡出去。只在开着 TUN 时需要。") }
         }
     }
-    NextboxTextArea { id: json; visible: root.mode === "json"; width: parent.width; height: 320 }
-    NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("订阅里的节点在下次更新订阅时会被订阅的内容覆盖。") }
+
+    // ---- the whole outbound
+    Column {
+        visible: root.mode === "json"
+        width: parent.width
+        spacing: 6
+        NextboxTextArea { id: json; width: parent.width; height: 300 }
+        NextboxText { visible: root.jsonError !== ""; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: "⚠ " + root.jsonError }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。") }
+    }
+    NextboxText { visible: !!root.profile && Session.groupList.some(g => g.id === root.profile.groupId && !!g.url); width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("订阅里的节点在下次更新订阅时会被订阅的内容覆盖。") }
 
     onConfirmed: {
-        if (mode === "json") { try { ob = JSON.parse(json.text) } catch (e) { Session.notice(I18n.t("JSON 有错误：") + e.message, "error"); return } }
-        // an empty TLS or transport object is no setting
+        if (mode === "json" && !fromJSON()) return
         var out = JSON.parse(JSON.stringify(ob))
-        if (out.tls && Object.keys(out.tls).length === 0) delete out.tls
         if (out.transport && !out.transport.type) delete out.transport
-        Api.saveProfile(Object.assign({}, profile, { name: name.text.trim(), outbound: out, type: out.type || profile.type })).then(() => close(), Session.fail)
+        busy = true
+        Api.saveProfile(Object.assign({}, profile, { name: name.text.trim(), outbound: out, type: out.type || profile.type, interface: nic }))
+           .then(function () { root.busy = false; root.close(); Session.notice(I18n.t("已保存"), "success") }, function (e) { root.busy = false; Session.fail(e) })
     }
 }

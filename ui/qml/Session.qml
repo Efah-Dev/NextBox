@@ -64,10 +64,14 @@ QtObject {
     property double selectedPolicy: 0
     property var policies: []
     function trayShows(part) { var t = settings.trayItems; return !t || t.indexOf(part) >= 0 }
-    function loadPolicies() { if (!mock) Api.getPolicies().then(function (p) { policies = p; policyCount = p.length }, function () {}) }
+    function loadPolicies() { if (!mock) Api.getPolicies().then(function (p) { policies = p || []; policyCount = policies.length }, function () {}) }
     function usePolicy(id) { if (!mock) Api.usePolicy(id).catch(fail) }
     property string dataDir: ""
     property string corePath: ""
+    // the sing-box program is where it belongs (false: nothing can connect until it is put there)
+    property bool coreFound: true
+    // how many of the log's lines are warnings or errors (the home page's link to the log says so)
+    readonly property int logWarnings: { var n = 0, l = logLines; for (var i = 0; i < l.length; i++) if (/(WARN|ERROR|FATAL)|失败|错误/.test(l[i])) n++; return n }
     // this program runs as administrator; the NextBox service is installed and answers
     property bool elevated: false
     property bool serviceReady: false
@@ -120,7 +124,10 @@ QtObject {
     signal nodeUnlock(double id)
     // The first time nodes are added: where the flags before the names come from, asked once
     signal countryAsk()
-    function nodesAdded() { if (!mock && !settings.countryNoticeShown) countryAsk() }
+    // after nodes were added: a new Clash subscription is asked what else of it to take, then (once) where the flags come from
+    signal clashAsk()
+    function nodesAdded() { if (!mock) clashAsk() }
+    function countryCheck() { if (!mock && !settings.countryNoticeShown) countryAsk() }
     function checkUnlock() {
         if (mock || !hasNode || unlockBusy) return
         unlockBusy = true
@@ -314,6 +321,7 @@ QtObject {
     signal subNameWanted(string url, string suggest)   // a subscription without a name
     signal goPage(string page)
     property string tryHost: ""                        // an address to put to 试一试 (from a connection)
+    property string backupPassword: ""                 // its password, when the one who hands it over knows it
     property string backupFile: ""                     // a backup dropped on the window, for 数据与备份
     function localPath(url) { return decodeURIComponent(String(url).replace(/^file:\/\/\//, "")) }
     function importClipboard(text) {
@@ -435,6 +443,7 @@ QtObject {
         groupList = st.groups
         dataDir = st.dataDir || ""
         corePath = st.corePath || ""
+        coreFound = st.coreFound !== false
         elevated = !!st.elevated
         serviceReady = !!st.serviceReady
         encryption = st.encryption || ""
@@ -461,6 +470,7 @@ QtObject {
         var group = currentGroupId
         Api.getProfiles(group).then(function (list) {
             if (group !== currentGroupId) return
+            list = list || []
             // the flag each row shows: detected, or read from the name
             list.forEach(dress)
             profiles = list
@@ -592,7 +602,11 @@ QtObject {
             break
         case "exit": applyExit(data); break
         case "update": if (data.app && data.app.hasUpdate && data.app.latest !== settings.updateIgnored) { updateInfo = data.app; updateWanted() } break
-        case "update-state": updateState = data; break
+        case "update-state":
+            var was = updateState.phase || ""
+            updateState = data
+            if (data.phase === "ready" && was === "downloading") updateWanted()
+            break
         case "logs": appendLogs(data); break
         case "import-skipped": gatherSkipped(data); break
         case "navigate": goPage(String(data)); break
@@ -626,7 +640,7 @@ QtObject {
     }
 
     function start() {
-        Api.unlockServices().then(function (list) { unlockServices = list }, function () {}).then(function () {
+        Api.unlockServices().then(function (list) { unlockServices = list || [] }, function () {}).then(function () {
             return Api.getState()
         }).then(applyState, fail)
         loadPolicies()

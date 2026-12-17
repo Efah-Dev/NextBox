@@ -41,6 +41,14 @@ Column {
         Session.patch({ tunExclude: text ? text + "\n" + net : net })
     }
 
+    NextboxDialog {
+        id: uninstallAsk
+        danger: true
+        title: I18n.t("卸载 NextBox 服务")
+        confirmText: I18n.t("卸载")
+        onConfirmed: { close(); root.run(Api.uninstallService(), I18n.t("已卸载 NextBox 服务")) }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.3; color: Theme.text2; text: I18n.t("会停止并删除服务。之后使用 TUN 模式需要以管理员身份运行 NextBox，或重新安装服务。") }
+    }
     NextboxCard {
         title: I18n.t("TUN 模式")
         width: parent.width; height: implicitHeight
@@ -136,14 +144,14 @@ Column {
                         NextboxButton {
                             kind: "primary"
                             enabled: !root.working && !!root.service && root.service.canInstall
-                            text: root.working ? I18n.t("请稍候…") : root.service && root.service.installed ? (root.service.problem === "outdated" ? I18n.t("更新服务") : I18n.t("重新安装")) : I18n.t("安装服务")
+                            text: root.working ? I18n.t("请稍候…") : root.service && root.service.installed ? (root.service.problem === "outdated" ? I18n.t("更新服务") : root.service.problem === "notAllowed" ? I18n.t("允许当前账户使用") : I18n.t("重新安装")) : I18n.t("安装服务")
                             onClicked: root.run(Api.installService(), I18n.t("NextBox 服务已安装"))
                         }
                         NextboxButton {
                             visible: !!root.service && root.service.installed
                             enabled: !root.working
                             text: I18n.t("卸载服务")
-                            onClicked: root.run(Api.uninstallService(), I18n.t("NextBox 服务已卸载"))
+                            onClicked: uninstallAsk.open()
                         }
                     }
                     NextboxText { visible: !!root.service && !root.service.canInstall; text: I18n.t("程序目录的 core 文件夹里缺少 NextBoxService.exe"); color: Theme.text3; font.pixelSize: Theme.fsFaint }

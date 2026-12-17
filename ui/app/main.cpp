@@ -142,6 +142,13 @@ int main(int argc, char *argv[])
 
     // --font: another family, to measure what the text font costs
     const QString family = option(args, u"--font"_s, u"Noto Sans SC"_s);
+    // Windows 11 has Noto Sans SC; where it is missing (Windows 10), the copy
+    // that comes with NextBox is used, so that the text looks the same everywhere.
+    if (!QFontDatabase::hasFamily(family)) {
+        const QString own = QCoreApplication::applicationDirPath() + u"/fonts/NotoSansSC-VF.ttf"_s;
+        if (QFile::exists(own))
+            QFontDatabase::addApplicationFont(own);
+    }
     QFont font(family);
     font.setPixelSize(13);
     font.setWeight(QFont::Medium);

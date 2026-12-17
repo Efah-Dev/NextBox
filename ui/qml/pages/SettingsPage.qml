@@ -273,7 +273,7 @@ Item {
                 id: loader
                 width: parent.width
                 asynchronous: true
-                source: root.shownSection ? root.files[root.shownSection] : ""
+                source: (root.shownSection && root.files[root.shownSection]) || ""
                 onLoaded: root.arrive()
             }
             // the setting a search led to, lit for a moment

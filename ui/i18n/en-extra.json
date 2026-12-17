@@ -529,5 +529,15 @@
  "。分流规则的去向也可以选分组代理：不同的网站走不同的一组节点。": ". A routing rule can send traffic to a policy group too: different sites through different sets of nodes.",
  "界面框架": "Interface framework",
  "地区旗帜": "Country flags",
- "命名管道": "Named pipes"
+ "命名管道": "Named pipes",
+ "导出的备份包含这些内容": "What an exported backup holds",
+ "选好文件后，先显示备份里有什么，再选择要导入的内容，合并或替换现有节点": "After a file is chosen, what it holds is shown first; then choose what to take from it, merged with your nodes or in their place",
+ "密码不对，请再试一次": "Wrong password: try again",
+ "{0} 个服务": "{0} services",
+ "；全部勾选即整个分类。": "; all of them ticked means the whole category.",
+ "节点总会导入。其余部分转换成 NextBox 自己的设置，以后每次更新订阅都会同步。": "The nodes are always imported. The rest is turned into NextBox's own settings and kept in step with every update of the subscription.",
+ "多块网卡（如电信和移动两条宽带）时，指定这个节点从哪块网卡出去。只在开着 TUN 时需要。": "With several adapters (two broadband lines, say), the one this node leaves from. Only needed while TUN is on.",
+ "这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。": "A sing-box outbound object (without its tag): any field sing-box supports can be used.",
+ "会停止并删除服务。之后使用 TUN 模式需要以管理员身份运行 NextBox，或重新安装服务。": "The service is stopped and removed. TUN mode then needs NextBox to run as administrator, or the service installed again.",
+ "经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会全部超时": "Nodes relayed through Cloudflare (Workers, preferred IPs) cannot open Cloudflare’s own sites: with this address every test times out"
 }

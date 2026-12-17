@@ -115,7 +115,13 @@ Item {
             width: parent.width
             bodyImplicitHeight: 46
             height: implicitHeight
-            actions: NextboxButton { kind: "ghost"; small: true; icon: "logs"; text: I18n.t("日志"); iconAfter: "chevron"; onClicked: root.openPage("logs") }
+            actions: NextboxButton {
+                kind: "ghost"; small: true; iconAfter: "chevron"
+                icon: Session.logWarnings > 0 ? "warn" : "logs"
+                text: Session.logWarnings > 0 ? I18n.tf("日志 · {0} 条警告", Session.logWarnings) : I18n.t("日志")
+                textColor: Session.logWarnings > 0 ? Theme.mid : Theme.text
+                onClicked: root.openPage("logs")
+            }
             Row {
                 width: parent.width
                 spacing: 10
@@ -179,6 +185,29 @@ Item {
 
     // 连接失败: what stopped the connection, what to do, and the way there.
     // It lies over the top of the page and goes when a connection works.
+    Rectangle {
+        // the sing-box program is missing: nothing can connect until it is where it belongs
+        id: coreBanner
+        visible: !Session.coreFound && !Session.connectError
+        z: 20
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        height: coreText.height + 24
+        radius: Theme.radius
+        color: Theme.mix(Theme.mid, Theme.cardSolid, 0.12)
+        border.width: 1
+        border.color: Theme.mix(Theme.mid, Theme.cardSolid, 0.5)
+        NextboxIcon { id: coreIcon; x: 14; y: 14; name: "warn"; size: 18; color: Theme.mid }
+        Column {
+            id: coreText
+            anchors { left: coreIcon.right; leftMargin: 10; right: coreOpen.left; rightMargin: 12 }
+            y: 12
+            spacing: 3
+            NextboxText { text: I18n.t("未找到 sing-box 内核"); font.weight: Font.Bold }
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall; text: I18n.t("请把 sing-box 1.12 或更新版本的可执行文件放到：") }
+            NextboxText { width: parent.width; wrapMode: Text.WrapAnywhere; color: Theme.text3; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; text: Session.corePath }
+        }
+        NextboxButton { id: coreOpen; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } small: true; kind: "primary"; icon: "folder"; text: I18n.t("打开内核目录"); onClicked: Api.openCoreDir().catch(Session.fail) }
+    }
     Rectangle {
         id: banner
         readonly property var err: Session.connectError

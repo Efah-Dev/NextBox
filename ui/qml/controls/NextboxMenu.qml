@@ -5,7 +5,8 @@ import NextBox
 
 // A menu that opens at a point: items are { label, hint, icon, danger,
 // disabled, separator, title, run }. hint is a second, smaller line under
-// the label; title makes the entry a heading. It stays inside the window.
+// the label; title makes the entry a heading; keep leaves the menu open
+// when the entry is chosen. It stays inside the window.
 Popup {
     id: root
     property var items: []
@@ -82,7 +83,8 @@ Popup {
                 HoverHandler { id: hover; enabled: !entry.sep && !entry.head && !entry.modelData.disabled }
                 TapHandler {
                     enabled: !entry.sep && !entry.head && !entry.modelData.disabled
-                    onTapped: { root.close(); entry.modelData.run() }
+                    // keep: the entry is a choice inside the menu, which stays open
+                    onTapped: { if (!entry.modelData.keep) root.close(); entry.modelData.run() }
                 }
                 Rectangle { visible: !entry.sep; anchors.fill: parent; radius: 6; color: hover.hovered ? Theme.hover : "transparent" }
                 Row {

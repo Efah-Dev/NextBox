@@ -89,7 +89,10 @@ Window {
         // the system's file dialogs (a script outside answers them)
         else if (what === "pickfile") console.log("picked " + JSON.stringify(AppInfo.pickFiles("NextBox pick test", "JSON (*.json)|*.json|All (*.*)|*.*", true)))
         else if (what === "picksave") console.log("saved " + JSON.stringify(AppInfo.pickSave("NextBox save test", "JSON (*.json)|*.json", "nextbox-test.json", "json")))
+        else if (what === "updpill") { Session.updateInfo = { current: "3.0.0-beta.1", latest: "3.0.0-beta.2", url: "", notes: "" }; Session.updateState = { phase: "downloading", done: 31000000, total: 52000000, viaProxy: true } }
+        else if (what === "nocore") { Session.coreFound = false; Session.corePath = "D:\\NextBox\\core\\sing-box.exe"; Session.logLines = ["12:00:01 WARN x", "12:00:02 ERROR y", "12:00:03 INFO z"] }
         else if (what === "country") countryDialog.open()
+        else if (what === "clash") { clashDialog.name = "示例订阅"; clashDialog.info = { nodes: 86, preview: { groups: ["自动选择", "香港", "日本", "流媒体", "AI"], rules: 412, ruleTotal: 430, sets: 6, dns: 4, subDns: { resolver: "223.5.5.5", remote: "https://dns.example.com/dns-query" }, skipped: ["a", "b"] }, current: null }; clashDialog.opt = { groups: true, rules: false, dns: true, subDns: true, subRemote: false }; clashDialog.open() }
         else if (what === "kind") { kindDialog.url = "http://203.0.113.8:8080"; kindDialog.open() }
         else if (what === "subname") { nameDialog.url = "https://example.com/sub"; subNewName.text = "example.com"; nameDialog.open() }
         else if (what === "sortask") { sortDialog.ids = [1, 2, 3, 4, 5, 6, 7, 8]; sortDialog.open() }
@@ -265,6 +268,7 @@ Window {
         function onSkippedOffer() { toasts.offer("skipped", I18n.tf("有 {0} 个节点没有导入", Session.skipped.count)) }
         function onSkippedOpen() { skippedDialog.open() }
         function onGoPage(page) { win.page = page }
+        function onClashAsk() { clashDialog.look(Session.groupList.filter(g => g.url && !g.clash).map(g => g.id)) }
         function onCountryAsk() { if (!countryDialog.opened) { countryDialog.pick = Session.settings.countrySource === "server" ? "server" : "exit"; countryDialog.open() } }
         function onSubOrNode(url, text) { kindDialog.url = url; kindDialog.text = text; kindDialog.pick = "sub"; kindDialog.open() }
         function onSubNameWanted(url, suggest) { nameDialog.url = url; subNewName.text = suggest; nameDialog.open(); subNewName.input.forceActiveFocus() }
@@ -291,6 +295,67 @@ Window {
             onChosen: v => countryDialog.pick = v
         }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("以后可以在「设置 → 订阅与测试」里更改。") }
+    }
+    // 这是 Clash 订阅，要一起导入哪些？ — the proxy groups, rules and DNS of a subscription added just now
+    NextboxDialog {
+        id: clashDialog
+        property double groupId: 0
+        property string name
+        property var info: null
+        property var opt: ({ groups: true, rules: false, dns: true, subDns: true, subRemote: false })
+        // the first of these subscriptions that has something besides nodes and was not asked about yet
+        function look(ids) {
+            if (!ids.length) { Session.countryCheck(); return }
+            var id = ids[0], rest = ids.slice(1)
+            Api.clashPreview(id, false).then(function (i) {
+                if (!i || i.current) { clashDialog.look(rest); return }
+                var p = i.preview || {}
+                var g = Session.groupList.find(x => x.id === id)
+                clashDialog.groupId = id
+                clashDialog.name = g ? Session.groupName(g) : ""
+                clashDialog.info = i
+                clashDialog.opt = { groups: !!(p.groups && p.groups.length), rules: false, dns: p.dns > 0, subDns: !!(p.subDns && p.subDns.resolver), subRemote: false }
+                clashDialog.open()
+            }, function () { clashDialog.look(rest) })
+        }
+        function flip(key, on) { var o = Object.assign({}, opt); o[key] = on; opt = o }
+        function apply(o) {
+            var id = groupId
+            close()
+            Api.applyClash(id, o).then(function (m) { Session.notice(m || I18n.t("只导入节点"), "success"); Session.loadPolicies(); Session.countryCheck() }, function (e) { Session.fail(e); Session.countryCheck() })
+        }
+        readonly property var p: info ? info.preview || {} : ({})
+        width: 500
+        title: I18n.t("这是 Clash 订阅，要一起导入哪些？")
+        cancelText: I18n.t("只导入节点")
+        confirmText: I18n.t("导入")
+        onRejected: apply({ groups: false, rules: false, dns: false, subDns: false, subRemote: false })
+        cancelCloses: false
+        onConfirmed: apply(opt)
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; text: (clashDialog.name ? clashDialog.name + " · " : "") + I18n.t("节点总会导入。其余部分转换成 NextBox 自己的设置，以后每次更新订阅都会同步。") }
+        Repeater {
+            model: [
+                { key: "groups", label: I18n.t("分组 → 分组代理"), has: !!(clashDialog.p.groups && clashDialog.p.groups.length), detail: clashDialog.p.groups && clashDialog.p.groups.length ? clashDialog.p.groups.slice(0, 4).join("、") + (clashDialog.p.groups.length > 4 ? I18n.t(" 等") : "") : I18n.t("没有含本订阅节点的分组") },
+                { key: "rules", label: I18n.t("规则 → 规则集"), has: clashDialog.p.rules > 0, detail: clashDialog.p.rules > 0 ? I18n.tf("{0} 条规则，按去向分成 {1} 个规则集；能转换 {2} 条", clashDialog.p.ruleTotal || clashDialog.p.rules, clashDialog.p.sets || 0, clashDialog.p.rules) + " · " + I18n.t("放在你自己的规则之后") : "" },
+                { key: "dns", label: I18n.t("DNS 设置 → DNS 复写"), has: clashDialog.p.dns > 0, detail: clashDialog.p.dns > 0 ? I18n.tf("{0} 条", clashDialog.p.dns) : I18n.t("订阅里没有可用的 DNS 设置") },
+                { key: "subDns", label: I18n.t("订阅自带的 DNS → 解析这个订阅的节点地址"), has: !!(clashDialog.p.subDns && clashDialog.p.subDns.resolver), detail: I18n.t("只用于这个订阅的节点") },
+                { key: "subRemote", label: I18n.t("订阅自带的远程 DNS → 连接它的节点时代替远程 DNS"), has: !!(clashDialog.p.subDns && clashDialog.p.subDns.remote), detail: I18n.t("机场的 DNS 可能不回答部分网站，一般不用打开") }
+            ]
+            Item {
+                id: part
+                required property var modelData
+                visible: modelData.has
+                width: parent.width; height: visible ? 44 : 0
+                Column {
+                    anchors { left: parent.left; right: partSwitch.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    spacing: 1
+                    NextboxText { width: parent.width; text: part.modelData.label; font.weight: Font.DemiBold }
+                    NextboxText { width: parent.width; text: part.modelData.detail; color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                }
+                NextboxSwitch { id: partSwitch; anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: !!clashDialog.opt[part.modelData.key]; Accessible.name: part.modelData.label; onToggled: on => clashDialog.flip(part.modelData.key, on) }
+            }
+        }
+        NextboxText { visible: !!(clashDialog.p.skipped && clashDialog.p.skipped.length); width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.tf("{0} 条规则无法转换，导入时会跳过", clashDialog.p.skipped ? clashDialog.p.skipped.length : 0) }
     }
     // an address that could be a subscription or an HTTP proxy
     NextboxDialog {

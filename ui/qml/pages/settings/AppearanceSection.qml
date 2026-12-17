@@ -48,6 +48,7 @@ Column {
             width: parent.width
             NextboxSettingRow {
                 label: I18n.t("浅色主题的亮度"); hint: I18n.t("向左更白，向右更暗；默认 20")
+                NextboxBadge { anchors.verticalCenter: parent.verticalCenter; tone: "plain"; text: Theme.lightLevel <= 6 ? I18n.t("最亮") : Theme.lightLevel < 16 ? I18n.t("更亮") : Theme.lightLevel <= 24 ? I18n.t("标准") : Theme.lightLevel < 70 ? I18n.t("偏暗") : I18n.t("深灰") }
                 NextboxSlider {
                     width: 240; anchors.verticalCenter: parent.verticalCenter
                     value: Theme.lightLevel
@@ -58,6 +59,7 @@ Column {
             }
             NextboxSettingRow {
                 label: I18n.t("深色主题的深度"); hint: I18n.t("向左更浅，向右更黑，100 为纯黑；默认 60")
+                NextboxBadge { anchors.verticalCenter: parent.verticalCenter; tone: "plain"; text: Theme.darkLevel <= 20 ? I18n.t("柔和") : Theme.darkLevel < 55 ? I18n.t("偏浅") : Theme.darkLevel <= 65 ? I18n.t("标准") : Theme.darkLevel < 92 ? I18n.t("更深") : I18n.t("纯黑") }
                 NextboxSlider {
                     width: 240; anchors.verticalCenter: parent.verticalCenter
                     value: Theme.darkLevel

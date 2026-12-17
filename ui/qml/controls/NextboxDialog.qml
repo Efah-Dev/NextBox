@@ -45,7 +45,17 @@ Popup {
         padding: 20
         spacing: 14
         NextboxText { width: root.width - 40; text: root.title; font.pixelSize: 16; font.weight: Font.Bold }
-        Column { id: body; width: root.width - 40; spacing: 10 }
+        Flickable {
+            id: bodyFlick
+            width: root.width - 40
+            height: Math.min(body.height, Math.max(160, (root.parent ? root.parent.height : 640) - 168))
+            contentHeight: body.height
+            clip: body.height > height
+            boundsBehavior: Flickable.StopAtBounds
+            Column { id: body; width: bodyFlick.width; spacing: 10 }
+            // the edge the content goes on behind
+            Rectangle { visible: bodyFlick.clip && !bodyFlick.atYEnd; parent: bodyFlick; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+        }
         Row {
             anchors.right: parent.right
             anchors.rightMargin: 20

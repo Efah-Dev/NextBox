@@ -12,20 +12,6 @@ Item {
     property string sortBy: "start"      // start, down, speed
 
     // a rule made from a connection goes before the mainland China bypass, as on the rules page
-    function addRule(kind, value, target) {
-        var list = JSON.parse(JSON.stringify(Session.settings.rules || []))
-        var cn = list.findIndex(r => r.kind === "scene" && r.values[0] === "cn")
-        list.splice(cn < 0 ? list.length : cn, 0, { kind: kind, values: [value], target: target })
-        Session.patch({ rules: list })
-        Session.notice(I18n.t("已新建规则：") + value + " → " + ({ proxy: I18n.t("当前节点"), direct: I18n.t("直连"), block: I18n.t("拦截") })[target], "success")
-    }
-    function ruleFor(conn, target) {
-        var host = conn.host.replace(/:\d+$/, "")
-        var isIP = /^[\d.]+$/.test(host) || host.indexOf(":") >= 0
-        if (isIP) { addRule("cidr", host, target); return }
-        Api.rootDomain(host).then(root_ => addRule("suffix", root_ || host, target), function () { addRule("suffix", host, target) })
-    }
-
     readonly property var rows: {
         var q = query.trim().toLowerCase(), list = Session.connList
         if (q) list = list.filter(c => (c.host + " " + c.process + " " + c.step + " " + c.exit).toLowerCase().indexOf(q) >= 0)
@@ -112,7 +98,7 @@ Item {
                     HoverHandler { id: hover }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
-                        onTapped: ev => { connMenu.conn = row.modelData; connMenu.openAt(row, ev.position.x, ev.position.y) }
+                        onTapped: ev => root.openMenu(row, row.modelData, ev.position.x, ev.position.y)
                     }
                     Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: hover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                     readonly property real inner: width - 16
@@ -198,21 +184,80 @@ Item {
         }
     }
 
+    // ---- a rule from a connection: what of it the rule matches by is chosen first
+    // (its domain with the subdomains, the name alone, the address, the program),
+    // then where the rule goes: a new rule to a target, or into a rule set.
+    property var matches: []
+    property int pickedMatch: 0
+    function openMenu(item, conn, x, y) {
+        connMenu.conn = conn
+        if (!Session.policies.length) Session.loadPolicies()
+        var host = connMenu.host, isIP = /^[\d.]+$/.test(host) || host.indexOf(":") >= 0
+        var done = function (list) {
+            if (conn.process) list.push({ kind: "process", value: conn.process, label: I18n.tf("程序 {0}", conn.process) })
+            root.matches = list
+            root.pickedMatch = 0
+            connMenu.openAt(item, x, y)
+        }
+        var both = function (r) { var l = [{ kind: "suffix", value: r, label: I18n.tf("{0} 及子域名", r) }]; if (r !== host) l.push({ kind: "domain", value: host, label: I18n.tf("只有 {0}", host) }); done(l) }
+        if (!host) done([])
+        else if (isIP) done([{ kind: "cidr", value: host, label: I18n.tf("IP {0}", host) }])
+        else if (AppInfo.mock) both(host.split(".").slice(-2).join("."))
+        else Api.rootDomain(host).then(r => both(r || host), function () { both(host) })
+    }
+    function targetName(t) {
+        if (t === "proxy") return I18n.t("当前节点")
+        if (t === "direct") return I18n.t("直连")
+        if (t === "block") return I18n.t("拦截")
+        var p = Session.policies.find(x => "policy:" + x.id === t)
+        return p ? p.name : t
+    }
+    function insertAt(list) { var cn = list.findIndex(r => r.kind === "scene" && r.values[0] === "cn"); return cn < 0 ? list.length : cn }
+    function ruleFrom(m, target) {
+        var list = JSON.parse(JSON.stringify(Session.settings.rules || []))
+        list.splice(insertAt(list), 0, { kind: m.kind, values: [m.value], target: target })
+        Session.patch({ rules: list })
+        Session.notice(I18n.tf("已新建规则：{0} → {1}", m.value, targetName(target)), "success")
+    }
+    function addToSet(index, m) {
+        var list = JSON.parse(JSON.stringify(Session.settings.rules || [])), set = list[index]
+        if (!set || set.kind !== "set") return
+        if (!set.items) set.items = []
+        var item = set.items.find(i => i.kind === m.kind)
+        if (!item) { item = { kind: m.kind, values: [] }; set.items.push(item) }
+        if (item.values.indexOf(m.value) >= 0) { Session.notice(I18n.tf("「{0}」里已经有 {1}", set.name || "", m.value), "info"); return }
+        item.values.push(m.value)
+        Session.patch({ rules: list })
+        Session.notice(I18n.tf("已把 {0} 加入「{1}」", m.value, set.name || ""), "success")
+    }
+    function newSet(m) {
+        var list = JSON.parse(JSON.stringify(Session.settings.rules || []))
+        list.splice(insertAt(list), 0, { kind: "set", name: m.value, values: [], items: [{ kind: m.kind, values: [m.value] }], target: "proxy" })
+        Session.patch({ rules: list })
+        Session.notice(I18n.tf("已新建规则集「{0}」，去向是当前节点，可在设置 → 分流规则里修改", m.value), "success")
+    }
+
     NextboxMenu {
         id: connMenu
         property var conn: null
         readonly property string host: conn ? conn.host.replace(/:\d+$/, "") : ""
-        items: [
-            { label: I18n.t("这个网站走当前节点"), icon: "send", run: () => root.ruleFor(connMenu.conn, "proxy") },
-            { label: I18n.t("这个网站直连"), icon: "connections", run: () => root.ruleFor(connMenu.conn, "direct") },
-            { label: I18n.t("拦截这个网站"), icon: "shield", danger: true, run: () => root.ruleFor(connMenu.conn, "block") },
-            { separator: true },
-            { label: I18n.t("这个程序走当前节点"), disabled: !conn || !conn.process, run: () => root.addRule("process", connMenu.conn.process, "proxy") },
-            { label: I18n.t("这个程序直连"), disabled: !conn || !conn.process, run: () => root.addRule("process", connMenu.conn.process, "direct") },
-            { separator: true },
-            { label: I18n.t("在「试一试」里查看路径"), icon: "route", run: () => { Session.tryHost = connMenu.host; Session.settingsSection = "route"; Session.goPage("settings") } },
-            { label: I18n.t("复制地址"), icon: "copy", run: () => { AppInfo.setClipboardText(connMenu.host); Session.notice(I18n.t("已复制 ") + connMenu.host, "success") } },
-            { label: I18n.t("关闭这个连接"), icon: "close", run: () => Api.closeConnection(connMenu.conn.id).catch(Session.fail) }
-        ]
+        readonly property bool named: host !== "" && !(/^[\d.]+$/.test(host) || host.indexOf(":") >= 0)
+        readonly property var match: root.matches[root.pickedMatch] || null
+        readonly property var sets: (Session.settings.rules || []).map((r, i) => ({ r: r, i: i })).filter(x => x.r.kind === "set").slice(0, 8)
+        readonly property var targets: ["proxy", "direct", "block"].concat(Session.policies.slice(0, 6).map(p => "policy:" + p.id))
+        minWidth: 230
+        items: [{ title: true, label: host || "—" }]
+            .concat(match ? [{ title: true, label: I18n.t("按什么匹配") }].concat(root.matches.map((m, i) => ({ label: m.label, icon: i === root.pickedMatch ? "check" : "", keep: true, run: () => root.pickedMatch = i })))
+                .concat([{ separator: true }, { title: true, label: I18n.t("新建规则") + " · " + I18n.t("去向") }])
+                .concat(targets.map(t => ({ label: root.targetName(t), icon: t === "direct" ? "connections" : t === "block" ? "shield" : t === "proxy" ? "send" : "layers", danger: t === "block", run: () => root.ruleFrom(connMenu.match, t) })))
+                .concat([{ separator: true }, { title: true, label: I18n.t("加入规则集") }])
+                .concat(sets.length ? sets.map(x => ({ label: x.r.name || I18n.t("未命名规则集"), hint: "→ " + root.targetName(x.r.target), icon: "layers", run: () => root.addToSet(x.i, connMenu.match) })) : [{ label: I18n.t("还没有规则集"), disabled: true, icon: "layers", run: () => {} }])
+                .concat([{ label: I18n.t("新建规则集…"), icon: "plus", run: () => root.newSet(connMenu.match) }, { separator: true }]) : [])
+            .concat(named ? [{ label: I18n.t("在「试一试」里查看路径"), icon: "route", run: () => { Session.tryHost = connMenu.host; Session.settingsSection = "route"; Session.goPage("settings") } }] : [])
+            .concat([
+                { label: named ? I18n.t("复制域名") : I18n.t("复制 IP"), icon: "copy", run: () => { AppInfo.setClipboardText(connMenu.host); Session.notice(I18n.tf("已复制 {0}", connMenu.host), "success") } },
+                { label: I18n.t("断开这条连接"), icon: "close", danger: true, run: () => Api.closeConnection(connMenu.conn.id).catch(Session.fail) }
+            ])
     }
+    function probe(what) { if (what === "menu") openMenu(root, { id: "x", host: "api.chat.example.com:443", process: "chrome.exe" }, 420, 90) }
 }
