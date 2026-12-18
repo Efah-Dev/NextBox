@@ -1,6 +1,11 @@
 package config
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/base64"
 	"testing"
 
 	"nextbox/internal/store"
@@ -69,6 +74,52 @@ func TestMASQUEEndpoint(t *testing.T) {
 	}
 	check(t, bin, cfg)
 	test, err := BuildTest(s, []store.Profile{masque, ps[0]}, nil, nil, "127.0.0.1:9090", "x", 19096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(t, bin, test)
+}
+
+// WARP over MASQUE (NextBox-core's "cloudflare" option), as the registration
+// makes the nodes: over HTTP/3 and over HTTP/2.
+func TestWARPMASQUEEndpoint(t *testing.T) {
+	bin := singBox(t)
+	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	endpoint, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	private, _ := x509.MarshalECPrivateKey(device)
+	public, _ := x509.MarshalPKIXPublicKey(&endpoint.PublicKey)
+	node := func(id int64, server string, version int) store.Profile {
+		ob := map[string]any{
+			"type": "masque-client", "server": server, "server_port": 443,
+			"cloudflare": map[string]any{"private_key": base64.StdEncoding.EncodeToString(private), "public_key": base64.StdEncoding.EncodeToString(public)},
+			"address":    []any{"172.16.0.2/32", "2606:4700:110:8a36::1/128"}, "mtu": 1280,
+		}
+		if version != 0 {
+			ob["version"] = version
+		}
+		return store.Profile{ID: id, Name: "WARP MASQUE", Type: "masque-client", Outbound: ob}
+	}
+	h3, h2 := node(61, "162.159.198.1", 0), node(62, "162.159.198.2", 2)
+	ps := sampleProfiles(t)
+	s := store.DefaultSettings()
+	s.RouteMode = "global"
+	for _, chosen := range []store.Profile{h3, h2} {
+		cfg, err := Build(Input{Settings: s, Node: &chosen, Nodes: []store.Profile{ps[0], h3, h2}, ClashAPI: "127.0.0.1:9090", Secret: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		eps, _ := cfg["endpoints"].([]any)
+		if len(eps) == 0 {
+			t.Fatalf("endpoints: %v", cfg["endpoints"])
+		}
+		for _, ep := range eps {
+			if m, _ := ep.(map[string]any); m["type"] == "masque-client" && m["cloudflare"] == nil {
+				t.Errorf("the endpoint lost its keys: %v", m)
+			}
+		}
+		check(t, bin, cfg)
+	}
+	test, err := BuildTest(s, []store.Profile{h3, h2, ps[0]}, nil, nil, "127.0.0.1:9090", "x", 19096)
 	if err != nil {
 		t.Fatal(err)
 	}

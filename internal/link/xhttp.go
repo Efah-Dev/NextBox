@@ -387,21 +387,34 @@ func buildXHTTP(host, path, mode, extra string) (map[string]any, error) {
 	return t, nil
 }
 
-// clashXHTTP reads mihomo's "xhttp-opts".
-func clashXHTTP(o cmap) (map[string]any, error) {
-	if d := o.m("download-settings"); len(d) > 0 {
-		return nil, errors.New(i18n.T("暂不支持 XHTTP 的上下行分离（downloadSettings）"))
-	}
+// clashXHTTP reads the XHTTP transport of a Clash (mihomo) proxy: xhttp-opts,
+// with mihomo's names for Xray's settings (adapter/outbound/vless.go,
+// XHTTPOptions).
+func clashXHTTP(p cmap) (map[string]any, error) {
+	o := p.m("xhttp-opts")
 	ex := map[string]any{}
 	for from, to := range map[string]string{
 		"x-padding-bytes": "xPaddingBytes", "sc-max-each-post-bytes": "scMaxEachPostBytes", "sc-min-posts-interval-ms": "scMinPostsIntervalMs",
+		"session-length": "sessionIDLength", "uplink-chunk-size": "uplinkChunkSize",
 	} {
 		if v, has := o[from]; has {
 			ex[to] = jsonNumber(v)
 		}
 	}
+	for from, to := range map[string]string{
+		"x-padding-key": "xPaddingKey", "x-padding-header": "xPaddingHeader", "x-padding-placement": "xPaddingPlacement", "x-padding-method": "xPaddingMethod",
+		"uplink-http-method": "uplinkHTTPMethod", "session-placement": "sessionIDPlacement", "session-key": "sessionIDKey", "session-table": "sessionIDTable",
+		"seq-placement": "seqPlacement", "seq-key": "seqKey", "uplink-data-placement": "uplinkDataPlacement", "uplink-data-key": "uplinkDataKey",
+	} {
+		if s := o.s(from); s != "" {
+			ex[to] = s
+		}
+	}
 	if o.b("no-grpc-header") {
 		ex["noGRPCHeader"] = true
+	}
+	if o.b("x-padding-obfs-mode") {
+		ex["xPaddingObfsMode"] = true
 	}
 	if headers := o.m("headers"); len(headers) > 0 {
 		out := map[string]any{}
@@ -411,26 +424,106 @@ func clashXHTTP(o cmap) (map[string]any, error) {
 		ex["headers"] = out
 	}
 	if reuse := o.m("reuse-settings"); len(reuse) > 0 {
-		xmux := map[string]any{}
-		for from, to := range map[string]string{
-			"max-concurrency": "maxConcurrency", "max-connections": "maxConnections", "c-max-reuse-times": "cMaxReuseTimes",
-			"h-max-request-times": "hMaxRequestTimes", "h-max-reusable-secs": "hMaxReusableSecs",
-		} {
-			if v, has := reuse[from]; has {
-				xmux[to] = jsonNumber(v)
-			}
-		}
-		ex["xmux"] = xmux
+		ex["xmux"] = clashXmux(reuse)
 	}
 	extra := ""
 	if len(ex) > 0 {
 		b, _ := json.Marshal(ex)
 		extra = string(b)
 	}
-	return buildXHTTP(o.s("host"), o.s("path"), o.s("mode"), extra)
+	t, err := buildXHTTP(o.s("host"), o.s("path"), o.s("mode"), extra)
+	if err != nil {
+		return nil, err
+	}
+	if ds := o.m("download-settings"); len(ds) > 0 {
+		if t["mode"] == "stream-one" {
+			return nil, errors.New(i18n.T("XHTTP 的 stream-one 模式不能与上下行分离同时使用"))
+		}
+		download, err := clashXHTTPDownload(p, o, ds)
+		if err != nil {
+			return nil, err
+		}
+		t["download"] = download
+	}
+	return t, nil
 }
 
-// jsonNumber gives a YAML number the type a JSON one has.
+// clashXmux turns mihomo's reuse-settings into Xray's XMUX.
+func clashXmux(reuse cmap) map[string]any {
+	xmux := map[string]any{}
+	for from, to := range map[string]string{
+		"max-concurrency": "maxConcurrency", "max-connections": "maxConnections", "c-max-reuse-times": "cMaxReuseTimes",
+		"h-max-request-times": "hMaxRequestTimes", "h-max-reusable-secs": "hMaxReusableSecs", "h-keep-alive-period": "hKeepAlivePeriod",
+	} {
+		if v, has := reuse[from]; has {
+			xmux[to] = jsonNumber(v)
+		}
+	}
+	return xmux
+}
+
+// clashXHTTPDownload reads download-settings: the server the answers come
+// from. As in mihomo, what is left out is the proxy's own (server, port, TLS,
+// server name, fingerprints, host, path), except REALITY, which counts only
+// when it is written here.
+func clashXHTTPDownload(p, o, ds cmap) (map[string]any, error) {
+	for _, key := range []string{"ech-opts", "shadow-tls-opts", "restls-opts", "jls-opts"} {
+		if len(ds.m(key)) > 0 {
+			return nil, xhttpUnsupported("download-settings." + key)
+		}
+	}
+	host, path := firstNonEmpty(ds.s("host"), o.s("host")), firstNonEmpty(ds.s("path"), o.s("path"))
+	d := cmap{"network": "xhttp", "xhttp-opts": map[string]any{"host": host}}
+	for _, key := range []string{"server", "port", "tls", "alpn", "skip-cert-verify", "fingerprint", "servername", "client-fingerprint"} {
+		if v, has := ds[key]; has {
+			d[key] = v
+		} else if v, has := p[key]; has {
+			d[key] = v
+		}
+	}
+	if r := ds.m("reality-opts"); len(r) > 0 {
+		d["reality-opts"] = map[string]any(r)
+	}
+	server, port := d.s("server"), d.i("port")
+	if server == "" || port < 1 || port > 65535 {
+		return nil, errors.New(i18n.T("XHTTP 的 downloadSettings 无法识别：") + "server / port")
+	}
+	if own := ds.m("headers"); own != nil {
+		main := o.m("headers")
+		same := len(own) == len(main)
+		for name := range own {
+			same = same && own.s(name) == main.s(name)
+		}
+		if !same {
+			return nil, xhttpUnsupported("download-settings.headers")
+		}
+	}
+	out := map[string]any{"server": server, "server_port": port}
+	if tls := clashTLS(d, server, false); tls != nil {
+		// HTTP/3 for the download: no browser fingerprint on QUIC
+		if alpn, _ := tls["alpn"].([]string); len(alpn) == 1 && alpn[0] == "h3" {
+			delete(tls, "utls")
+		}
+		out["tls"] = tls
+	}
+	if host != "" {
+		out["host"] = host
+	}
+	if path != "" {
+		out["path"] = path
+	}
+	if reuse := ds.m("reuse-settings"); len(reuse) > 0 {
+		xmux, _, err := xhttpXmuxOptions(clashXmux(reuse))
+		if err != nil {
+			return nil, err
+		}
+		if len(xmux) > 0 {
+			out["xmux"] = xmux
+		}
+	}
+	return out, nil
+}
+
 func jsonNumber(v any) any {
 	switch x := v.(type) {
 	case int:

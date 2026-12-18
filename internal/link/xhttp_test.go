@@ -192,10 +192,66 @@ func TestXHTTPClash(t *testing.T) {
     network: xhttp
     xhttp-opts:
       path: /xh
+      host: up.example.com
+      download-settings: {server: c.example.com, port: 8443, path: /down, reuse-settings: {max-connections: 2}}
+  - name: x3
+    type: vless
+    server: b.example.com
+    port: 443
+    uuid: ` + xhttpID + `
+    tls: true
+    alpn: [h2]
+    network: xhttp
+    xhttp-opts:
+      path: /xh
+      mode: packet-up
+      x-padding-obfs-mode: true
+      x-padding-key: pad
+      x-padding-header: Referer
+      x-padding-placement: cookie
+      x-padding-method: tokenish
+      uplink-http-method: PUT
+      session-placement: query
+      session-key: sid
+      session-table: hex
+      session-length: "20-30"
+      seq-placement: header
+      seq-key: X-Seq
+      uplink-data-placement: header
+      uplink-data-key: X-Data
+      uplink-chunk-size: 4096
+      reuse-settings: {max-connections: "2", h-keep-alive-period: 30}
+      download-settings:
+        server: 203.0.113.9
+        port: 443
+        servername: www.example.org
+        client-fingerprint: firefox
+        reality-opts: {public-key: jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0, short-id: "02"}
+        host: d.example.com
+  - name: x4
+    type: vless
+    server: b.example.com
+    port: 443
+    uuid: ` + xhttpID + `
+    tls: true
+    network: xhttp
+    xhttp-opts:
+      path: /xh
+      download-settings: {server: c.example.com, port: 443, ech-opts: {enable: true}}
+  - name: x5
+    type: vless
+    server: b.example.com
+    port: 443
+    uuid: ` + xhttpID + `
+    tls: true
+    network: xhttp
+    xhttp-opts:
+      path: /xh
+      mode: stream-one
       download-settings: {server: c.example.com, port: 443}
 `
 	nodes, skipped, err := ParseContent(text)
-	if err != nil || len(nodes) != 1 {
+	if err != nil || len(nodes) != 3 {
 		t.Fatalf("nodes = %d, skipped = %v, err = %v", len(nodes), skipped, err)
 	}
 	want := map[string]any{
@@ -207,8 +263,56 @@ func TestXHTTPClash(t *testing.T) {
 		got, _ := json.Marshal(tr)
 		t.Errorf("transport = %s", got)
 	}
-	if len(skipped) != 1 || !strings.Contains(skipped[0], "x2") || !strings.Contains(skipped[0], "downloadSettings") {
+	// what the download leaves out is the proxy's own
+	want = map[string]any{
+		"type": "xhttp", "host": "up.example.com", "path": "/xh",
+		"download": map[string]any{
+			"server": "c.example.com", "server_port": 8443, "host": "up.example.com", "path": "/down",
+			"tls":  map[string]any{"enabled": true, "server_name": "up.example.com"},
+			"xmux": map[string]any{"max_connections": 2},
+		},
+	}
+	if tr := obj(nodes[1].Outbound, "transport"); !sameJSON(tr, want) {
+		got, _ := json.Marshal(tr)
+		t.Errorf("x2: transport = %s", got)
+	}
+	// mihomo's names for how the requests are made up; REALITY on the download only
+	want = map[string]any{
+		"type": "xhttp", "path": "/xh", "mode": "packet-up", "idle_timeout": "30s",
+		"x_padding_obfs_mode": true, "x_padding_key": "pad", "x_padding_header": "Referer", "x_padding_placement": "cookie", "x_padding_method": "tokenish",
+		"uplink_http_method": "PUT", "session_placement": "query", "session_key": "sid", "session_id_table": "hex", "session_id_length": "20-30",
+		"seq_placement": "header", "seq_key": "X-Seq", "uplink_data_placement": "header", "uplink_data_key": "X-Data", "uplink_chunk_size": 4096,
+		"xmux": map[string]any{"max_connections": 2},
+		"download": map[string]any{
+			"server": "203.0.113.9", "server_port": 443, "host": "d.example.com", "path": "/xh",
+			"tls": map[string]any{
+				"enabled": true, "server_name": "www.example.org", "alpn": []any{"h2"},
+				"reality": map[string]any{"enabled": true, "public_key": "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0", "short_id": "02"},
+				"utls":    map[string]any{"enabled": true, "fingerprint": "firefox"},
+			},
+		},
+	}
+	if tr := obj(nodes[2].Outbound, "transport"); !sameJSON(tr, want) {
+		got, _ := json.Marshal(tr)
+		t.Errorf("x3: transport = %s", got)
+	}
+	if len(skipped) != 2 || !strings.Contains(skipped[0], "x4") || !strings.Contains(skipped[0], "ech-opts") || !strings.Contains(skipped[1], "x5") {
 		t.Errorf("skipped = %v", skipped)
+	}
+	// what was read is what the core takes
+	core, _ := filepath.Abs("../../build/bin/core/NextBoxCore.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("no core at ", core)
+	}
+	for _, n := range nodes {
+		ob := ForCore(n.Outbound)
+		ob["tag"] = "t"
+		content, _ := json.Marshal(map[string]any{"log": map[string]any{"disabled": true}, "outbounds": []any{ob}})
+		file := filepath.Join(t.TempDir(), "c.json")
+		os.WriteFile(file, content, 0o600)
+		if out, err := exec.Command(core, "check", "-c", file).CombinedOutput(); err != nil || strings.Contains(string(out), "deprecated") {
+			t.Errorf("%s: the core says: %s\n%s", n.Name, strings.TrimSpace(string(out)), content)
+		}
 	}
 }
 

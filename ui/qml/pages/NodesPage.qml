@@ -46,6 +46,7 @@ Item {
         else if (what === "editxhttp") nodeEditor.edit({ id: 7, groupId: 1, name: "Osaka 02", type: "vless", interface: "", outbound: { type: "vless", server: "osaka02.example.net", server_port: 443, uuid: "11111111-2222-3333-4444-555555555555", packet_encoding: "xudp", tls: { enabled: true, server_name: "cdn.example.net", utls: { enabled: true, fingerprint: "chrome" } }, transport: { type: "xhttp", host: "cdn.example.net", path: "/assets" } } })
         else if (what === "editmieru") nodeEditor.edit({ id: 8, groupId: 1, name: "Seoul 03", type: "mieru", interface: "", outbound: { type: "mieru", server: "seoul03.example.net", server_port: 2012, username: "sample", password: "sample-password", multiplexing: "high" } })
         else if (what === "editjuicity") nodeEditor.edit({ id: 9, groupId: 1, name: "Tokyo 05", type: "juicity", interface: "", outbound: { type: "juicity", server: "tokyo05.example.net", server_port: 443, uuid: "11111111-2222-3333-4444-555555555555", password: "sample-password", tls: { enabled: true, server_name: "tokyo05.example.net" } } })
+        else if (what === "editwarp") nodeEditor.edit({ id: 11, groupId: 1, name: "WARP MASQUE 1218-101", type: "masque-client", interface: "", outbound: { type: "masque-client", server: "162.159.198.1", server_port: 443, cloudflare: { private_key: "c2FtcGxlLWRldmljZS1rZXk=", public_key: "c2FtcGxlLWVuZHBvaW50LWtleQ==" }, address: ["172.16.0.2/32", "2606:4700:110:8a36::1/128"], mtu: 1280 } })
         else if (what === "edittrusttunnel") nodeEditor.edit({ id: 10, groupId: 1, name: "Frankfurt 02", type: "trusttunnel", interface: "", outbound: { type: "trusttunnel", server: "frankfurt02.example.net", server_port: 443, username: "sample", password: "sample-password", upstream_protocol: "http3", tls: { enabled: true, server_name: "frankfurt02.example.net" } } })
         else if (what === "editnaive") nodeEditor.edit({ id: 6, groupId: 1, name: "Seoul 01", type: "naive", interface: "", outbound: { type: "naive", server: "seoul01.example.net", server_port: 443, username: "user", password: "sample", extra_headers: { "X-Client": "nextbox" }, tls: { enabled: true } } })
         else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I18n.t("可用") + " · US", kind: "good" }, { name: "Disney+", text: I18n.t("不可用"), kind: "bad" }, { name: "YouTube Premium", text: I18n.t("可用") + " · JP", kind: "good" }, { name: "ChatGPT", text: I18n.t("部分可用"), kind: "mid" }, { name: "Gemini", text: I18n.t("检测失败"), kind: "none" }]; unlockDialog.open() }
@@ -424,6 +425,11 @@ Item {
         Session.notice(I18n.t("正在向 Cloudflare 注册 WARP 设备…"), "info")
         Api.addWarp().then(p => Session.notice(I18n.tf("已生成 WARP 节点：{0}", p.name), "success"), Session.fail)
     }
+    // the same device twice: over HTTP/3, and over HTTP/2 for networks without UDP
+    function addWarpMasque() {
+        Session.notice(I18n.t("正在向 Cloudflare 注册 WARP 设备…"), "info")
+        Api.addWarpMASQUE().then(p => Session.notice(I18n.tf("已生成 WARP MASQUE 节点：{0} 及其 HTTP/2 版本", p.name), "success"), Session.fail)
+    }
     function deleteChosen(ids) {
         askDelete(ids, I18n.t("删除节点"), I18n.tf("要删除选中的 {0} 个节点吗？", ids.length), () => { root.stopPicking(); return Api.deleteProfiles(ids) })
     }
@@ -439,7 +445,8 @@ Item {
             { label: I18n.t("新建节点"), hint: I18n.t("手动填写一个节点"), icon: "edit", run: () => root.newNode() },
             { label: I18n.t("新建链式代理"), hint: I18n.t("让流量依次经过多个节点"), icon: "route", run: () => root.newChain() },
             { separator: true },
-            { label: I18n.t("生成 WARP 节点"), hint: I18n.t("Cloudflare 免费的 WireGuard 落地节点"), icon: "cloud", run: () => root.addWarp() }
+            { label: I18n.t("生成 WARP 节点"), hint: I18n.t("Cloudflare 免费的 WireGuard 落地节点"), icon: "cloud", run: () => root.addWarp() },
+            { label: I18n.t("生成 WARP 节点（MASQUE）"), hint: I18n.t("同一台设备的 HTTP/3 与 HTTP/2 两个节点"), icon: "cloud", run: () => root.addWarpMasque() }
         ]
     }
     NextboxMenu {

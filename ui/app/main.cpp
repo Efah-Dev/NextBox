@@ -40,6 +40,7 @@
 #include <QLocalSocket>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTextStream>
@@ -53,6 +54,51 @@ static QString option(const QStringList &args, const QString &name, const QStrin
     const int i = args.indexOf(name);
     return i >= 0 && i + 1 < args.size() ? args[i + 1] : fallback;
 }
+
+// At a scale that is not a whole number (125 %, 150 %, 175 %) a text placed on a whole logical pixel can
+// lie exactly half way between two physical ones. Text is drawn from ready-made pictures of its glyphs,
+// taken without smoothing; exactly half way, the graphics card's arithmetic decides which physical pixel a
+// row or a column of the picture lands on, and on some cards neighbouring rows go different ways: a glyph
+// comes out a pixel taller, with rows doubled or lost. It comes and goes with the layout and with how the
+// renderer happens to group the text.
+//
+// So at such scales everything in a window is moved by 1/32 of a logical pixel, right and down: nothing
+// that sits on whole or half logical pixels is then half way between physical ones any more (150 %:
+// .0, .25, .5, .75 become .05, .30, .55, .80), and the card has only one way to go. Graphics cards place
+// things to 1/256 of a pixel, so the move is well above what they can tell apart, and small enough for
+// pictures and edges to look the same. At whole scales nothing is moved.
+class HalfPixelGuard : public QObject
+{
+public:
+    using QObject::QObject;
+
+    static void apply(QQuickWindow *window)
+    {
+        QQuickItem *root = window->contentItem();
+        if (!root)
+            return;
+        const qreal ratio = window->effectiveDevicePixelRatio();
+        const qreal nudge = qAbs(ratio - qRound(ratio)) < 0.01 ? 0.0 : 1.0 / 32;
+        if (root->x() != nudge || root->y() != nudge)
+            root->setPosition(QPointF(nudge, nudge));
+    }
+
+protected:
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        switch (event->type()) {
+        case QEvent::Show:
+        case QEvent::Expose:
+        case QEvent::DevicePixelRatioChange:
+            if (auto *window = qobject_cast<QQuickWindow *>(object))
+                apply(window);
+            break;
+        default:
+            break;
+        }
+        return false;
+    }
+};
 
 int main(int argc, char *argv[])
 {
@@ -202,6 +248,7 @@ int main(int argc, char *argv[])
         {u"width"_s, size.width()},
         {u"height"_s, size.height()},
     });
+    app.installEventFilter(new HalfPixelGuard(&app));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("NextBox", "Main");

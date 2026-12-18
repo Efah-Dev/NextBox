@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -618,3 +619,68 @@ func overUDP(ob map[string]any) bool {
 
 // OverUDP is overUDP for other packages (the latency test).
 func OverUDP(ob map[string]any) bool { return overUDP(ob) }
+
+// clashMasque reads mihomo's "masque" proxy (adapter/outbound/masque.go):
+// Cloudflare WARP over MASQUE, a "masque-client" endpoint with NextBox-core's
+// "cloudflare" option. The keys are written the same way in both.
+func clashMasque(p cmap, ob map[string]any) error {
+	private, public := p.s("private-key"), p.s("public-key")
+	if private == "" || public == "" {
+		return errors.New(i18n.T("缺少 WARP 的设备私钥或端点公钥"))
+	}
+	ob["type"] = "masque-client"
+	ob["cloudflare"] = map[string]any{"private_key": private, "public_key": public}
+	switch network := p.s("network"); network {
+	case "", "h3":
+	case "h2":
+		ob["version"] = 2
+	default:
+		// "h3-l4proxy": single connections through Cloudflare's proxy, not a tunnel
+		return fmt.Errorf(i18n.T("暂不支持 WARP 的 %s 方式"), network)
+	}
+	var addrs []any
+	for _, item := range []struct {
+		value string
+		bits  string
+	}{{p.s("ip"), "/32"}, {p.s("ipv6"), "/128"}} {
+		if item.value == "" {
+			continue
+		}
+		if !strings.Contains(item.value, "/") {
+			item.value += item.bits
+		}
+		if _, err := netip.ParsePrefix(item.value); err != nil {
+			return errors.New(i18n.T("WARP 的本机地址无法识别：") + item.value)
+		}
+		addrs = append(addrs, item.value)
+	}
+	if len(addrs) == 0 {
+		return errors.New(i18n.T("缺少 WARP 的本机地址"))
+	}
+	ob["address"] = addrs
+	if mtu := p.i("mtu"); mtu > 0 {
+		ob["mtu"] = mtu
+	}
+	// the core fills in Cloudflare's own values where nothing is said
+	tls := map[string]any{"enabled": true}
+	if sni := p.s("sni"); sni != "" {
+		tls["server_name"] = sni
+	}
+	if p.b("skip-cert-verify") {
+		tls["insecure"] = true
+	}
+	if len(tls) > 1 {
+		ob["tls"] = tls
+	}
+	if uri := p.s("uri"); uri != "" {
+		u, err := url.Parse(uri)
+		if err != nil || u.Host == "" {
+			return errors.New(i18n.T("WARP 的 uri 无法识别：") + uri)
+		}
+		ob["headers"] = map[string]any{"Host": u.Host}
+		if u.Path != "" && u.Path != "/" {
+			ob["path"] = u.Path
+		}
+	}
+	return nil
+}

@@ -568,5 +568,11 @@
  "可留空；填写后只按指纹信任服务器": "Optional; when set, the server is trusted by this pin alone",
  "连接方式": "Connection",
  "VLESS 加密、XHTTP": "VLESS encryption, XHTTP",
- "严格路由、MTU、FakeIP、排除网段": "Strict routing, MTU, FakeIP, excluded ranges"
+ "严格路由、MTU、FakeIP、排除网段": "Strict routing, MTU, FakeIP, excluded ranges",
+ "HTTP 版本": "HTTP version",
+ "WARP 设备私钥": "WARP device private key",
+ "WARP 端点公钥": "WARP endpoint public key",
+ "已生成 WARP MASQUE 节点：{0} 及其 HTTP/2 版本": "WARP MASQUE nodes created: {0} and its HTTP/2 version",
+ "生成 WARP 节点（MASQUE）": "Create WARP node (MASQUE)",
+ "同一台设备的 HTTP/3 与 HTTP/2 两个节点": "Two nodes of one device: over HTTP/3 and over HTTP/2"
 }

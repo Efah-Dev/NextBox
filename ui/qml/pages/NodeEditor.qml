@@ -26,7 +26,7 @@ NextboxDialog {
     // protocols that are always over TLS: no switch for it
     readonly property var alwaysTls: ["hysteria2", "tuic", "anytls", "naive", "juicity", "trusttunnel", "masque-client"]
     readonly property var transportTypes: ["vmess", "vless", "trojan"]
-    readonly property var secret: ["password", "uuid", "private_key", "pre_shared_key", "obfs.password", "tls.reality.public_key"]
+    readonly property var secret: ["password", "uuid", "private_key", "pre_shared_key", "obfs.password", "tls.reality.public_key", "cloudflare.private_key"]
     readonly property var protocolFields: ({
         shadowsocks: [
             { key: "method", label: I18n.t("加密方式"), kind: "select", options: ["2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305", "aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305", "none"] },
@@ -78,7 +78,10 @@ NextboxDialog {
         "masque-client": [
             { key: "username", label: I18n.t("用户名") },
             { key: "password", label: I18n.t("密码") },
-            { key: "address", label: I18n.t("本机地址"), kind: "list", hint: "172.16.0.2/32" }
+            { key: "address", label: I18n.t("本机地址"), kind: "list", hint: "172.16.0.2/32" },
+            { key: "version", label: I18n.t("HTTP 版本"), kind: "number", hint: "3" },
+            { key: "cloudflare.private_key", label: I18n.t("WARP 设备私钥"), when: "cloudflare" },
+            { key: "cloudflare.public_key", label: I18n.t("WARP 端点公钥"), when: "cloudflare" }
         ],
         trusttunnel: [
             { key: "username", label: I18n.t("用户名") },

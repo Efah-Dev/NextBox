@@ -1682,5 +1682,10 @@
   "{0} 个未导入": "{0} not imported",
   "上次更新有 {0} 个节点没有导入，点击查看原因": "The last update left {0} nodes out: click to see why",
   "，%d 个未导入": ", %d not imported",
-  "找不到内核 %s，请重新解压完整的安装包": "The core %s is missing: please extract the complete package again"
+  "找不到内核 %s，请重新解压完整的安装包": "The core %s is missing: please extract the complete package again",
+  "缺少 WARP 的设备私钥或端点公钥": "WARP: the device private key or the endpoint public key is missing",
+  "暂不支持 WARP 的 %s 方式": "WARP over %s is not supported yet",
+  "WARP 的本机地址无法识别：": "WARP: the local address is not valid: ",
+  "缺少 WARP 的本机地址": "WARP: the local address is missing",
+  "WARP 的 uri 无法识别：": "WARP: the uri is not valid: "
 }

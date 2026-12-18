@@ -381,7 +381,7 @@ func clashTransport(p cmap) (map[string]any, error) {
 		}
 		return buildTransport("httpupgrade", host, o.s("path"), "", "")
 	case "xhttp", "splithttp":
-		return clashXHTTP(p.m("xhttp-opts"))
+		return clashXHTTP(p)
 	}
 	return buildTransport(network, "", "", "", "")
 }
@@ -589,6 +589,10 @@ func clashProxy(raw map[string]any) (*Node, error) {
 		}
 	case "trusttunnel":
 		clashTrustTunnel(p, ob)
+	case "masque":
+		if err := clashMasque(p, ob); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, fmt.Errorf(i18n.T("不支持的协议 %s"), p.s("type"))
 	}

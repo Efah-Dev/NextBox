@@ -255,9 +255,13 @@ func TestNewProtocolsFromClash(t *testing.T) {
   - {name: m4, type: mieru, server: 1.2.3.4, port: 2999, transport: TCP, username: user}
   - {name: t1, type: trusttunnel, server: vpn.example.com, port: 443, username: user, password: pass, udp: true}
   - {name: t2, type: trusttunnel, server: 203.0.113.9, port: 8443, username: user, password: pass, sni: vpn.example.com, skip-cert-verify: true, quic: true}
+  - {name: w1, type: masque, server: 162.159.198.1, port: 443, private-key: ` + warpPrivate + `, public-key: ` + warpPublic + `, ip: 172.16.0.2, ipv6: "2606:4700:110:84c0:163a:4914:a0ad:3342", mtu: 1280, udp: true}
+  - {name: w2, type: masque, server: 162.159.198.2, port: 443, private-key: ` + warpPrivate + `, public-key: ` + warpPublic + `, ip: 172.16.0.2/32, network: h2, sni: masque.example.com, uri: "https://access.example.com/ip"}
+  - {name: w3, type: masque, server: 162.159.198.1, port: 443, private-key: ` + warpPrivate + `, public-key: ` + warpPublic + `, network: h3-l4proxy}
+  - {name: w4, type: masque, server: 162.159.198.1, port: 443, private-key: ` + warpPrivate + `, public-key: ` + warpPublic + `}
 `
 	nodes, skipped, err := ParseContent(text)
-	if err != nil || len(nodes) != 5 || len(skipped) != 1 || !strings.Contains(skipped[0], "m4") {
+	if err != nil || len(nodes) != 7 || len(skipped) != 3 || !strings.Contains(skipped[0], "m4") || !strings.Contains(skipped[1], "w3") || !strings.Contains(skipped[2], "w4") {
 		t.Fatalf("nodes = %d, skipped = %v, err = %v", len(nodes), skipped, err)
 	}
 	want := []map[string]any{
@@ -269,6 +273,11 @@ func TestNewProtocolsFromClash(t *testing.T) {
 		{"type": "trusttunnel", "server": "vpn.example.com", "server_port": 443, "username": "user", "password": "pass", "tls": map[string]any{"enabled": true, "server_name": "vpn.example.com"}},
 		{"type": "trusttunnel", "server": "203.0.113.9", "server_port": 8443, "username": "user", "password": "pass", "upstream_protocol": "http3",
 			"tls": map[string]any{"enabled": true, "server_name": "vpn.example.com", "insecure": true}},
+		{"type": "masque-client", "server": "162.159.198.1", "server_port": 443, "cloudflare": map[string]any{"private_key": warpPrivate, "public_key": warpPublic},
+			"address": []any{"172.16.0.2/32", "2606:4700:110:84c0:163a:4914:a0ad:3342/128"}, "mtu": 1280},
+		{"type": "masque-client", "server": "162.159.198.2", "server_port": 443, "cloudflare": map[string]any{"private_key": warpPrivate, "public_key": warpPublic},
+			"address": []any{"172.16.0.2/32"}, "version": 2, "tls": map[string]any{"enabled": true, "server_name": "masque.example.com"},
+			"headers": map[string]any{"Host": "access.example.com"}, "path": "/ip"},
 	}
 	for index, n := range nodes {
 		if !sameJSON(n.Outbound, want[index]) {
@@ -276,7 +285,31 @@ func TestNewProtocolsFromClash(t *testing.T) {
 			t.Errorf("%s = %s", n.Name, got)
 		}
 	}
+	// WARP over MASQUE is an endpoint: the core takes what was read
+	core, _ := filepath.Abs("../../build/bin/core/NextBoxCore.exe")
+	if _, err := os.Stat(core); err != nil {
+		t.Skip("no core at ", core)
+	}
+	for _, n := range nodes[5:] {
+		endpoint := ForCore(n.Outbound)
+		endpoint["tag"] = "t"
+		content, _ := json.Marshal(map[string]any{"log": map[string]any{"disabled": true}, "endpoints": []any{endpoint}})
+		file := filepath.Join(t.TempDir(), "w.json")
+		os.WriteFile(file, content, 0o600)
+		if out, err := exec.Command(core, "check", "-c", file).CombinedOutput(); err != nil || strings.Contains(string(out), "deprecated") {
+			t.Errorf("%s: the core says: %s\n%s", n.Name, strings.TrimSpace(string(out)), content)
+		}
+	}
 }
+
+// A device key and an endpoint key made for the tests (enrolled nowhere).
+var warpPrivate, warpPublic = func() (string, string) {
+	device, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	endpoint, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	private, _ := x509.MarshalECPrivateKey(device)
+	public, _ := x509.MarshalPKIXPublicKey(&endpoint.PublicKey)
+	return base64.StdEncoding.EncodeToString(private), base64.StdEncoding.EncodeToString(public)
+}()
 
 func TestOverUDP(t *testing.T) {
 	for raw, want := range map[string]bool{

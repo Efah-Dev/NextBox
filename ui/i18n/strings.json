@@ -227,6 +227,10 @@
   "en": "HTTP and SOCKS5 share this one port",
   "zh-TW": "HTTP 和 SOCKS5 共用這一個埠"
  },
+ "HTTP 版本": {
+  "en": "HTTP version",
+  "zh-TW": "HTTP 版本"
+ },
  "Host 列表": {
   "en": "Host list",
   "zh-TW": "Host 列表"
@@ -394,6 +398,14 @@
  "VLESS 加密、XHTTP": {
   "en": "VLESS encryption, XHTTP",
   "zh-TW": "VLESS 加密、XHTTP"
+ },
+ "WARP 端点公钥": {
+  "en": "WARP endpoint public key",
+  "zh-TW": "WARP 端點公鑰"
+ },
+ "WARP 设备私钥": {
+  "en": "WARP device private key",
+  "zh-TW": "WARP 裝置私鑰"
  },
  "WebDAV 服务器": {
   "en": "WebDAV server",
@@ -1547,6 +1559,10 @@
   "en": "Add to my nodes",
   "zh-TW": "合併到現有節點"
  },
+ "同一台设备的 HTTP/3 与 HTTP/2 两个节点": {
+  "en": "Two nodes of one device: over HTTP/3 and over HTTP/2",
+  "zh-TW": "同一臺裝置的 HTTP/3 與 HTTP/2 兩個節點"
+ },
  "同一网络里的其他设备可以把这台电脑当作代理": {
   "en": "Other devices on the same network can use this computer as a proxy",
   "zh-TW": "同一網路裡的其他裝置可以把這臺電腦當作代理"
@@ -2154,6 +2170,10 @@
  "已添加": {
   "en": "Added",
   "zh-TW": "已新增"
+ },
+ "已生成 WARP MASQUE 节点：{0} 及其 HTTP/2 版本": {
+  "en": "WARP MASQUE nodes created: {0} and its HTTP/2 version",
+  "zh-TW": "已生成 WARP MASQUE 節點：{0} 及其 HTTP/2 版本"
  },
  "已生成 WARP 节点：{0}": {
   "en": "WARP node created: {0}",
@@ -3806,6 +3826,10 @@
  "生成 WARP 节点": {
   "en": "Create a WARP node",
   "zh-TW": "生成 WARP 節點"
+ },
+ "生成 WARP 节点（MASQUE）": {
+  "en": "Create WARP node (MASQUE)",
+  "zh-TW": "生成 WARP 節點（MASQUE）"
  },
  "生成一个 zip 文件，里面是最近的日志、设置和节点的类型信息。NextBox 不会上传它：文件保存在本机，由你检查后决定发给谁。": {
   "en": "Creates a zip file with the recent log, the settings and the types of the nodes. NextBox does not upload it: the file stays on this computer, and you decide who gets it after looking through it.",

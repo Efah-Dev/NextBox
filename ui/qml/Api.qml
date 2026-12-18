@@ -46,6 +46,10 @@ QtObject {
     // AddWarp() → store.Profile
     function addWarp() { return call("AddWarp", []) }
 
+    // AddWarpMASQUE creates a Cloudflare WARP device for MASQUE and adds it to the "WARP" group (made when missing) as two nodes, the same device both: over HTTP/3 (QUIC), and over HTTP/2 for networks that let no UDP through.
+    // AddWarpMASQUE() → store.Profile
+    function addWarpMASQUE() { return call("AddWarpMASQUE", []) }
+
     // ApplyClash takes over the chosen parts of a Clash subscription, now and on every update (all false: only its nodes).
     // ApplyClash(groupID: int64, opt: store.ClashImport) → string
     function applyClash(groupID, opt) { return call("ApplyClash", [groupID, opt]) }
