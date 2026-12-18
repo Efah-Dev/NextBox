@@ -18,6 +18,7 @@ var clashTypes = map[string]string{
 	"hysteria": "hysteria", "hysteria2": "hysteria2", "tuic": "tuic", "anytls": "anytls",
 	"socks": "socks5", "http": "http", "wireguard": "wireguard", "ssh": "ssh",
 	"snell": "snell", "naive": "naive", "shadowtls": "shadowtls",
+	"mieru": "mieru", "trusttunnel": "trusttunnel", "juicity": "juicity",
 }
 
 // udpField are the node types whose UDP the "network" field turns off.

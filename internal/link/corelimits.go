@@ -18,7 +18,6 @@ import (
 // no outbound for: the message says so, instead of "unknown link".
 var noCore = map[string]string{
 	"ssr":       "ShadowsocksR",
-	"juicity":   "Juicity",
 	"snell":     "Snell",
 	"ssh":       "SSH",
 	"wireguard": "WireGuard",

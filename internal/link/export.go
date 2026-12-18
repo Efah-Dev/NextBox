@@ -119,6 +119,15 @@ func Export(name string, ob map[string]any) (string, error) {
 		u := url.UserPassword(str(ob, "uuid"), str(ob, "password"))
 		return "tuic://" + u.String() + "@" + hostport + "?" + q.Encode() + frag, nil
 
+	case "mieru":
+		return exportMieru(name, ob)
+
+	case "juicity":
+		return exportJuicity(ob, hostport, frag), nil
+
+	case "trusttunnel":
+		return exportTrustTunnel(name, ob, hostport)
+
 	case "anytls":
 		q := url.Values{}
 		exportTLS(obj(ob, "tls"), q)

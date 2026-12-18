@@ -557,6 +557,16 @@
  "内核源自": "The core is based on",
  "VLESS 加密": "VLESS encryption",
  "XHTTP 模式": "XHTTP mode",
+ "Mieru 协议": "Mieru protocol",
+ "命中规则": "Rule",
+ "出口": "Exit",
+ "本机地址": "Local address",
+ "传输协议": "Transport protocol",
+ "多路复用": "Multiplexing",
+ "握手方式": "Handshake",
+ "证书链指纹": "Certificate chain pin",
+ "可留空；填写后只按指纹信任服务器": "Optional; when set, the server is trusted by this pin alone",
+ "连接方式": "Connection",
  "VLESS 加密、XHTTP": "VLESS encryption, XHTTP",
  "严格路由、MTU、FakeIP、排除网段": "Strict routing, MTU, FakeIP, excluded ranges"
 }

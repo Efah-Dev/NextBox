@@ -34,11 +34,15 @@ type LatencyResult struct {
 // Repo.urlOnly of NextBox for Android)
 func URLOnly(p store.Profile) bool {
 	switch p.Type {
-	case "hysteria", "hysteria2", "tuic", "wireguard", store.TypeChain:
+	case "hysteria", "hysteria2", "tuic", "wireguard", "masque-client", store.TypeChain:
 		return true
 	case "naive": // HTTP/3 (QUIC) runs over UDP
 		quic, _ := p.Outbound["quic"].(bool)
 		return quic
+	}
+	// Juicity, TrustTunnel over HTTP/3, mieru on UDP ports, XHTTP over HTTP/3
+	if link.OverUDP(p.Outbound) {
+		return true
 	}
 	// reached through another node (Clash dialer-proxy, relay): a chain
 	if link.Via(p.Outbound) != nil {

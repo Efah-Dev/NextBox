@@ -17,6 +17,8 @@ var supportedOutbounds = map[string]bool{
 	"hysteria": true, "hysteria2": true, "tuic": true, "anytls": true,
 	"socks": true, "http": true, "wireguard": true, "ssh": true, "shadowtls": true,
 	"naive": true, "snell": true,
+	"mieru": true, "juicity": true, "trusttunnel": true,
+	"masque-client": true,
 }
 
 // ParseContent parses a subscription body or pasted text. It understands
@@ -103,13 +105,16 @@ func linkLabel(line string) string {
 func parseSingBoxJSON(text string) ([]*Node, []string, error) {
 	var cfg struct {
 		Outbounds []map[string]any `json:"outbounds"`
+		Endpoints []map[string]any `json:"endpoints"`
 	}
 	if err := json.Unmarshal([]byte(text), &cfg); err != nil {
 		return nil, nil, err
 	}
 	var nodes []*Node
 	var skipped []string
-	for _, ob := range cfg.Outbounds {
+	// WireGuard and MASQUE clients are endpoints in a sing-box configuration;
+	// here they are nodes like the rest
+	for _, ob := range append(cfg.Outbounds, cfg.Endpoints...) {
 		typ, _ := ob["type"].(string)
 		name, _ := ob["tag"].(string)
 		if !supportedOutbounds[typ] {
@@ -385,7 +390,9 @@ func clashProxy(raw map[string]any) (*Node, error) {
 	p := cmap(raw)
 	server := p.s("server")
 	port := p.i("port")
-	if server == "" || port <= 0 {
+	// a mieru proxy may name a range of ports and no single one
+	onlyRange := p.s("type") == "mieru" && p.s("port-range") != ""
+	if server == "" || (port <= 0 && !onlyRange) {
 		return nil, errors.New(i18n.T("缺少服务器信息"))
 	}
 	ob := map[string]any{"server": server, "server_port": port}
@@ -577,7 +584,11 @@ func clashProxy(raw map[string]any) (*Node, error) {
 			ob["username"], ob["password"] = u, p.s("password")
 		}
 	case "mieru":
-		return nil, errNoMieru()
+		if err := clashMieru(p, ob); err != nil {
+			return nil, err
+		}
+	case "trusttunnel":
+		clashTrustTunnel(p, ob)
 	default:
 		return nil, fmt.Errorf(i18n.T("不支持的协议 %s"), p.s("type"))
 	}
@@ -593,7 +604,7 @@ func clashProxy(raw map[string]any) (*Node, error) {
 			ob["transport"] = tr
 		}
 	}
-	forceTLS := typ == "trojan" || typ == "hysteria" || typ == "hysteria2" || typ == "tuic" || typ == "anytls"
+	forceTLS := typ == "trojan" || typ == "hysteria" || typ == "hysteria2" || typ == "tuic" || typ == "anytls" || typ == "trusttunnel"
 	// only the types that have TLS options: the core refuses a "tls" on the
 	// others (a stray "tls: true" on a socks5 or ss proxy)
 	withTLS := forceTLS || typ == "vmess" || typ == "vless" || typ == "http"

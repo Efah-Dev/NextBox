@@ -228,14 +228,30 @@ QtObject {
         return group ? group + " · " + what : what
     }
     // what a node adds to its protocol: "WS · TLS", "Reality", "gRPC · TLS"; "" for plain TCP
+    // whether a node reaches its server over UDP only, so that a TCP handshake says nothing about it
+    // (as link.OverUDP of the core process)
+    function overUDP(type, ob) {
+        if (type === "juicity") return true
+        if (type === "trusttunnel") return ["http3", "h3"].indexOf((ob.upstream_protocol || "").toLowerCase()) >= 0
+        if (type === "mieru") {
+            var bindings = ob.port_bindings || []
+            if (!bindings.length) return (ob.transport || "").toLowerCase() === "udp"
+            return bindings.every(b => (b.transport || "").toLowerCase() === "udp")
+        }
+        var alpn = (ob.tls && ob.tls.alpn) || []
+        return !!(ob.transport && ob.transport.type === "xhttp" && alpn.length === 1 && alpn[0] === "h3")
+    }
     readonly property var transportNames: ({ ws: "WS", grpc: "gRPC", http: "HTTP", httpupgrade: "HTTPUpgrade", xhttp: "XHTTP", quic: "QUIC" })
     function transportLabel(type, ob) {
         var parts = [], tr = ob.transport, tls = ob.tls
         if (tr && tr.type) parts.push(transportNames[tr.type] || tr.type)
+        // what a node of the newer protocols travels over
+        if (type === "mieru") parts.push(overUDP(type, ob) ? "UDP" : "TCP")
+        if (type === "trusttunnel") parts.push(overUDP(type, ob) ? "HTTP/3" : (ob.upstream_protocol || "").toLowerCase() === "auto" ? "HTTP/3 · HTTP/2" : "HTTP/2")
         if (ob.shadowtls) parts.push("ShadowTLS")
         if (tls && tls.enabled) {
             if (tls.reality && tls.reality.enabled) parts.push("Reality")
-            else if (["hysteria", "hysteria2", "tuic", "anytls", "naive", "shadowtls"].indexOf(type) < 0) parts.push("TLS")
+            else if (["hysteria", "hysteria2", "tuic", "anytls", "naive", "shadowtls", "juicity", "trusttunnel", "masque-client"].indexOf(type) < 0) parts.push("TLS")
         }
         if (ob.nextbox_via) parts.push(I18n.t("中转"))
         return parts.join(" · ")
@@ -417,7 +433,7 @@ QtObject {
     readonly property var typeNames: ({
         shadowsocks: "Shadowsocks", vmess: "VMess", vless: "VLESS", trojan: "Trojan", hysteria2: "Hysteria2", hysteria: "Hysteria",
         tuic: "TUIC", anytls: "AnyTLS", socks: "SOCKS", http: "HTTP", wireguard: "WireGuard", ssh: "SSH", shadowtls: "ShadowTLS",
-        naive: "NaiveProxy", chain: I18n.t("链式")
+        naive: "NaiveProxy", mieru: "Mieru", juicity: "Juicity", trusttunnel: "TrustTunnel", "masque-client": "MASQUE", chain: I18n.t("链式")
     })
     function serverOf(ob) {
         if (!ob || !ob.server) return ""

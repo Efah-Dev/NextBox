@@ -146,8 +146,8 @@ func Sanitize(cfg map[string]any, workDir, ruleSetDir string) (ruleSets []string
 	}
 	if eps, ok := cfg["endpoints"].([]any); ok {
 		for _, e := range eps {
-			if m, ok := e.(map[string]any); !ok || m["type"] != "wireguard" {
-				return nil, errors.New("only WireGuard endpoints can be used")
+			if m, ok := e.(map[string]any); !ok || (m["type"] != "wireguard" && m["type"] != "masque-client") {
+				return nil, errors.New("only WireGuard and MASQUE client endpoints can be used")
 			}
 		}
 	}

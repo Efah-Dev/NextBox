@@ -21,8 +21,10 @@ NextboxDialog {
     confirmEnabled: mode === "json" || String(ob.server || "").trim() !== ""
 
     // ---- what each protocol has. kind: "" (text), "number", "select", "list" (comma separated), "switch", "headers"
-    readonly property var types: ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "naive", "socks", "http"]
-    readonly property var tlsTypes: ["vmess", "vless", "trojan", "http", "hysteria2", "tuic", "anytls", "shadowtls", "naive"]
+    readonly property var types: ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "naive", "mieru", "juicity", "trusttunnel", "masque-client", "socks", "http"]
+    readonly property var tlsTypes: ["vmess", "vless", "trojan", "http", "hysteria2", "tuic", "anytls", "shadowtls", "naive", "juicity", "trusttunnel", "masque-client"]
+    // protocols that are always over TLS: no switch for it
+    readonly property var alwaysTls: ["hysteria2", "tuic", "anytls", "naive", "juicity", "trusttunnel", "masque-client"]
     readonly property var transportTypes: ["vmess", "vless", "trojan"]
     readonly property var secret: ["password", "uuid", "private_key", "pre_shared_key", "obfs.password", "tls.reality.public_key"]
     readonly property var protocolFields: ({
@@ -59,6 +61,30 @@ NextboxDialog {
             { key: "udp_relay_mode", label: I18n.t("UDP 中继"), kind: "select", options: ["native", "quic"] }
         ],
         anytls: [{ key: "password", label: I18n.t("密码") }],
+        mieru: [
+            { key: "username", label: I18n.t("用户名") },
+            { key: "password", label: I18n.t("密码") },
+            { key: "transport", label: I18n.t("传输协议"), kind: "select", options: ["", "udp"], none: "TCP" },
+            { key: "multiplexing", label: I18n.t("多路复用"), kind: "select", options: ["", "off", "low", "middle", "high"], none: I18n.t("默认") },
+            { key: "handshake_mode", label: I18n.t("握手方式"), kind: "select", options: ["", "standard", "no_wait"], none: I18n.t("默认") },
+            { key: "mtu", label: "MTU", kind: "number", hint: "1400" }
+        ],
+        juicity: [
+            { key: "uuid", label: "UUID" },
+            { key: "password", label: I18n.t("密码") },
+            { key: "congestion_control", label: I18n.t("拥塞控制"), kind: "select", options: ["", "cubic", "new_reno"], none: "bbr" },
+            { key: "pinned_certchain_sha256", label: I18n.t("证书链指纹"), hint: I18n.t("可留空；填写后只按指纹信任服务器") }
+        ],
+        "masque-client": [
+            { key: "username", label: I18n.t("用户名") },
+            { key: "password", label: I18n.t("密码") },
+            { key: "address", label: I18n.t("本机地址"), kind: "list", hint: "172.16.0.2/32" }
+        ],
+        trusttunnel: [
+            { key: "username", label: I18n.t("用户名") },
+            { key: "password", label: I18n.t("密码") },
+            { key: "upstream_protocol", label: I18n.t("连接方式"), kind: "select", options: ["", "http3", "auto"], none: "http2" }
+        ],
         naive: [
             { key: "username", label: I18n.t("用户名") },
             { key: "password", label: I18n.t("密码") },
@@ -99,7 +125,7 @@ NextboxDialog {
         if (transportTypes.indexOf(typ) >= 0) list.push({ title: I18n.t("传输"), fields: transportFields })
         if (tlsTypes.indexOf(typ) >= 0) {
             // protocols that are always over TLS have no switch for it, and show its fields at once
-            var always = ["hysteria2", "tuic", "anytls", "naive"].indexOf(typ) >= 0
+            var always = alwaysTls.indexOf(typ) >= 0
             var fields = typ === "naive" ? tlsFields.slice(1, 2) : always ? tlsFields.slice(1) : tlsFields
             list.push({ title: "TLS", fields: always ? fields.map(f => Object.assign({}, f, { when: f.key === "tls.reality.short_id" ? f.when : "" })) : fields })
         }
@@ -131,7 +157,8 @@ NextboxDialog {
     // another protocol: the server stays, the rest starts again
     function retype(t) {
         var next = { type: t, server: ob.server || "", server_port: ob.server_port || 443 }
-        if (["hysteria2", "tuic", "anytls", "naive"].indexOf(t) >= 0) next.tls = t === "tuic" ? { enabled: true, alpn: ["h3"] } : { enabled: true }
+        if (alwaysTls.indexOf(t) >= 0) next.tls = t === "tuic" ? { enabled: true, alpn: ["h3"] } : { enabled: true }
+        if (t === "mieru") { next.server_port = ob.server_port || 2012 }
         if (t === "trojan") next.tls = { enabled: true }
         ob = next
         rev++
@@ -338,7 +365,8 @@ NextboxDialog {
     onConfirmed: {
         if (mode === "json" && !fromJSON()) return
         var out = JSON.parse(JSON.stringify(ob))
-        if (out.transport && !out.transport.type) delete out.transport
+        // (mieru's transport is a word, not an object)
+        if (out.transport && typeof out.transport === "object" && !out.transport.type) delete out.transport
         busy = true
         Api.saveProfile(Object.assign({}, profile, { name: name.text.trim(), outbound: out, type: out.type || profile.type, interface: nic }))
            .then(function () { root.busy = false; root.close(); Session.notice(I18n.t("已保存"), "success") }, function (e) { root.busy = false; Session.fail(e) })

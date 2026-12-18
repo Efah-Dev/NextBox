@@ -43,6 +43,7 @@ Column {
         { name: "NextBox-core", what: I18n.t("代理内核"), license: "GPL-3.0", url: "https://github.com/Efah-Dev/NextBox-core" },
         { name: "sing-box", what: I18n.t("内核源自"), license: "GPL-3.0", url: "https://github.com/SagerNet/sing-box" },
         { name: "Xray-core", what: I18n.t("VLESS 加密、XHTTP"), license: "MPL-2.0", url: "https://github.com/XTLS/Xray-core" },
+        { name: "mieru", what: I18n.t("Mieru 协议"), license: "GPL-3.0", url: "https://github.com/enfein/mieru" },
         { name: "NekoBox for PC", what: I18n.t("原项目"), license: "GPL-3.0", url: "https://github.com/MatsuriDayo/nekoray" },
         { name: "Qt", what: I18n.t("界面框架"), license: "LGPL-3.0", url: "https://www.qt.io/" },
         { name: "sing-geosite / sing-geoip", what: I18n.t("规则集"), license: I18n.t("见上游仓库"), url: "https://github.com/SagerNet/sing-geosite" },

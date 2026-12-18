@@ -235,6 +235,10 @@
   "en": "MB, 50 by default",
   "zh-TW": "MB，預設 50"
  },
+ "Mieru 协议": {
+  "en": "Mieru protocol",
+  "zh-TW": "Mieru 協議"
+ },
  "Netflix、ChatGPT 等能不能用": {
   "en": "Whether Netflix, ChatGPT and others work",
   "zh-TW": "Netflix、ChatGPT 等能不能用"
@@ -807,6 +811,10 @@
   "en": "Transport",
   "zh-TW": "傳輸"
  },
+ "传输协议": {
+  "en": "Transport protocol",
+  "zh-TW": "傳輸協議"
+ },
  "传输方式": {
   "en": "Transport",
   "zh-TW": "傳輸方式"
@@ -1175,6 +1183,10 @@
   "en": "A DNS server written as a name uses the IP a DNS override gives it, else 223.5.5.5 to look up its own address",
   "zh-TW": "寫成域名的 DNS 會先用 DNS 複寫裡給它寫的 IP；沒寫時用 223.5.5.5 查它自己的地址"
  },
+ "出口": {
+  "en": "Exit",
+  "zh-TW": "出口"
+ },
  "出站网卡": {
   "en": "Outbound adapter",
   "zh-TW": "出站網絡卡"
@@ -1507,6 +1519,10 @@
   "en": "Available",
   "zh-TW": "可用"
  },
+ "可留空；填写后只按指纹信任服务器": {
+  "en": "Optional; when set, the server is trusted by this pin alone",
+  "zh-TW": "可留空；填寫後只按指紋信任伺服器"
+ },
  "可能被删除，或订阅更新后改了名字": {
   "en": "Deleted, or renamed by a subscription update",
   "zh-TW": "可能被刪除，或訂閱更新後改了名字"
@@ -1615,9 +1631,9 @@
   "en": "Matches rule {0} → {1}",
   "zh-TW": "命中第 {0} 條規則 → {1}"
  },
- "命中规则 / 出口": {
-  "en": "Matched rule / exit",
-  "zh-TW": "命中規則 / 出口"
+ "命中规则": {
+  "en": "Rule",
+  "zh-TW": "命中規則"
  },
  "命名管道": {
   "en": "Named pipes",
@@ -1822,6 +1838,10 @@
  "多数服务要求使用单独生成的应用密码": {
   "en": "Most services ask for a separately generated app password",
   "zh-TW": "多數服務要求使用單獨生成的應用密碼"
+ },
+ "多路复用": {
+  "en": "Multiplexing",
+  "zh-TW": "多路複用"
  },
  "多选节点": {
   "en": "Select nodes",
@@ -2607,6 +2627,10 @@
   "en": "Plugin options",
   "zh-TW": "外掛引數"
  },
+ "握手方式": {
+  "en": "Handshake",
+  "zh-TW": "握手方式"
+ },
  "搜索": {
   "en": "Search",
   "zh-TW": "搜尋"
@@ -3082,6 +3106,10 @@
  "本地内置（绕过中国域名和 IP）": {
   "en": "Local built-in (bypass China domains and IPs)",
   "zh-TW": "本地內建（繞過中國域名和 IP）"
+ },
+ "本机地址": {
+  "en": "Local address",
+  "zh-TW": "本機地址"
  },
  "本机的自动备份": {
   "en": "Automatic backups on this computer",
@@ -4535,6 +4563,10 @@
   "en": "Set a start-up password",
   "zh-TW": "設定啟動密碼"
  },
+ "证书链指纹": {
+  "en": "Certificate chain pin",
+  "zh-TW": "證書鏈指紋"
+ },
  "识别进程": {
   "en": "Find processes",
   "zh-TW": "識別程序"
@@ -4794,6 +4826,10 @@
  "连接成功": {
   "en": "Connected",
   "zh-TW": "連線成功"
+ },
+ "连接方式": {
+  "en": "Connection",
+  "zh-TW": "連線方式"
  },
  "连接时显示": {
   "en": "Shown while connected",

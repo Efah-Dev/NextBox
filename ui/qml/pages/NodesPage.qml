@@ -44,6 +44,9 @@ Item {
         else if (what.indexOf("find:") === 0) { root.query = what.slice(5); search.text = root.query }
         else if (what === "editnode") nodeEditor.edit({ id: 5, groupId: 1, name: "Tokyo 01", type: "hysteria2", interface: "", outbound: { type: "hysteria2", server: "tokyo01.example.net", server_port: 443, password: "sample", obfs: { type: "salamander", password: "sample" }, tls: { enabled: true, server_name: "tokyo01.example.net", alpn: ["h3"] } } })
         else if (what === "editxhttp") nodeEditor.edit({ id: 7, groupId: 1, name: "Osaka 02", type: "vless", interface: "", outbound: { type: "vless", server: "osaka02.example.net", server_port: 443, uuid: "11111111-2222-3333-4444-555555555555", packet_encoding: "xudp", tls: { enabled: true, server_name: "cdn.example.net", utls: { enabled: true, fingerprint: "chrome" } }, transport: { type: "xhttp", host: "cdn.example.net", path: "/assets" } } })
+        else if (what === "editmieru") nodeEditor.edit({ id: 8, groupId: 1, name: "Seoul 03", type: "mieru", interface: "", outbound: { type: "mieru", server: "seoul03.example.net", server_port: 2012, username: "sample", password: "sample-password", multiplexing: "high" } })
+        else if (what === "editjuicity") nodeEditor.edit({ id: 9, groupId: 1, name: "Tokyo 05", type: "juicity", interface: "", outbound: { type: "juicity", server: "tokyo05.example.net", server_port: 443, uuid: "11111111-2222-3333-4444-555555555555", password: "sample-password", tls: { enabled: true, server_name: "tokyo05.example.net" } } })
+        else if (what === "edittrusttunnel") nodeEditor.edit({ id: 10, groupId: 1, name: "Frankfurt 02", type: "trusttunnel", interface: "", outbound: { type: "trusttunnel", server: "frankfurt02.example.net", server_port: 443, username: "sample", password: "sample-password", upstream_protocol: "http3", tls: { enabled: true, server_name: "frankfurt02.example.net" } } })
         else if (what === "editnaive") nodeEditor.edit({ id: 6, groupId: 1, name: "Seoul 01", type: "naive", interface: "", outbound: { type: "naive", server: "seoul01.example.net", server_port: 443, username: "user", password: "sample", extra_headers: { "X-Client": "nextbox" }, tls: { enabled: true } } })
         else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I18n.t("可用") + " · US", kind: "good" }, { name: "Disney+", text: I18n.t("不可用"), kind: "bad" }, { name: "YouTube Premium", text: I18n.t("可用") + " · JP", kind: "good" }, { name: "ChatGPT", text: I18n.t("部分可用"), kind: "mid" }, { name: "Gemini", text: I18n.t("检测失败"), kind: "none" }]; unlockDialog.open() }
         else if (what === "dup") { dupDialog.sets = [{ keep: { name: "香港 01 IEPL", groupId: 1 }, drop: [{ name: "HK-01", groupId: 2 }, { name: "Hong Kong 1 (copy)", groupId: 2 }], running: true }, { keep: { name: "日本 03", groupId: 2 }, drop: [{ name: "JP 03 | Tokyo", groupId: 1 }] }]; dupDialog.open() }
@@ -371,7 +374,7 @@ Item {
     // protocols over UDP, chains and nodes reached through another one cannot be measured by a TCP handshake
     function urlOnly(p) {
         var ob = p.outbound || {}
-        return ["hysteria", "hysteria2", "tuic", "wireguard", "chain"].indexOf(p.type) >= 0 || (p.type === "naive" && ob.quic === true) || !!ob.nextbox_via || (ob.transport && ob.transport.type === "quic")
+        return ["hysteria", "hysteria2", "tuic", "wireguard", "masque-client", "chain"].indexOf(p.type) >= 0 || (p.type === "naive" && ob.quic === true) || !!ob.nextbox_via || (ob.transport && ob.transport.type === "quic") || Session.overUDP(p.type, ob)
     }
     function testOne(id, other) {
         if (AppInfo.mock) return

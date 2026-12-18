@@ -78,11 +78,16 @@ Item {
             border.color: Theme.cardBorder
 
             // column widths, shared by the header and the rows
-            readonly property real wProcess: 150
-            readonly property real wRule: Math.max(170, width * 0.24)
-            readonly property real wSpeed: 96
-            readonly property real wTraffic: 96
-            readonly property real wAge: 64
+            // One line to a row. The figures have columns of one width, the names take what is left; when the
+            // window is narrow the process goes first, as the least needed.
+            readonly property bool showProcess: width >= 980
+            readonly property real wProcess: showProcess ? 132 : 0
+            readonly property real wRule: Math.max(132, Math.min(210, width * 0.14))
+            readonly property real wExit: Math.max(112, Math.min(180, width * 0.13))
+            readonly property real wNum: 70
+            readonly property real wAge: 62
+            // what the columns right of the destination take
+            readonly property real wRight: wProcess + wRule + wExit + 4 * wNum + wAge
             id: table
 
             Item {
@@ -90,11 +95,16 @@ Item {
                 // as wide as a row's content (the scroll bar has the rest), so that headings and figures end on one line
                 x: 14; width: parent.width - 36; height: 34
                 component Head: NextboxText { color: Theme.text3; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
+                // a figure of a row, in its column
+                component Figure: NextboxText { width: table.wNum - 10; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; font.family: Theme.mono; font.pixelSize: Theme.fsFaint }
                 Head { text: I18n.t("目标") }
-                Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed - table.wRule - table.wProcess; text: I18n.t("进程") }
-                Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed - table.wRule; text: I18n.t("命中规则 / 出口") }
-                Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed; width: table.wSpeed - 12; horizontalAlignment: Text.AlignRight; text: I18n.t("速度") }
-                Head { x: head.width - table.wAge - table.wTraffic; width: table.wTraffic - 12; horizontalAlignment: Text.AlignRight; text: I18n.t("流量") }
+                Head { visible: table.showProcess; x: head.width - table.wRight; text: I18n.t("进程") }
+                Head { x: head.width - table.wRight + table.wProcess; text: I18n.t("命中规则") }
+                Head { x: head.width - table.wRight + table.wProcess + table.wRule; text: I18n.t("出口") }
+                Head { x: head.width - table.wAge - 4 * table.wNum; width: table.wNum - 10; horizontalAlignment: Text.AlignRight; text: "↓ " + I18n.t("速度") }
+                Head { x: head.width - table.wAge - 3 * table.wNum; width: table.wNum - 10; horizontalAlignment: Text.AlignRight; text: "↑ " + I18n.t("速度") }
+                Head { x: head.width - table.wAge - 2 * table.wNum; width: table.wNum - 10; horizontalAlignment: Text.AlignRight; text: "↓ " + I18n.t("流量") }
+                Head { x: head.width - table.wAge - table.wNum; width: table.wNum - 10; horizontalAlignment: Text.AlignRight; text: "↑ " + I18n.t("流量") }
                 Head { x: head.width - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignRight; text: I18n.t("时长") }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
             }
@@ -113,7 +123,7 @@ Item {
                     id: row
                     required property var modelData
                     width: list.width - 8
-                    height: 42
+                    height: 36
                     HoverHandler { id: hover }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -131,50 +141,39 @@ Item {
                         }
                         NextboxText {
                             anchors { left: net.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                            width: row.inner - table.wAge - table.wTraffic - table.wSpeed - table.wRule - table.wProcess - 54
+                            width: row.inner - table.wRight - 54
                             text: row.modelData.host
                             font.family: Theme.mono; font.pixelSize: Theme.fsSmall
                         }
                         NextboxText {
-                            x: row.inner - table.wAge - table.wTraffic - table.wSpeed - table.wRule - table.wProcess
-                            width: table.wProcess - 10; anchors.verticalCenter: parent.verticalCenter
+                            visible: table.showProcess
+                            x: row.inner - table.wRight
+                            width: table.wProcess - 12; anchors.verticalCenter: parent.verticalCenter
                             text: row.modelData.process || "—"; color: row.modelData.process ? Theme.text : Theme.text3
                             font.pixelSize: Theme.fsSmall
                         }
-                        Column {
-                            x: row.inner - table.wAge - table.wTraffic - table.wSpeed - table.wRule
-                            width: table.wRule - 10
+                        Row {
+                            x: row.inner - table.wRight + table.wProcess
                             anchors.verticalCenter: parent.verticalCenter
-                            spacing: 1
-                            Row {
-                                spacing: 5
-                                Rectangle {
-                                    visible: row.modelData.tag
-                                    width: tagText.implicitWidth + 10; height: 15; radius: 4; color: Theme.hover; anchors.verticalCenter: parent.verticalCenter
-                                    NextboxText { id: tagText; anchors.centerIn: parent; text: row.modelData.tag; color: Theme.text2; font.pixelSize: 10; font.weight: Font.Bold }
-                                }
-                                NextboxText { text: row.modelData.step; font.pixelSize: Theme.fsSmall; width: Math.min(implicitWidth, table.wRule - 10 - (row.modelData.tag ? tagText.implicitWidth + 15 : 0)) }
+                            spacing: 5
+                            Rectangle {
+                                visible: row.modelData.tag
+                                width: tagText.implicitWidth + 10; height: 15; radius: 4; color: Theme.hover; anchors.verticalCenter: parent.verticalCenter
+                                NextboxText { id: tagText; anchors.centerIn: parent; text: row.modelData.tag; color: Theme.text2; font.pixelSize: 10; font.weight: Font.Bold }
                             }
-                            Row {
-                                spacing: 3
-                                NextboxFlag { visible: !row.modelData.direct && row.modelData.code; code: row.modelData.code; size: 10; anchors.verticalCenter: parent.verticalCenter }
-                                NextboxText { text: row.modelData.exit; width: Math.min(implicitWidth, table.wRule - 26); color: row.modelData.direct ? Theme.good : Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
-                            }
+                            NextboxText { text: row.modelData.step; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, table.wRule - 12 - (row.modelData.tag ? tagText.implicitWidth + 15 : 0)) }
                         }
-                        Column {
-                            x: row.inner - table.wAge - table.wTraffic - table.wSpeed
-                            width: table.wSpeed - 12
+                        Row {
+                            x: row.inner - table.wRight + table.wProcess + table.wRule
                             anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: "↓ " + Format.speed(row.modelData.downSpeed); color: row.modelData.downSpeed > 0 ? Theme.accent : Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: "↑ " + Format.speed(row.modelData.upSpeed); color: row.modelData.upSpeed > 0 ? Theme.chartUp : Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
+                            spacing: 4
+                            NextboxFlag { visible: !row.modelData.direct && row.modelData.code; code: row.modelData.code; size: 11; anchors.verticalCenter: parent.verticalCenter }
+                            NextboxText { text: row.modelData.exit; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, table.wExit - 28); color: row.modelData.direct ? Theme.good : Theme.accent; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
                         }
-                        Column {
-                            x: row.inner - table.wAge - table.wTraffic
-                            width: table.wTraffic - 12
-                            anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: Format.bytes(row.modelData.down); font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: Format.bytes(row.modelData.up); color: Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
-                        }
+                        Figure { x: row.inner - table.wAge - 4 * table.wNum; text: Format.speed(row.modelData.downSpeed); color: row.modelData.downSpeed > 0 ? Theme.accent : Theme.text3 }
+                        Figure { x: row.inner - table.wAge - 3 * table.wNum; text: Format.speed(row.modelData.upSpeed); color: row.modelData.upSpeed > 0 ? Theme.chartUp : Theme.text3 }
+                        Figure { x: row.inner - table.wAge - 2 * table.wNum; text: Format.bytes(row.modelData.down); font.weight: Theme.semiBold }
+                        Figure { x: row.inner - table.wAge - table.wNum; text: Format.bytes(row.modelData.up); color: Theme.text2 }
                         NextboxText {
                             visible: !hover.hovered
                             x: row.inner - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignRight

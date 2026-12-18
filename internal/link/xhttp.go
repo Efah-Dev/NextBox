@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"sort"
 	"strconv"
@@ -22,25 +23,30 @@ var xhttpServerOnly = map[string]bool{
 	"noSSEHeader": true, "scMaxBufferedPosts": true, "scStreamUpServerSecs": true, "serverMaxHeaderBytes": true,
 }
 
-// xhttpDefaults are settings the core does not have, with the values that
-// change nothing. A link with another value would connect and get no answer,
-// so it is turned down with the name of the setting.
-var xhttpDefaults = map[string][]string{
-	"sessionPlacement":    {"path"},
-	"seqPlacement":        {"path"},
-	"uplinkDataPlacement": {"body", "auto"},
-	"uplinkHTTPMethod":    {"POST"},
-}
-
-// xhttpPaddingDetails only count when xPaddingObfsMode is on.
-var xhttpPaddingDetails = map[string]bool{
-	"xPaddingKey": true, "xPaddingHeader": true, "xPaddingPlacement": true, "xPaddingMethod": true,
-}
-
+// xhttpRanges are the settings that are a number or a range, with the core's
+// names.
 var xhttpRanges = map[string]string{
 	"xPaddingBytes":        "x_padding_bytes",
 	"scMaxEachPostBytes":   "sc_max_each_post_bytes",
 	"scMinPostsIntervalMs": "sc_min_posts_interval_ms",
+	"sessionIDLength":      "session_id_length",
+	"uplinkChunkSize":      "uplink_chunk_size",
+}
+
+// xhttpTexts are the settings that are a word, with the core's names.
+var xhttpTexts = map[string]string{
+	"uplinkHTTPMethod":    "uplink_http_method",
+	"sessionIDPlacement":  "session_placement",
+	"sessionIDKey":        "session_key",
+	"sessionIDTable":      "session_id_table",
+	"seqPlacement":        "seq_placement",
+	"seqKey":              "seq_key",
+	"uplinkDataPlacement": "uplink_data_placement",
+	"uplinkDataKey":       "uplink_data_key",
+	"xPaddingKey":         "x_padding_key",
+	"xPaddingHeader":      "x_padding_header",
+	"xPaddingPlacement":   "x_padding_placement",
+	"xPaddingMethod":      "x_padding_method",
 }
 
 var xhttpXmux = map[string]string{
@@ -126,8 +132,142 @@ func emptyJSON(v any) bool {
 	return false
 }
 
+func xhttpUnsupported(name string) error {
+	return fmt.Errorf(i18n.T("暂不支持 XHTTP 的 %s 选项"), name)
+}
+
+// xhttpXmuxOptions reads Xray-core's "xmux". idleTimeout is its keep-alive
+// period, which the core has as a setting of the transport.
+func xhttpXmuxOptions(value any) (out map[string]any, idleTimeout string, err error) {
+	xmux, _ := value.(map[string]any)
+	out = map[string]any{}
+	for name, v := range xmux {
+		if name == "hKeepAlivePeriod" {
+			if seconds, _ := v.(float64); seconds > 0 {
+				idleTimeout = strconv.Itoa(int(seconds)) + "s"
+			}
+			continue
+		}
+		target := xhttpXmux[name]
+		if target == "" {
+			if emptyJSON(v) {
+				continue
+			}
+			return nil, "", xhttpUnsupported("xmux." + name)
+		}
+		r, ok := xhttpRange(v)
+		if !ok {
+			return nil, "", xhttpUnsupported("xmux." + name)
+		}
+		if r != nil {
+			out[target] = r
+		}
+	}
+	if out["max_concurrency"] != nil && out["max_connections"] != nil {
+		return nil, "", errors.New(i18n.T("XHTTP 的 maxConnections 与 maxConcurrency 不能同时设置"))
+	}
+	return out, idleTimeout, nil
+}
+
+// xhttpDownload reads Xray-core's "downloadSettings": the other server that
+// a connection's download comes from, with its own TLS.
+func xhttpDownload(value any) (map[string]any, error) {
+	settings, _ := value.(map[string]any)
+	bad := func(what string) error {
+		return errors.New(i18n.T("XHTTP 的 downloadSettings 无法识别：") + what)
+	}
+	server, _ := settings["address"].(string)
+	port, _ := settings["port"].(float64)
+	if server == "" || port < 1 || port > 65535 {
+		return nil, bad("address / port")
+	}
+	if network, _ := settings["network"].(string); network != "" && network != "xhttp" && network != "splithttp" {
+		return nil, bad("network " + network)
+	}
+	out := map[string]any{"server": server, "server_port": int(port)}
+	text := func(m map[string]any, keys ...string) string {
+		for _, key := range keys {
+			if s, _ := m[key].(string); s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	security, _ := settings["security"].(string)
+	switch strings.ToLower(security) {
+	case "", "none":
+	case "tls":
+		t, _ := settings["tlsSettings"].(map[string]any)
+		tls := map[string]any{"enabled": true}
+		if name := text(t, "serverName"); name != "" {
+			tls["server_name"] = name
+		} else if net.ParseIP(server) == nil {
+			tls["server_name"] = server
+		}
+		if insecure, _ := t["allowInsecure"].(bool); insecure {
+			tls["insecure"] = true
+		}
+		if list, _ := t["alpn"].([]any); len(list) > 0 {
+			tls["alpn"] = list
+		}
+		if fp := text(t, "fingerprint"); fp != "" {
+			tls["utls"] = map[string]any{"enabled": true, "fingerprint": fp}
+		}
+		out["tls"] = tls
+	case "reality":
+		r, _ := settings["realitySettings"].(map[string]any)
+		key := text(r, "password", "publicKey")
+		if key == "" {
+			return nil, bad("realitySettings")
+		}
+		reality := map[string]any{"enabled": true, "public_key": key}
+		if sid := text(r, "shortId"); sid != "" {
+			reality["short_id"] = sid
+		}
+		tls := map[string]any{
+			"enabled": true, "reality": reality,
+			"utls": map[string]any{"enabled": true, "fingerprint": firstNonEmpty(text(r, "fingerprint"), "chrome")},
+		}
+		if name := text(r, "serverName"); name != "" {
+			tls["server_name"] = name
+		}
+		out["tls"] = tls
+	default:
+		return nil, bad("security " + security)
+	}
+	if x, _ := settings["xhttpSettings"].(map[string]any); x != nil {
+		if host := text(x, "host"); host != "" {
+			out["host"] = host
+		}
+		if path := text(x, "path"); path != "" {
+			out["path"] = path
+		}
+		if nested, _ := x["extra"].(map[string]any); nested != nil {
+			x = nested
+		}
+		if !emptyJSON(x["xmux"]) {
+			xmux, _, err := xhttpXmuxOptions(x["xmux"])
+			if err != nil {
+				return nil, err
+			}
+			if len(xmux) > 0 {
+				out["xmux"] = xmux
+			}
+		}
+	}
+	// HTTP/3 for the download: no browser fingerprint on QUIC
+	if tls, _ := out["tls"].(map[string]any); tls != nil {
+		if alpn, _ := tls["alpn"].([]any); len(alpn) == 1 && alpn[0] == "h3" {
+			delete(tls, "utls")
+		}
+	}
+	return out, nil
+}
+
 // buildXHTTP makes the core's transport from the parts of a share link.
-// extra is the JSON of the link's "extra" ("" without one).
+// extra is the JSON of the link's "extra" ("" without one). What the link
+// itself says about host, path and mode counts before what "extra" says, as
+// in Xray-core.
 func buildXHTTP(host, path, mode, extra string) (map[string]any, error) {
 	var ex map[string]any
 	if extra = strings.TrimSpace(extra); extra != "" {
@@ -135,9 +275,8 @@ func buildXHTTP(host, path, mode, extra string) (map[string]any, error) {
 			return nil, errors.New(i18n.T("XHTTP 的 extra 参数不是有效的 JSON"))
 		}
 	}
-	// extra may repeat what the link says and then wins, as in Xray-core
 	for key, target := range map[string]*string{"host": &host, "path": &path, "mode": &mode} {
-		if s, ok := ex[key].(string); ok && s != "" {
+		if s, ok := ex[key].(string); ok && s != "" && *target == "" {
 			*target = s
 		}
 		delete(ex, key)
@@ -157,15 +296,11 @@ func buildXHTTP(host, path, mode, extra string) (map[string]any, error) {
 		t["mode"] = mode
 	}
 
-	unsupported := func(name string) error {
-		return fmt.Errorf(i18n.T("暂不支持 XHTTP 的 %s 选项"), name)
-	}
 	keys := make([]string, 0, len(ex))
 	for key := range ex {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	obfs, _ := ex["xPaddingObfsMode"].(bool)
 	for _, key := range keys {
 		value := ex[key]
 		switch {
@@ -192,70 +327,61 @@ func buildXHTTP(host, path, mode, extra string) (map[string]any, error) {
 		case xhttpRanges[key] != "":
 			r, ok := xhttpRange(value)
 			if !ok {
-				return nil, unsupported(key)
+				return nil, xhttpUnsupported(key)
 			}
 			if r != nil {
 				t[xhttpRanges[key]] = r
+			}
+		case xhttpTexts[key] != "":
+			s, isText := value.(string)
+			if !isText && value != nil {
+				return nil, xhttpUnsupported(key)
+			}
+			if s != "" {
+				t[xhttpTexts[key]] = s
 			}
 		case key == "noGRPCHeader":
 			if on, _ := value.(bool); on {
 				t["no_grpc_header"] = true
 			}
+		case key == "xPaddingObfsMode":
+			if on, _ := value.(bool); on {
+				t["x_padding_obfs_mode"] = true
+			}
 		case key == "xmux":
-			xmux, _ := value.(map[string]any)
-			out := map[string]any{}
-			for name, v := range xmux {
-				if name == "hKeepAlivePeriod" {
-					if seconds, _ := v.(float64); seconds > 0 {
-						t["idle_timeout"] = strconv.Itoa(int(seconds)) + "s"
-					}
-					continue
-				}
-				target := xhttpXmux[name]
-				if target == "" {
-					if emptyJSON(v) {
-						continue
-					}
-					return nil, unsupported("xmux." + name)
-				}
-				r, ok := xhttpRange(v)
-				if !ok {
-					return nil, unsupported("xmux." + name)
-				}
-				if r != nil {
-					out[target] = r
-				}
+			xmux, idleTimeout, err := xhttpXmuxOptions(value)
+			if err != nil {
+				return nil, err
 			}
-			if out["max_concurrency"] != nil && out["max_connections"] != nil {
-				return nil, errors.New(i18n.T("XHTTP 的 maxConnections 与 maxConcurrency 不能同时设置"))
+			if idleTimeout != "" {
+				t["idle_timeout"] = idleTimeout
 			}
-			if len(out) > 0 {
-				t["xmux"] = out
+			if len(xmux) > 0 {
+				t["xmux"] = xmux
 			}
 		case key == "downloadSettings":
-			if !emptyJSON(value) {
-				return nil, errors.New(i18n.T("暂不支持 XHTTP 的上下行分离（downloadSettings）"))
+			if emptyJSON(value) {
+				continue
 			}
-		case key == "xPaddingObfsMode":
-			if obfs {
-				return nil, unsupported(key)
+			download, err := xhttpDownload(value)
+			if err != nil {
+				return nil, err
 			}
-		case xhttpPaddingDetails[key]:
-			// read by Xray-core only together with xPaddingObfsMode
+			t["download"] = download
 		default:
 			if emptyJSON(value) {
 				continue
 			}
-			if s, isText := value.(string); isText {
-				same := false
-				for _, d := range xhttpDefaults[key] {
-					same = same || strings.EqualFold(d, s)
-				}
-				if same {
-					continue
-				}
-			}
-			return nil, unsupported(key)
+			return nil, xhttpUnsupported(key)
+		}
+	}
+	if t["download"] != nil && t["mode"] == "stream-one" {
+		return nil, errors.New(i18n.T("XHTTP 的 stream-one 模式不能与上下行分离同时使用"))
+	}
+	// what only counts in the padding's other mode says nothing without it
+	if t["x_padding_obfs_mode"] == nil {
+		for _, key := range []string{"x_padding_key", "x_padding_header", "x_padding_placement", "x_padding_method"} {
+			delete(t, key)
 		}
 	}
 	return t, nil
@@ -334,6 +460,16 @@ func exportXHTTP(tr map[string]any, q url.Values) {
 	}
 }
 
+func xhttpXmuxExtra(xmux map[string]any) map[string]any {
+	out := map[string]any{}
+	for from, to := range xhttpXmux {
+		if v, has := xmux[to]; has {
+			out[from] = v
+		}
+	}
+	return out
+}
+
 // xhttpExtra is the "extra" of a share link for the settings beyond host,
 // path and mode ("" when there are none).
 func xhttpExtra(tr map[string]any) string {
@@ -346,19 +482,57 @@ func xhttpExtra(tr map[string]any) string {
 			ex[from] = v
 		}
 	}
+	for from, to := range xhttpTexts {
+		if v := str(tr, to); v != "" {
+			ex[from] = v
+		}
+	}
 	if boolean(tr, "no_grpc_header") {
 		ex["noGRPCHeader"] = true
 	}
-	if xmux := obj(tr, "xmux"); len(xmux) > 0 {
-		out := map[string]any{}
-		for from, to := range xhttpXmux {
-			if v, has := xmux[to]; has {
-				out[from] = v
+	if boolean(tr, "x_padding_obfs_mode") {
+		ex["xPaddingObfsMode"] = true
+	}
+	if xmux := xhttpXmuxExtra(obj(tr, "xmux")); len(xmux) > 0 {
+		ex["xmux"] = xmux
+	}
+	if d := obj(tr, "download"); d != nil {
+		settings := map[string]any{"address": str(d, "server"), "port": num(d, "server_port"), "network": "xhttp", "security": "none"}
+		if tls := obj(d, "tls"); tls != nil && boolean(tls, "enabled") {
+			if r := obj(tls, "reality"); r != nil && boolean(r, "enabled") {
+				reality := map[string]any{"serverName": str(tls, "server_name"), "password": str(r, "public_key"), "shortId": str(r, "short_id")}
+				if u := obj(tls, "utls"); u != nil {
+					reality["fingerprint"] = str(u, "fingerprint")
+				}
+				settings["security"], settings["realitySettings"] = "reality", reality
+			} else {
+				t := map[string]any{"serverName": str(tls, "server_name")}
+				if boolean(tls, "insecure") {
+					t["allowInsecure"] = true
+				}
+				if alpn := strList(tls, "alpn"); len(alpn) > 0 {
+					t["alpn"] = alpn
+				}
+				if u := obj(tls, "utls"); u != nil {
+					t["fingerprint"] = str(u, "fingerprint")
+				}
+				settings["security"], settings["tlsSettings"] = "tls", t
 			}
 		}
-		if len(out) > 0 {
-			ex["xmux"] = out
+		x := map[string]any{}
+		if host := str(d, "host"); host != "" {
+			x["host"] = host
 		}
+		if path := str(d, "path"); path != "" {
+			x["path"] = path
+		}
+		if xmux := xhttpXmuxExtra(obj(d, "xmux")); len(xmux) > 0 {
+			x["xmux"] = xmux
+		}
+		if len(x) > 0 {
+			settings["xhttpSettings"] = x
+		}
+		ex["downloadSettings"] = settings
 	}
 	if len(ex) == 0 {
 		return ""

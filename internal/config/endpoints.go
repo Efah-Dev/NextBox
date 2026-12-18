@@ -4,10 +4,10 @@ package config
 // "endpoints", and rules, selectors and detours name it by its tag as they
 // would an outbound. Nodes are kept as one outbound map whatever their type
 // (WARP nodes are WireGuard ones); withEndpoints moves them when the config
-// is built.
+// is built. A MASQUE client (sing-box 1.15) is an endpoint too.
 
 // endpointTypes are the node types that are endpoints.
-var endpointTypes = map[string]bool{"wireguard": true}
+var endpointTypes = map[string]bool{"wireguard": true, "masque-client": true}
 
 // withEndpoints moves the endpoint nodes from cfg's outbounds to its endpoints.
 func withEndpoints(cfg map[string]any) {

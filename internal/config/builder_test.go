@@ -29,6 +29,12 @@ var sampleLinks = []string{
 	"vless://11111111-2222-3333-4444-555555555555@example.com:443?security=tls&fp=chrome&type=xhttp&host=cdn.example.com&path=%2Fx&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-500%22%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%7D%7D#vless-xhttp",
 	"vless://11111111-2222-3333-4444-555555555555@203.0.113.1:443?security=reality&sni=www.microsoft.com&fp=chrome&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=6ba85179e30d4fc2&type=xhttp&path=%2Fx#vless-xhttp-reality",
 	"trojan://pass@example.com:443?alpn=h3&type=xhttp&path=%2Fx#trojan-xhttp-h3",
+	"vless://11111111-2222-3333-4444-555555555555@example.com:443?security=tls&type=xhttp&path=%2Fx&extra=%7B%22sessionIDPlacement%22%3A%22query%22%2C%22downloadSettings%22%3A%7B%22address%22%3A%22203.0.113.9%22%2C%22port%22%3A8443%2C%22security%22%3A%22tls%22%2C%22tlsSettings%22%3A%7B%22serverName%22%3A%22d.example.com%22%7D%7D%7D#vless-xhttp-download",
+	"mierus://baozi:manlianpenfen@1.2.3.4?mtu=1400&multiplexing=MULTIPLEXING_HIGH&port=6666&port=9998-9999&port=6489&protocol=TCP&protocol=TCP&protocol=UDP&profile=mieru",
+	"mierus://u:p@mieru.example.com?profile=mieru-udp&port=2027&protocol=UDP",
+	"juicity://11111111-2222-3333-4444-555555555555:pass@juicity.example.com:443?congestion_control=bbr&sni=juicity.example.com#juicity",
+	"tt://?AQ92cG4uZXhhbXBsZS5jb20CCzEuMi4zLjQ6NDQzBQdwcmVtaXVtBgpzM2NyZXRQYXNz#trusttunnel",
+	"tt://?AQ92cG4uZXhhbXBsZS5jb20CCzEuMi4zLjQ6NDQzBQdwcmVtaXVtBgpzM2NyZXRQYXNzCQECDAh0dC1odHRwMw",
 }
 
 // singBox returns the core built by scripts/build-core.ps1, or skips the test.
