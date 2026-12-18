@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 
 // Several lines of text (pasted links, lists of addresses).
@@ -16,6 +17,8 @@ Rectangle {
     border.color: input.activeFocus ? Theme.accent : Theme.inputBorder
 
     Flickable {
+        acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+        ScrollBar.vertical: NextboxScrollBar {}
         id: flick
         anchors { fill: parent; margins: 8 }
         clip: true

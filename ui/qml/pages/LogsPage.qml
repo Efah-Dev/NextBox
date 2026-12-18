@@ -57,6 +57,7 @@ Item {
                     NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自动滚动"); color: Theme.text2 }
                     NextboxSwitch { checked: root.follow; Accessible.name: I18n.t("自动滚动"); onToggled: on => { root.follow = on; if (on) list.positionViewAtEnd() } }
                 }
+                Rectangle { width: 1; height: 20; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
                 NextboxButton { text: I18n.t("复制"); icon: "copy"; enabled: root.rows.length > 0; onClicked: { AppInfo.setClipboardText(root.rows.join("\n")); Session.notice(I18n.t("已复制 ") + root.rows.length + I18n.t(" 行日志"), "success") } }
                 NextboxButton { text: I18n.t("清空"); icon: "eraser"; onClicked: Session.clearLogs() }
                 NextboxButton { text: I18n.t("日志文件"); icon: "folder"; onClicked: Api.openLogDir().catch(Session.fail) }
@@ -69,6 +70,7 @@ Item {
             border.width: 1
             border.color: Theme.cardBorder
             ListView {
+                acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
                 id: list
                 anchors { fill: parent; margins: 10; rightMargin: 4 }
                 clip: true
@@ -77,7 +79,7 @@ Item {
                 reuseItems: true
                 onMovementEnded: root.follow = atYEnd
                 ScrollBar.vertical: ScrollBar {
-                    id: sb; width: 8
+                    id: sb; width: 8; visible: size < 1
                     onPressedChanged: if (!pressed) root.follow = list.atYEnd
                     contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 }

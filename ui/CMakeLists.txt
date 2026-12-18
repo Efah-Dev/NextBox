@@ -67,6 +67,7 @@ qt_add_qml_module(NextBoxUi
         qml/controls/NextboxDialog.qml
         qml/controls/NextboxSettingRow.qml
         qml/controls/NextboxScroll.qml
+        qml/controls/NextboxScrollBar.qml
         qml/controls/NextboxSlider.qml
         qml/controls/NextboxGlass.qml
         qml/shell/TitleBar.qml

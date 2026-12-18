@@ -1707,6 +1707,10 @@
   "en": "Vertical sync",
   "zh-TW": "垂直同步"
  },
+ "域名": {
+  "en": "Domain",
+  "zh-TW": "域名"
+ },
  "域名先得到一个虚拟地址，连接时再解析，响应更快": {
   "en": "A domain first gets a virtual address and is resolved when connecting, which answers faster",
   "zh-TW": "域名先得到一個虛擬地址，連線時再解析，響應更快"

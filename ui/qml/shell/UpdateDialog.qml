@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 import "../Format.js" as Format
 
@@ -37,6 +38,8 @@ NextboxDialog {
         width: parent.width; height: Math.min(220, notes.implicitHeight + 20)
         radius: Theme.radiusSm; color: Theme.fill; clip: true
         Flickable {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             anchors { fill: parent; margins: 10 }
             contentHeight: notes.implicitHeight
             boundsBehavior: Flickable.StopAtBounds

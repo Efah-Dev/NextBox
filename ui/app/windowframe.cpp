@@ -68,6 +68,13 @@ bool WindowFrame::nativeEventFilter(const QByteArray &, void *message, qintptr *
     const HWND hwnd = HWND(m_hwnd);
     if (!m_hwnd || msg->hwnd != hwnd)
         return false;
+    // Messages taken from the queue (mouse buttons among them) are shown to this
+    // filter by the event dispatcher before they are dispatched, and that call has
+    // no place for a result: writing one crashed the program on a click on the
+    // maximise button.
+    qintptr unused = 0;
+    if (!result)
+        result = &unused;
 
     switch (msg->message) {
     case WM_NCCALCSIZE: {

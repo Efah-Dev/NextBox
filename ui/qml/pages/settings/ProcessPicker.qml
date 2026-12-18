@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 
 // 选择程序, for the rules that match by program: the programs running now,
@@ -59,6 +60,8 @@ NextboxDialog {
         NextboxText { visible: root.list === null; anchors.centerIn: parent; text: I18n.t("正在读取…"); color: Theme.text3 }
         NextboxText { visible: root.list !== null && root.shown.length === 0; anchors.centerIn: parent; text: I18n.t("没有找到程序"); color: Theme.text3 }
         ListView {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             id: view
             anchors { fill: parent; margins: 6 }
             clip: true

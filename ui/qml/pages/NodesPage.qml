@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtCore
 import NextBox
 import "../Format.js" as Format
@@ -127,6 +128,8 @@ Item {
 
         NextboxText { id: sideTitle; x: 20; y: 18; text: I18n.t("分组"); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
         ListView {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             id: groupView
             anchors { left: parent.left; right: parent.right; top: sideTitle.bottom; topMargin: 8; leftMargin: 16; rightMargin: 16 }
             // as tall as its groups, as long as 分组代理, the traffic card and the buttons below keep their room
@@ -757,6 +760,8 @@ Item {
         }
 
         ListView {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             id: list
             visible: !root.grid
             anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; leftMargin: 1; rightMargin: 1; bottomMargin: 6 }
@@ -939,6 +944,8 @@ Item {
 
         // the same nodes as cards
         GridView {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             id: cards
             visible: root.grid
             anchors { left: parent.left; right: parent.right; top: tasks.bottom; topMargin: tasks.height > 0 ? 8 : 6; bottom: parent.bottom }

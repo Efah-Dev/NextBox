@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 
 // 删除重复节点: the nodes of all groups that connect the same way as another
@@ -42,6 +43,8 @@ NextboxDialog {
         width: parent.width; height: Math.min(250, list.height + 16)
         radius: Theme.radiusSm; color: Theme.fill; clip: true
         Flickable {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             anchors { fill: parent; margins: 8 }
             contentHeight: list.height
             boundsBehavior: Flickable.StopAtBounds

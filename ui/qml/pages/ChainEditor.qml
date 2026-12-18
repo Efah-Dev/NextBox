@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 import "../Places.js" as Places
 
@@ -258,6 +259,8 @@ NextboxDialog {
                 color: Theme.text3
             }
             ListView {
+                acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+                ScrollBar.vertical: NextboxScrollBar {}
                 id: pickView
                 anchors { fill: parent; margins: 4 }
                 clip: true

@@ -100,13 +100,14 @@ Item {
             }
 
             ListView {
+                acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
                 id: list
                 anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: 1; leftMargin: 6; rightMargin: 6 }
                 clip: true
                 model: root.rows
                 boundsBehavior: Flickable.StopAtBounds
                 reuseItems: true
-                ScrollBar.vertical: ScrollBar { id: sb; width: 8; contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } } }
+                ScrollBar.vertical: ScrollBar { id: sb; width: 8; visible: size < 1; contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } } }
 
                 delegate: Item {
                     id: row

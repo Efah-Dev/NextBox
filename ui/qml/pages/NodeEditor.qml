@@ -203,14 +203,14 @@ NextboxDialog {
         width: parent.width
         spacing: 10
         Column {
-            width: parent.width - 190
-            spacing: 3
+            width: (parent.width - 10) / 2
+            spacing: 6
             NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
             NextboxTextField { id: name; width: parent.width; placeholder: I18n.t("节点名称") }
         }
         Column {
-            width: 180
-            spacing: 3
+            width: (parent.width - 10) / 2
+            spacing: 6
             NextboxText { text: I18n.t("协议"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
             NextboxSelect {
                 width: parent.width
@@ -268,7 +268,7 @@ NextboxDialog {
                             required property var modelData
                             readonly property string kind: modelData.kind || ""
                             width: kind === "headers" ? form.width : (form.width - 10) / 2
-                            spacing: 3
+                            spacing: 6
                             NextboxText { visible: field.kind !== "switch"; text: field.modelData.label; color: Theme.text2; font.pixelSize: Theme.fsSmall }
                             NextboxTextField {
                                 visible: field.kind === "" || field.kind === "number" || field.kind === "list"

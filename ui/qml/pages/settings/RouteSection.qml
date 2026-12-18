@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 import "../../Labels.js" as Labels
 import "../../Data.js" as Data
@@ -599,6 +600,8 @@ Column {
         NextboxText { text: I18n.t("去向"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxSelect { id: setTarget; width: parent.width; value: "proxy"; options: root.targetOptions(true); onChosen: v => value = v }
         Flickable {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             width: parent.width
             height: Math.min(260, kinds.height)
             contentHeight: kinds.height

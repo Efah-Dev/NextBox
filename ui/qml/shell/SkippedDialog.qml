@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 
 // What an import or a subscription update left out, and why: the reasons
@@ -48,6 +49,8 @@ NextboxDialog {
         width: parent.width; height: Math.min(200, list.contentHeight + 16)
         radius: Theme.radiusSm; color: Theme.fill; clip: true
         ListView {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             id: list
             anchors { fill: parent; margins: 8 }
             model: root.info ? root.info.items : []

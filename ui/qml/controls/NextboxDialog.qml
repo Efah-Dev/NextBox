@@ -44,15 +44,34 @@ Popup {
     contentItem: Column {
         padding: 20
         spacing: 14
-        NextboxText { width: root.width - 40; text: root.title; font.pixelSize: 16; font.weight: Font.Bold }
+        Item {
+            width: root.width - 40
+            height: 24
+            NextboxText { anchors { left: parent.left; right: closeButton.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: root.title; font.pixelSize: 16; font.weight: Font.Bold }
+            NextboxPressable {
+                id: closeButton
+                anchors { right: parent.right; rightMargin: -6; verticalCenter: parent.verticalCenter }
+                width: 28; height: 28
+                enabled: !root.busy
+                activeFocusOnTab: false
+                Accessible.name: I18n.t("关闭")
+                // like Esc: where the second button means something of its own (cancelCloses off), this only closes
+                onClicked: { if (root.cancelCloses) root.rejected(); root.close() }
+                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: parent.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                NextboxIcon { anchors.centerIn: parent; name: "close"; size: 14; color: parent.hovered ? Theme.text : Theme.text3 }
+            }
+        }
         Flickable {
+            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+            ScrollBar.vertical: NextboxScrollBar {}
             id: bodyFlick
             width: root.width - 40
             height: Math.min(body.height, Math.max(160, (root.parent ? root.parent.height : 640) - 168))
             contentHeight: body.height
             clip: body.height > height
             boundsBehavior: Flickable.StopAtBounds
-            Column { id: body; width: bodyFlick.width; spacing: 10 }
+            // room for the scroll bar while there is one
+            Column { id: body; width: bodyFlick.width - (bodyFlick.clip ? 14 : 0); spacing: 10 }
             // the edge the content goes on behind
             Rectangle { visible: bodyFlick.clip && !bodyFlick.atYEnd; parent: bodyFlick; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
         }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 import "../Format.js" as Format
 import "../Places.js" as Places
@@ -310,6 +311,8 @@ Item {
                 radius: Theme.radiusSm; color: Theme.inputBg; border.width: 1; border.color: Theme.inputBorder
                 NextboxText { visible: editor.listed.length === 0; anchors.centerIn: parent; text: editor.all === null ? I18n.t("正在读取…") : I18n.t("现在没有符合条件的节点"); color: Theme.text3 }
                 ListView {
+                    acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
+                    ScrollBar.vertical: NextboxScrollBar {}
                     id: memberView
                     anchors { fill: parent; margins: 4 }
                     clip: true
