@@ -942,6 +942,7 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 	outbounds := []any{}
 	users := []any{}
 	rules := []any{}
+	var tunnelDNS, dnsRules []any
 	used := map[string]bool{TagDirect: true}
 	for _, n := range nodes {
 		used[TestTag(n.ID)] = true
@@ -961,6 +962,23 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		}
 		users = append(users, map[string]any{"username": TestUser(n.ID), "password": secret})
 		rules = append(rules, map[string]any{"auth_user": []string{TestUser(n.ID)}, "outbound": TestTag(n.ID)})
+		// A tunnel that carries IP packets (WireGuard, MASQUE) is given addresses, not names:
+		// the core looks the test's host up itself. Asked of the direct DNS server, the answer
+		// is the one for here, not for where the tunnel ends, and the test fails as often as
+		// not. So the name is asked through the tunnel, as it is while connected.
+		for _, ob := range obs {
+			if ob["tag"] != TestTag(n.ID) || !endpointTypes[str(ob["type"])] {
+				continue
+			}
+			through, err := parseDNS(s.RemoteDNS, "dns-"+TestTag(n.ID))
+			if err != nil || through["type"] == "local" || through["type"] == "dhcp" {
+				through, _ = parseDNS("https://1.1.1.1/dns-query", "dns-"+TestTag(n.ID))
+			}
+			through["detour"] = TestTag(n.ID)
+			directResolver(through)
+			tunnelDNS = append(tunnelDNS, through)
+			dnsRules = append(dnsRules, map[string]any{"auth_user": []string{TestUser(n.ID)}, "server": through["tag"]})
+		}
 	}
 	outbounds = append(outbounds, keepAlive(map[string]any{"type": "direct", "tag": TagDirect}))
 	strategy := "ipv4_only"
@@ -969,7 +987,7 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 	}
 	cfg := map[string]any{
 		"log": map[string]any{"level": "error", "timestamp": true},
-		"dns": map[string]any{"servers": append([]any{directDNS}, resolve.dnsServers()...), "strategy": strategy},
+		"dns": map[string]any{"servers": append(append([]any{directDNS}, resolve.dnsServers()...), tunnelDNS...), "strategy": strategy},
 		"inbounds": []any{map[string]any{
 			"type":        "mixed",
 			"tag":         "test-in",
@@ -997,6 +1015,11 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 			delete(route, "auto_detect_interface")
 			route["default_interface"] = nic
 		}
+	}
+	if len(dnsRules) > 0 {
+		dns := cfg["dns"].(map[string]any)
+		dns["rules"] = dnsRules
+		dns["final"] = TagDNSDirect
 	}
 	withBootstrap(cfg, s.DNSOverrides)
 	if s.TunEnabled {

@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -14,12 +15,65 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"nextbox/internal/store"
 )
+
+// socksUDPQuery asks a DNS server for cloudflare.com over UDP through a
+// SOCKS5 proxy and returns the size of the answer.
+func socksUDPQuery(proxy string, server [4]byte, port uint16) (int, error) {
+	control, err := net.DialTimeout("tcp", proxy, 3*time.Second)
+	if err != nil {
+		return 0, err
+	}
+	defer control.Close()
+	control.SetDeadline(time.Now().Add(15 * time.Second))
+	reply := make([]byte, 10)
+	if _, err = control.Write([]byte{5, 1, 0}); err != nil {
+		return 0, err
+	}
+	if _, err = io.ReadFull(control, reply[:2]); err != nil || reply[1] != 0 {
+		return 0, fmt.Errorf("SOCKS5 greeting: %v %v", reply[:2], err)
+	}
+	if _, err = control.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		return 0, err
+	}
+	if _, err = io.ReadFull(control, reply); err != nil || reply[1] != 0 || reply[3] != 1 {
+		return 0, fmt.Errorf("SOCKS5 UDP associate: %v %v", reply, err)
+	}
+	relay := &net.UDPAddr{IP: net.IP(reply[4:8]), Port: int(reply[8])<<8 | int(reply[9])}
+	if relay.IP.IsUnspecified() {
+		relay.IP = net.IPv4(127, 0, 0, 1)
+	}
+	conn, err := net.DialUDP("udp", nil, relay)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	question := []byte{0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 10, 'c', 'l', 'o', 'u', 'd', 'f', 'l', 'a', 'r', 'e', 3, 'c', 'o', 'm', 0, 0, 1, 0, 1}
+	packet := append([]byte{0, 0, 0, 1, server[0], server[1], server[2], server[3], byte(port >> 8), byte(port)}, question...)
+	buffer := make([]byte, 1500)
+	for attempt := 0; attempt < 4; attempt++ {
+		if _, err = conn.Write(packet); err != nil {
+			return 0, err
+		}
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		n, readErr := conn.Read(buffer)
+		if readErr != nil {
+			err = readErr
+			continue
+		}
+		if n < 10+12 || buffer[10] != 0x12 || buffer[11] != 0x34 || buffer[13]&0x0f != 0 || buffer[16]|buffer[17] == 0 {
+			return 0, fmt.Errorf("not a DNS answer: % x", buffer[:min(n, 40)])
+		}
+		return n - 10, nil
+	}
+	return 0, err
+}
 
 // TestWARPMASQUEEndToEnd runs the core with the configuration NextBox writes
 // for a WARP MASQUE node, against Cloudflare itself, and asks Cloudflare
@@ -29,6 +83,7 @@ import (
 //	                                  turn it away, and nothing may get through
 //	NEXTBOX_WARP_E2E=on               a registered device: the answer must say "warp=on"
 //	NEXTBOX_WARP_E2E_NODE             the file with the node (its outbound as JSON), for "on"
+//	NEXTBOX_WARP_E2E_IDLE             for "on": seconds to leave the tunnel alone before asking once more
 //	NEXTBOX_WARP_E2E_VERSION          3 (default, QUIC) or 2
 //	NEXTBOX_WARP_E2E_PUBLIC_KEY       the endpoint's key, for "denied"
 //
@@ -143,6 +198,57 @@ func TestWARPMASQUEEndToEnd(t *testing.T) {
 			if strings.HasPrefix(line, "warp=") || strings.HasPrefix(line, "colo=") || strings.HasPrefix(line, "http=") {
 				t.Log(line)
 			}
+		}
+		// more than a page: 20 MB, every byte of it
+		const size = 20_000_000
+		began := time.Now()
+		big := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxy)}, Timeout: 3 * time.Minute}
+		response, err = big.Get("https://speed.cloudflare.com/__down?bytes=20000000")
+		if err != nil {
+			t.Fatal("download: ", err)
+		}
+		got, err := io.Copy(io.Discard, response.Body)
+		response.Body.Close()
+		if err != nil || got != size {
+			t.Fatalf("download: %d of %d bytes, %v", got, size, err)
+		}
+		t.Logf("20 MB in %.1f s (%.1f Mbit/s)", time.Since(began).Seconds(), size*8/1e6/time.Since(began).Seconds())
+		// IPv6 inside the tunnel: an address, so nothing is looked up
+		if addrs, _ := outbound["address"].([]any); len(addrs) > 1 {
+			response, err = client.Get("https://[2606:4700:4700::1111]/cdn-cgi/trace")
+			if err != nil {
+				t.Error("IPv6: ", err)
+			} else {
+				body, _ := io.ReadAll(io.LimitReader(response.Body, 1<<16))
+				response.Body.Close()
+				if !strings.Contains(string(body), "warp=on") || !strings.Contains(string(body), "ip=2") {
+					t.Errorf("IPv6: not through WARP:\n%s", body)
+				} else {
+					t.Log("IPv6: warp=on")
+				}
+			}
+		}
+		// UDP: a DNS question to 1.1.1.1 through the SOCKS5 side of the local port
+		if answer, err := socksUDPQuery("127.0.0.1:20897", [4]byte{1, 1, 1, 1}, 53); err != nil {
+			t.Error("UDP: ", err)
+		} else {
+			t.Logf("UDP: a DNS answer of %d bytes", answer)
+		}
+		// left alone for a while (NEXTBOX_WARP_E2E_IDLE, seconds), the tunnel must still carry
+		if idle, _ := strconv.Atoi(os.Getenv("NEXTBOX_WARP_E2E_IDLE")); idle > 0 {
+			client.CloseIdleConnections()
+			time.Sleep(time.Duration(idle) * time.Second)
+			began := time.Now()
+			response, err = client.Get("https://www.cloudflare.com/cdn-cgi/trace")
+			if err != nil {
+				t.Fatalf("after %d s of nothing: %v", idle, err)
+			}
+			body, _ := io.ReadAll(io.LimitReader(response.Body, 1<<16))
+			response.Body.Close()
+			if !strings.Contains(string(body), "warp=on") {
+				t.Fatalf("after %d s of nothing, not through WARP:\n%s", idle, body)
+			}
+			t.Logf("after %d s of nothing: warp=on in %d ms", idle, time.Since(began).Milliseconds())
 		}
 	case "denied":
 		if err == nil && response.StatusCode == http.StatusOK {

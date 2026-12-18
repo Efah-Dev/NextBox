@@ -124,4 +124,33 @@ func TestWARPMASQUEEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(t, bin, test)
+	// in the latency test a tunnel's names are asked through the tunnel itself, the other
+	// nodes' are not asked here at all
+	dns := test["dns"].(map[string]any)
+	rules, _ := dns["rules"].([]any)
+	if len(rules) != 2 || dns["final"] != TagDNSDirect {
+		t.Fatalf("DNS rules of the test: %v, final %v", rules, dns["final"])
+	}
+	for i, node := range []store.Profile{h3, h2} {
+		rule := rules[i].(map[string]any)
+		if users, _ := rule["auth_user"].([]string); len(users) != 1 || users[0] != TestUser(node.ID) || rule["server"] != "dns-"+TestTag(node.ID) {
+			t.Errorf("rule %d: %v", i, rule)
+		}
+		found := false
+		for _, server := range dns["servers"].([]any) {
+			if m := server.(map[string]any); m["tag"] == "dns-"+TestTag(node.ID) {
+				found = m["detour"] == TestTag(node.ID)
+			}
+		}
+		if !found {
+			t.Errorf("no DNS server through %s", TestTag(node.ID))
+		}
+	}
+	plain, err := BuildTest(s, []store.Profile{ps[0]}, nil, nil, "127.0.0.1:9090", "x", 19096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain["dns"].(map[string]any)["rules"] != nil {
+		t.Error("DNS rules in a test without tunnels")
+	}
 }
