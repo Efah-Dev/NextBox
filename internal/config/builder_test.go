@@ -26,13 +26,16 @@ var sampleLinks = []string{
 	"socks5://user:pw@127.0.0.1:1080#socks",
 	"naive+https://user:pass@naive.example.com:443?extra-headers=X-A%3A%201#naive-h2",
 	"naive+quic://user:pass@naive.example.com:8443#naive-h3",
+	"vless://11111111-2222-3333-4444-555555555555@example.com:443?security=tls&fp=chrome&type=xhttp&host=cdn.example.com&path=%2Fx&mode=packet-up&extra=%7B%22xPaddingBytes%22%3A%22100-500%22%2C%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%7D%7D#vless-xhttp",
+	"vless://11111111-2222-3333-4444-555555555555@203.0.113.1:443?security=reality&sni=www.microsoft.com&fp=chrome&pbk=jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0&sid=6ba85179e30d4fc2&type=xhttp&path=%2Fx#vless-xhttp-reality",
+	"trojan://pass@example.com:443?alpn=h3&type=xhttp&path=%2Fx#trojan-xhttp-h3",
 }
 
 // singBox returns the core built by scripts/build-core.ps1, or skips the test.
 func singBox(t *testing.T) string {
-	name := "sing-box"
+	name := "nextbox-core"
 	if runtime.GOOS == "windows" {
-		name += ".exe"
+		name = "NextBoxCore.exe"
 	}
 	bin, _ := filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", name))
 	if _, err := os.Stat(bin); err != nil {
@@ -49,6 +52,11 @@ func check(t *testing.T, bin string, cfg map[string]any) {
 	out, err := exec.Command(bin, "check", "-c", path).CombinedOutput()
 	if err != nil {
 		t.Fatalf("sing-box check failed: %v\n%s\n--- config ---\n%s", err, out, b)
+	}
+	// What the core only warns about today it refuses in a later version: a
+	// new core that calls something NextBox writes deprecated is noticed here.
+	if strings.Contains(strings.ToLower(string(out)), "deprecated") {
+		t.Fatalf("the core calls part of this configuration deprecated:\n%s", out)
 	}
 }
 

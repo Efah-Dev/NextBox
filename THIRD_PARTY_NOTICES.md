@@ -7,13 +7,16 @@ It includes or redistributes the following third-party software.
 
 | Component | Version | License | Source |
 |---|---|---|---|
-| sing-box (proxy core, `core/sing-box.exe`) | 1.14.9 (stable) | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.14.9 |
-| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab (the version sing-box 1.14.9 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
+| NextBox-core (proxy core, `core/NextBoxCore.exe`), a modified sing-box | 1.0.0, based on sing-box 1.15.0-beta.1 | GPL-3.0-or-later, with sing-box's additional naming clause (see below) | https://github.com/Efah-Dev/NextBox-core |
+| sing-box, which NextBox-core is a modified version of | 1.15.0-beta.1 | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.15.0-beta.1 |
+| VLESS encryption in NextBox-core (`common/vlessenc`), taken from Xray-core | 26.11.9 | MPL-2.0 | https://github.com/XTLS/Xray-core |
+| XHTTP transport in NextBox-core (`transport/v2rayxhttp`): NextBox-core's own code for the protocol of Xray-core, which it follows as of the version named | 26.11.9 | GPL-3.0-or-later (as NextBox-core) | https://github.com/XTLS/Xray-core |
+| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab (the version sing-box 1.15.0-beta.1 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
 | Noto Sans SC (UI font, embedded in `NextBox.exe`) | 5.3.1 (@fontsource-variable) | SIL Open Font License 1.1 | https://github.com/notofonts/noto-cjk |
 
-`core/sing-box.exe` is built **without modification** from the official sing-box v1.14.9 source
-(`stable` branch) by `scripts/build-core.ps1`, with fewer build tags than the official release (only the features NextBox uses). Its complete corresponding source code is available
-at the link above. The sing-box license adds: *"no derivative work may use the name or imply
+`core/NextBoxCore.exe` is built by `scripts/build-core.ps1` from NextBox-core, a **modified version** of
+sing-box v1.15.0-beta.1 (what is changed is listed in NextBox-core's README), with fewer build tags than the official sing-box release (only the features NextBox uses). Its complete corresponding source code is available
+at the link above. Because it is modified, it does not carry sing-box's name. The sing-box license adds: *"no derivative work may use the name or imply
 association with this application without prior consent."* NextBox is an independent project and is
 **not affiliated with or endorsed by** SagerNet or the sing-box project.
 

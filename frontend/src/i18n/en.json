@@ -49,7 +49,12 @@
   "REALITY 的 short id（sid=": "REALITY's short id (sid=",
   "）应为不超过 16 位、位数为偶数的十六进制": ") must be hexadecimal, an even number of digits and at most 16",
   "Windows 路由": "Windows routing",
-  "XHTTP 是 Xray 专有的传输方式，sing-box 内核不支持，请在服务端改用 TCP / WS / gRPC / HTTPUpgrade": "XHTTP is an Xray-only transport that sing-box does not support. Switch the server to TCP / WS / gRPC / HTTPUpgrade.",
+  "XHTTP 模式无法识别：": "Unknown XHTTP mode: ",
+  "VLESS 加密参数无法识别：": "Unknown VLESS encryption parameter: ",
+  "XHTTP 的 extra 参数不是有效的 JSON": "The XHTTP \"extra\" parameter is not valid JSON",
+  "暂不支持 XHTTP 的 %s 选项": "The XHTTP option %s is not supported yet",
+  "XHTTP 的 maxConnections 与 maxConcurrency 不能同时设置": "XHTTP: maxConnections and maxConcurrency cannot be set together",
+  "暂不支持 XHTTP 的上下行分离（downloadSettings）": "XHTTP with a separate download connection (downloadSettings) is not supported yet",
   "base64 解码失败": "base64 decoding failed",
   "gRPC 服务名": "gRPC service name",
   "mKCP 是 Xray 专有的传输方式，sing-box 内核不支持": "mKCP is an Xray-only transport that sing-box does not support",
@@ -1665,5 +1670,6 @@
   "复制清单": "Copy the list",
   "{0} 个未导入": "{0} not imported",
   "上次更新有 {0} 个节点没有导入，点击查看原因": "The last update left {0} nodes out: click to see why",
-  "，%d 个未导入": ", %d not imported"
+  "，%d 个未导入": ", %d not imported",
+  "找不到内核 %s，请重新解压完整的安装包": "The core %s is missing: please extract the complete package again"
 }

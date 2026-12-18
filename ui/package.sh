@@ -2,7 +2,7 @@
 # Puts the runnable NextBox together in ui/dist:
 #
 #   NextBox.exe          NextBox: the core process, which starts the interface
-#   core/                sing-box, libcronet, the service program
+#   core/                the proxy core (NextBoxCore.exe, built from NextBox-core), libcronet, the service program
 #   runtime/             the interface (NextBoxUi.exe) with Qt's files
 #   licenses/, LICENSE, THIRD_PARTY_NOTICES.md
 #
@@ -20,7 +20,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/runtime" "$OUT/core"
 cp "$BIN/nextbox-core.exe" "$OUT/NextBox.exe"
 cp build/runtime/NextBoxUi.exe "$OUT/runtime/"
-cp "$BIN/core/sing-box.exe" "$BIN/core/libcronet.dll" "$BIN/core/NextBoxService.exe" "$OUT/core/"
+cp "$BIN/core/NextBoxCore.exe" "$BIN/core/libcronet.dll" "$BIN/core/NextBoxService.exe" "$OUT/core/"
 windeployqt --release --qmldir qml --no-translations --no-system-d3d-compiler --no-opengl-sw \
   --skip-plugin-types qmltooling,generic,networkinformation,tls "$OUT/runtime/NextBoxUi.exe" >/dev/null
 # only the Basic style of Qt Quick Controls is used

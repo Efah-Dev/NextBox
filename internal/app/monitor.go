@@ -151,7 +151,8 @@ func (a *App) OpenLogDir() error {
 // CoreInfo describes the sing-box binary, parsed from `sing-box version`.
 type CoreInfo struct {
 	Found       bool   `json:"found"`
-	Version     string `json:"version"`     // e.g. 1.14.4
+	Version     string `json:"version"`     // the sing-box it is, or is based on, e.g. 1.14.4
+	Edition     string `json:"edition"`     // NextBox-core's own version, e.g. 1.0.0; empty for a plain sing-box
 	Channel     string `json:"channel"`     // stable | testing
 	Environment string `json:"environment"` // Go version and platform
 	Tags        string `json:"tags"`        // build tags (enabled features)
@@ -171,6 +172,11 @@ func (a *App) GetCoreInfo() CoreInfo {
 		key, value, _ := strings.Cut(strings.TrimSpace(line), ":")
 		value = strings.TrimSpace(value)
 		switch {
+		case strings.HasPrefix(line, "NextBox-core version "):
+			// "NextBox-core version 1.0.0 (sing-box 1.15.0-beta.1)"
+			rest := strings.TrimSpace(strings.TrimPrefix(line, "NextBox-core version "))
+			info.Edition, rest, _ = strings.Cut(rest, " ")
+			info.Version = strings.TrimSuffix(strings.TrimPrefix(rest, "(sing-box "), ")")
 		case strings.HasPrefix(key, "sing-box version "):
 			info.Version = strings.TrimPrefix(key, "sing-box version ")
 		case key == "Environment":

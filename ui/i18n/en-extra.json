@@ -545,7 +545,6 @@
  "毫秒": "ms",
  "秒": "s",
  "下载方式、User-Agent": "How subscriptions are downloaded, User-Agent",
- "网络栈、严格路由、MTU、FakeIP、排除网段": "Network stack, strict routing, MTU, FakeIP, excluded ranges",
  "端口与系统代理": "Ports & system proxy",
  "备份与安全": "Backup & security",
  "日志与诊断": "Logs & diagnostics",
@@ -554,5 +553,10 @@
  "超时": "Timeout",
  "单个文件上限": "Largest size of one file",
  "展开": "Show",
- "收起": "Hide"
+ "收起": "Hide",
+ "内核源自": "The core is based on",
+ "VLESS 加密": "VLESS encryption",
+ "XHTTP 模式": "XHTTP mode",
+ "VLESS 加密、XHTTP": "VLESS encryption, XHTTP",
+ "严格路由、MTU、FakeIP、排除网段": "Strict routing, MTU, FakeIP, excluded ranges"
 }

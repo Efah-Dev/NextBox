@@ -240,7 +240,7 @@ type Settings struct {
 	SystemProxy   bool   `json:"systemProxy"`
 
 	TunEnabled     bool   `json:"tunEnabled"`
-	TunStack       string `json:"tunStack"` // system | gvisor | mixed
+	TunStack       string `json:"tunStack"` // not used since the core is sing-box 1.15 (one TUN stack); kept for old settings files
 	TunStrictRoute bool   `json:"tunStrictRoute"`
 	TunMTU         int    `json:"tunMtu"`
 	// FakeIP answers DNS queries for proxied domains with addresses from a

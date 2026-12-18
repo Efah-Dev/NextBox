@@ -40,6 +40,7 @@ NextboxDialog {
         vless: [
             { key: "uuid", label: "UUID" },
             { key: "flow", label: "Flow", kind: "select", options: ["", "xtls-rprx-vision"] },
+            { key: "encryption", label: I18n.t("VLESS 加密"), hint: "mlkem768x25519plus.native.0rtt.…" },
             { key: "packet_encoding", label: I18n.t("UDP 封装"), kind: "select", options: ["", "xudp", "packetaddr"] }
         ],
         trojan: [{ key: "password", label: I18n.t("密码") }],
@@ -81,10 +82,11 @@ NextboxDialog {
         { key: "tls.reality.short_id", label: "Reality Short ID", when: "tls.reality.public_key" }
     ]
     readonly property var transportFields: [
-        { key: "transport.type", label: I18n.t("传输方式"), kind: "select", options: ["", "ws", "grpc", "http", "httpupgrade", "quic"] },
-        { key: "transport.path", label: I18n.t("路径"), tr: ["ws", "http", "httpupgrade"] },
+        { key: "transport.type", label: I18n.t("传输方式"), kind: "select", options: ["", "ws", "grpc", "http", "httpupgrade", "xhttp", "quic"] },
+        { key: "transport.path", label: I18n.t("路径"), tr: ["ws", "http", "httpupgrade", "xhttp"] },
         { key: "transport.headers.Host", label: "Host", tr: ["ws"] },
-        { key: "transport.host", label: "Host", tr: ["httpupgrade"] },
+        { key: "transport.host", label: "Host", tr: ["httpupgrade", "xhttp"] },
+        { key: "transport.mode", label: I18n.t("XHTTP 模式"), kind: "select", options: ["", "packet-up", "stream-up", "stream-one"], none: I18n.t("自动"), tr: ["xhttp"] },
         { key: "transport.host", label: I18n.t("Host 列表"), kind: "list", tr: ["http"] },
         { key: "transport.service_name", label: I18n.t("gRPC 服务名"), tr: ["grpc"] },
         { key: "transport.max_early_data", label: I18n.t("0-RTT 长度"), kind: "number", tr: ["ws"] }
@@ -283,7 +285,7 @@ NextboxDialog {
                                 visible: field.kind === "select"
                                 width: parent.width
                                 value: { root.rev; return root.shown(field.modelData) }
-                                options: (field.modelData.options || []).map(o => ({ value: o, label: o || I18n.t("无") })).concat(field.kind === "select" && root.shown(field.modelData) && (field.modelData.options || []).indexOf(root.shown(field.modelData)) < 0 ? [{ value: root.shown(field.modelData), label: root.shown(field.modelData) }] : [])
+                                options: (field.modelData.options || []).map(o => ({ value: o, label: o || field.modelData.none || I18n.t("无") })).concat(field.kind === "select" && root.shown(field.modelData) && (field.modelData.options || []).indexOf(root.shown(field.modelData)) < 0 ? [{ value: root.shown(field.modelData), label: root.shown(field.modelData) }] : [])
                                 onChosen: v => root.put(field.modelData, v)
                             }
                             Row {

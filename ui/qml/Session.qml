@@ -228,7 +228,7 @@ QtObject {
         return group ? group + " · " + what : what
     }
     // what a node adds to its protocol: "WS · TLS", "Reality", "gRPC · TLS"; "" for plain TCP
-    readonly property var transportNames: ({ ws: "WS", grpc: "gRPC", http: "HTTP", httpupgrade: "HTTPUpgrade", quic: "QUIC" })
+    readonly property var transportNames: ({ ws: "WS", grpc: "gRPC", http: "HTTP", httpupgrade: "HTTPUpgrade", xhttp: "XHTTP", quic: "QUIC" })
     function transportLabel(type, ob) {
         var parts = [], tr = ob.transport, tls = ob.tls
         if (tr && tr.type) parts.push(transportNames[tr.type] || tr.type)

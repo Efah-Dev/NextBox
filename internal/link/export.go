@@ -59,6 +59,10 @@ func Export(name string, ob map[string]any) (string, error) {
 			if str(tr, "type") == "http" && obj(ob, "tls") == nil {
 				v["net"], v["type"] = "tcp", "http"
 			}
+			if str(tr, "type") == "xhttp" {
+				v["net"], v["host"], v["path"] = "xhttp", str(tr, "host"), str(tr, "path")
+				v["type"] = firstNonEmpty(str(tr, "mode"), "auto")
+			}
 		}
 		if t := obj(ob, "tls"); t != nil && boolean(t, "enabled") {
 			v["tls"] = "tls"
@@ -80,6 +84,9 @@ func Export(name string, ob map[string]any) (string, error) {
 			user = str(ob, "password")
 		} else {
 			q.Set("encryption", "none")
+			if enc := str(ob, "encryption"); enc != "" {
+				q.Set("encryption", enc)
+			}
 			if f := str(ob, "flow"); f != "" {
 				q.Set("flow", f)
 			}
@@ -193,6 +200,9 @@ func exportStream(ob map[string]any, q url.Values) {
 		if str(tr, "type") == "http" && obj(ob, "tls") == nil {
 			q.Set("type", "tcp")
 			q.Set("headerType", "http")
+		}
+		if str(tr, "type") == "xhttp" {
+			exportXHTTP(tr, q)
 		}
 	}
 	if t := obj(ob, "tls"); t != nil && boolean(t, "enabled") {

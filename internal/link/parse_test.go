@@ -39,8 +39,8 @@ func TestParseVLESSReality(t *testing.T) {
 
 func TestParseUnsupportedExplains(t *testing.T) {
 	for raw, want := range map[string]string{
-		"vless://u@1.2.3.4:443?security=reality&pbk=k&type=xhttp#x":                   "XHTTP",
-		"vless://u@1.2.3.4:443?encryption=mlkem768x25519plus.native.0rtt.abc&pbk=k#x": "encryption",
+		"vless://u@1.2.3.4:443?security=reality&pbk=k&type=kcp#x":                     "mKCP",
+		"vless://u@1.2.3.4:443?encryption=mlkem768x25519plus.native.0rtt.abc&pbk=k#x": "加密",
 	} {
 		_, err := Parse(raw)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -50,7 +50,7 @@ func TestParseUnsupportedExplains(t *testing.T) {
 }
 
 func TestParseContentReportsReasons(t *testing.T) {
-	_, skipped, err := ParseContent("vless://u@1.2.3.4:443?type=xhttp#我的节点\n")
+	_, skipped, err := ParseContent("vless://u@1.2.3.4:443?type=kcp#我的节点\n")
 	if err == nil || len(skipped) != 1 || !strings.Contains(err.Error(), "我的节点") {
 		t.Fatalf("err=%v skipped=%v", err, skipped)
 	}

@@ -59,6 +59,10 @@ func RunCore(o CoreOptions) error {
 // at sign-in: it is removed, and the start entry is written again for this
 // program.
 func (a *App) leaveOldLayout() {
+	// the proxy core under its former name, once the new one is there
+	if _, err := os.Stat(a.corePath()); err == nil {
+		os.Remove(filepath.Join(a.baseDir, "core", "sing-box.exe"))
+	}
 	old := filepath.Join(a.baseDir, "nextbox-core.exe")
 	if exe, err := os.Executable(); err != nil || strings.EqualFold(filepath.Base(exe), "nextbox-core.exe") {
 		return

@@ -39,7 +39,7 @@ func coreCheck(t *testing.T, core, dir, name string, ob map[string]any) string {
 }
 
 func TestProtocolsAgainstCore(t *testing.T) {
-	core, _ := filepath.Abs("../../build/bin/core/sing-box.exe")
+	core, _ := filepath.Abs("../../build/bin/core/NextBoxCore.exe")
 	if _, err := os.Stat(core); err != nil {
 		t.Skip("no sing-box at " + core)
 	}

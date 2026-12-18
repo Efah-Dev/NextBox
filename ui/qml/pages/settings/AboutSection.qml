@@ -27,8 +27,9 @@ Column {
     readonly property var versions: [
         { name: "NextBox", what: I18n.t("客户端"), current: AppInfo.version, channel: "beta", status: status(update ? update.app : null), latest: update ? update.app.latest : "", url: update ? update.app.url : "", own: true },
         { name: I18n.t("内核进程"), what: "NextBox.exe", current: AppInfo.mock ? I18n.t("模拟数据") : Core.connected ? Core.version : I18n.t("未连接"), channel: "", status: "", latest: "", url: "", own: false },
-        { name: "sing-box", what: I18n.t("代理内核"), current: core && core.found ? core.version : core ? "" : "…", channel: core && core.channel ? core.channel : "",
-          status: core && core.found && update && update.core.current ? status(update.core) : "", latest: update ? update.core.latest : "", url: update ? update.core.url : "", own: false },
+        // the proxy core comes with NextBox and is updated with it: its own version, and the sing-box it is based on
+        { name: "NextBox-core", what: I18n.t("代理内核"), current: core && core.found ? (core.edition ? core.edition + " · sing-box " + core.version : "sing-box " + core.version) : core ? "" : "…", channel: "",
+          status: "", latest: "", url: "", own: false },
         { name: "Qt", what: I18n.t("界面框架"), current: AppInfo.qtVersion, channel: "", status: "", latest: "", url: "", own: false }
     ]
     readonly property var coreTags: core && core.tags ? String(core.tags).split(",").map(s => s.trim()).filter(s => s) : []
@@ -39,7 +40,9 @@ Column {
         { label: I18n.t("服务模式"), value: Session.serviceReady ? I18n.t("已安装，可用于 TUN 模式") : I18n.t("未安装"), open: "" }
     ]
     readonly property var parts: [
-        { name: "sing-box", what: I18n.t("代理内核"), license: "GPL-3.0", url: "https://github.com/SagerNet/sing-box" },
+        { name: "NextBox-core", what: I18n.t("代理内核"), license: "GPL-3.0", url: "https://github.com/Efah-Dev/NextBox-core" },
+        { name: "sing-box", what: I18n.t("内核源自"), license: "GPL-3.0", url: "https://github.com/SagerNet/sing-box" },
+        { name: "Xray-core", what: I18n.t("VLESS 加密、XHTTP"), license: "MPL-2.0", url: "https://github.com/XTLS/Xray-core" },
         { name: "NekoBox for PC", what: I18n.t("原项目"), license: "GPL-3.0", url: "https://github.com/MatsuriDayo/nekoray" },
         { name: "Qt", what: I18n.t("界面框架"), license: "LGPL-3.0", url: "https://www.qt.io/" },
         { name: "sing-geosite / sing-geoip", what: I18n.t("规则集"), license: I18n.t("见上游仓库"), url: "https://github.com/SagerNet/sing-geosite" },

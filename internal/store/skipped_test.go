@@ -9,12 +9,12 @@ func TestSummariseSkipped(t *testing.T) {
 		t.Fatal("nothing skipped must be nil")
 	}
 	sum := SummariseSkipped([]string{
-		"香港 01：XHTTP 是 Xray 专有的传输方式",
+		"香港 01：mKCP 是 Xray 专有的传输方式",
 		"日本 02：VLESS 加密是 Xray 专有功能",
-		"香港 03：XHTTP 是 Xray 专有的传输方式",
+		"香港 03：mKCP 是 Xray 专有的传输方式",
 		"proxy-providers 超过 8 个，其余的没有下载",
 	})
-	if sum.Count != 4 || len(sum.Reasons) != 3 || sum.Reasons[0].Count != 2 || sum.Reasons[0].Reason != "XHTTP 是 Xray 专有的传输方式" {
+	if sum.Count != 4 || len(sum.Reasons) != 3 || sum.Reasons[0].Count != 2 || sum.Reasons[0].Reason != "mKCP 是 Xray 专有的传输方式" {
 		t.Fatalf("%+v", sum)
 	}
 	if sum.Items[0].Name != "香港 01" || sum.Items[3].Name != "" || sum.Items[3].Reason == "" {

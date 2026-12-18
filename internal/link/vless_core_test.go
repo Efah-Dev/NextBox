@@ -18,14 +18,17 @@ import (
 )
 
 func TestVLESSAgainstCore(t *testing.T) {
-	core, _ := filepath.Abs("../../build/bin/core/sing-box.exe")
+	core, _ := filepath.Abs("../../build/bin/core/NextBoxCore.exe")
 	if _, err := os.Stat(core); err != nil {
 		t.Skip("no sing-box at " + core)
 	}
 	const id = "b831381d-6324-4d53-ad4f-8cda48b30811"
 	const pbk = "jNXHt1yRo0vDuchQlIP6Z0ZvjT3KtzVI-T4E7RoLJS0"
 	links := map[string]string{
-		"plain":           "vless://" + id + "@203.0.113.1:443?encryption=none&security=none&type=tcp#a",
+		"plain": "vless://" + id + "@203.0.113.1:443?encryption=none&security=none&type=tcp#a",
+		// VLESS encryption (NextBox-core): a key made by `xray vlessenc` for these tests
+		"encryption":      "vless://" + id + "@203.0.113.1:443?encryption=mlkem768x25519plus.native.0rtt.f6Un7ZMI5AubhgzlXUFCBr22qRLjMgWyEafCuBicdm8&security=none&type=tcp#a",
+		"encryption flow": "vless://" + id + "@203.0.113.1:443?encryption=mlkem768x25519plus.random.1rtt.100-111-1111.f6Un7ZMI5AubhgzlXUFCBr22qRLjMgWyEafCuBicdm8&flow=xtls-rprx-vision&security=none&type=tcp#a",
 		"tls vision":      "vless://" + id + "@example.com:443?encryption=none&flow=xtls-rprx-vision&security=tls&sni=example.com&fp=chrome&type=tcp&headerType=none#a",
 		"vision udp443":   "vless://" + id + "@example.com:443?flow=xtls-rprx-vision-udp443&security=tls&sni=example.com&fp=chrome#a",
 		"reality":         "vless://" + id + "@203.0.113.1:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=chrome&pbk=" + pbk + "&sid=0123456789abcdef&spx=%2F&type=tcp#a",
@@ -65,7 +68,7 @@ func TestVLESSAgainstCore(t *testing.T) {
 		"ws vision":       "vless://" + id + "@example.com:443?security=tls&type=ws&path=%2F&flow=xtls-rprx-vision#a",
 		"uppercase":       "VLESS://" + id + "@example.com:443?SECURITY=tls&TYPE=ws#a",
 		"security TLS":    "vless://" + id + "@example.com:443?security=TLS&type=WS&path=%2F#a",
-		"encryption":      "vless://" + id + "@example.com:443?encryption=mlkem768x25519plus.native.0rtt.abc&security=tls#a",
+		"bad encryption":  "vless://" + id + "@example.com:443?encryption=mlkem768x25519plus.native.0rtt.abc&security=tls#a",
 		"xhttp":           "vless://" + id + "@example.com:443?security=tls&type=xhttp&path=%2Fx&mode=auto#a",
 		"splithttp":       "vless://" + id + "@example.com:443?security=tls&type=splithttp&path=%2Fx#a",
 		"kcp":             "vless://" + id + "@example.com:443?type=kcp&headerType=wechat-video&seed=abc#a",

@@ -73,7 +73,7 @@ func Interrupt(pid int) error {
 
 func PrepareCmd(cmd *exec.Cmd) {}
 func AttachCmd(cmd *exec.Cmd)  {}
-func CoreBinaryName() string   { return "sing-box" }
+func CoreBinaryName() string   { return "nextbox-core" }
 
 func Protect(data []byte) ([]byte, error)   { return nil, errUnsupported() }
 func Unprotect(data []byte) ([]byte, error) { return nil, errUnsupported() }

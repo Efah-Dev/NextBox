@@ -20,12 +20,12 @@ import (
 // core started through it that streams its log, answers its API and stops
 // when asked.
 func TestPipe(t *testing.T) {
-	bin, _ := filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", "sing-box.exe"))
+	bin, _ := filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", CoreName))
 	if _, err := os.Stat(bin); err != nil {
 		t.Skip("sing-box core not built: " + bin)
 	}
 	dir := t.TempDir()
-	if err := copyFile(bin, filepath.Join(dir, "sing-box.exe")); err != nil {
+	if err := copyFile(bin, filepath.Join(dir, CoreName)); err != nil {
 		t.Fatal(err)
 	}
 	sid, err := CurrentUserSID()

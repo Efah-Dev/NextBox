@@ -15,9 +15,9 @@ import (
 )
 
 func coreBin(t *testing.T) string {
-	name := "sing-box"
+	name := "nextbox-core"
 	if runtime.GOOS == "windows" {
-		name += ".exe"
+		name = "NextBoxCore.exe"
 	}
 	bin, _ := filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", name))
 	if _, err := os.Stat(bin); err != nil {

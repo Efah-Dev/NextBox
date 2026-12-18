@@ -18,7 +18,10 @@ const sizeofStatus = unsafe.Sizeof(windows.SERVICE_STATUS_PROCESS{})
 
 // Files copies into the service's folder: the service, and the core it runs.
 // libcronet.dll (NaiveProxy) is optional.
-var Files = []string{ExeName, "sing-box.exe", "libcronet.dll"}
+// CoreName is the proxy core's file name (sys.CoreBinaryName on Windows).
+const CoreName = "NextBoxCore.exe"
+
+var Files = []string{ExeName, CoreName, "libcronet.dll"}
 
 func copyFiles(src, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {

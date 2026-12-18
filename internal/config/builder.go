@@ -443,7 +443,9 @@ func Build(in Input) (map[string]any, error) {
 			"mtu":            s.TunMTU,
 			"auto_route":     true,
 			"strict_route":   s.TunStrictRoute,
-			"stack":          s.TunStack,
+			// no "stack": since sing-box 1.15 the TUN has one TCP/IP stack of its
+			// own and the option is deprecated (Settings.TunStack is kept only so
+			// that old settings files still load)
 		})
 		if excl, _ := ParseCIDRs(s.TunExclude); len(excl) > 0 {
 			inbounds[len(inbounds)-1].(map[string]any)["route_exclude_address"] = excl

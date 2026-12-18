@@ -65,13 +65,8 @@ Column {
             NextboxSettingRow { label: I18n.t("启用 TUN 模式"); hint: I18n.t("接管所有程序的流量，包括不遵循系统代理的程序。需要管理员权限或已安装的服务"); KeySwitch { key: "tunEnabled" } }
             // what few people change is folded away; a search for one of these opens it (unfold)
             NextboxSettingRow {
-                label: I18n.t("高级"); hint: I18n.t("网络栈、严格路由、MTU、FakeIP、排除网段"); last: !root.advanced
+                label: I18n.t("高级"); hint: I18n.t("严格路由、MTU、FakeIP、排除网段"); last: !root.advanced
                 NextboxButton { kind: "ghost"; small: true; text: root.advanced ? I18n.t("收起") : I18n.t("展开"); Accessible.name: I18n.t("高级"); onClicked: root.advanced = !root.advanced }
-            }
-            NextboxSettingRow {
-                shown: root.advanced
-                label: I18n.t("网络栈"); hint: I18n.t("Mixed 兼容性最好；System 性能更高")
-                KeySelect { key: "tunStack"; width: Theme.controlWidth; options: [{ value: "mixed", label: "Mixed" }, { value: "system", label: "System" }, { value: "gvisor", label: "gVisor" }] }
             }
             NextboxSettingRow { shown: root.advanced; label: I18n.t("严格路由"); hint: I18n.t("阻止流量绕过 TUN，可避免 DNS 泄漏；个别程序可能受影响"); KeySwitch { key: "tunStrictRoute" } }
             NextboxSettingRow { shown: root.advanced; label: "MTU"; KeyField { key: "tunMtu"; width: Theme.controlWidth; mono: true; number: true; min: 576; max: 65535 } }

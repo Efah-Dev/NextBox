@@ -324,6 +324,8 @@ func clashHost(p cmap) string {
 		if hosts := p.m("h2-opts").list("host"); len(hosts) > 0 {
 			return hosts[0]
 		}
+	case "xhttp", "splithttp":
+		return p.m("xhttp-opts").s("host")
 	}
 	return ""
 }
@@ -373,6 +375,8 @@ func clashTransport(p cmap) (map[string]any, error) {
 			host = h.s("Host")
 		}
 		return buildTransport("httpupgrade", host, o.s("path"), "", "")
+	case "xhttp", "splithttp":
+		return clashXHTTP(p.m("xhttp-opts"))
 	}
 	return buildTransport(network, "", "", "", "")
 }
@@ -483,10 +487,13 @@ func clashProxy(raw map[string]any) (*Node, error) {
 	case "vless":
 		ob["type"] = "vless"
 		ob["uuid"] = p.s("uuid")
-		// mihomo's VLESS encryption (Xray's, mlkem768x25519plus…): the node would
-		// be taken without it and never get an answer from its server
-		if enc := p.s("encryption"); enc != "" && enc != "none" {
-			return nil, errors.New(i18n.T("VLESS 加密（encryption=") + enc + i18n.T("）是 Xray 专有功能，sing-box 内核不支持"))
+		// mihomo's VLESS encryption (Xray's, mlkem768x25519plus…), which NextBox-core has
+		enc, err := vlessEncryption(p.s("encryption"))
+		if err != nil {
+			return nil, err
+		}
+		if enc != "" {
+			ob["encryption"] = enc
 		}
 		if f := p.s("flow"); f != "" {
 			ob["flow"] = f
@@ -600,6 +607,9 @@ func clashProxy(raw map[string]any) (*Node, error) {
 			}
 		}
 		ob["tls"] = t
+		if xhttpOverQUIC(ob) {
+			delete(t, "utls")
+		}
 	}
 	if typ == "shadowsocks" && p.b("udp-over-tcp") && ob["udp_over_tcp"] == nil {
 		ob["udp_over_tcp"] = map[string]any{"enabled": true, "version": max(p.i("udp-over-tcp-version"), 1)}

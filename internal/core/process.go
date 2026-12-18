@@ -67,7 +67,7 @@ type Options struct {
 // Start returns once the clash API answers, or with an error if the core exits.
 func Start(ctx context.Context, bin, workDir string, cfg map[string]any, api *API, o Options) (*Process, error) {
 	if _, err := os.Stat(bin); err != nil {
-		return nil, fmt.Errorf(i18n.T("找不到内核 %s，请把 sing-box 放到 core 目录"), bin)
+		return nil, fmt.Errorf(i18n.T("找不到内核 %s，请重新解压完整的安装包"), bin)
 	}
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		return nil, err

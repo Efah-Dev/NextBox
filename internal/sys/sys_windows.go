@@ -377,7 +377,10 @@ func AttachCmd(cmd *exec.Cmd) {
 	windows.AssignProcessToJobObject(killJob, h)
 }
 
-func CoreBinaryName() string { return "sing-box.exe" }
+// CoreBinaryName is the file name of the proxy core. It is NextBox-core, a
+// modified sing-box (https://github.com/Efah-Dev/NextBox-core): sing-box's
+// licence asks derivative works not to use its name.
+func CoreBinaryName() string { return "NextBoxCore.exe" }
 
 // RunElevated starts this program again as administrator (a UAC prompt)
 // with args, waits for it and returns its exit code. ErrCancelled means the

@@ -235,10 +235,6 @@
   "en": "MB, 50 by default",
   "zh-TW": "MB，預設 50"
  },
- "Mixed 兼容性最好；System 性能更高": {
-  "en": "Mixed is the most compatible; System is faster",
-  "zh-TW": "Mixed 相容性最好；System 效能更高"
- },
  "Netflix、ChatGPT 等能不能用": {
   "en": "Whether Netflix, ChatGPT and others work",
   "zh-TW": "Netflix、ChatGPT 等能不能用"
@@ -387,9 +383,13 @@
   "en": "User-Agent (empty: the one in Settings)",
   "zh-TW": "User-Agent（留空使用設定裡的）"
  },
- "VLESS 加密（encryption=mlkem768x25519plus.native.0rtt）是 Xray 专有功能，sing-box 内核不支持": {
-  "en": "",
-  "zh-TW": "VLESS 加密（encryption=mlkem768x25519plus.native.0rtt）是 Xray 專有功能，sing-box 核心不支援"
+ "VLESS 加密": {
+  "en": "VLESS encryption",
+  "zh-TW": "VLESS 加密"
+ },
+ "VLESS 加密、XHTTP": {
+  "en": "VLESS encryption, XHTTP",
+  "zh-TW": "VLESS 加密、XHTTP"
  },
  "WebDAV 服务器": {
   "en": "WebDAV server",
@@ -407,9 +407,9 @@
   "en": "Windows routing",
   "zh-TW": "Windows 路由"
  },
- "XHTTP 是 Xray 专有的传输方式，sing-box 内核不支持，请在服务端改用 TCP / WS / gRPC / HTTPUpgrade": {
-  "en": "XHTTP is an Xray-only transport that sing-box does not support. Switch the server to TCP / WS / gRPC / HTTPUpgrade.",
-  "zh-TW": "XHTTP 是 Xray 專有的傳輸方式，sing-box 核心不支援，請在服務端改用 TCP / WS / gRPC / HTTPUpgrade"
+ "XHTTP 模式": {
+  "en": "XHTTP mode",
+  "zh-TW": "XHTTP 模式"
  },
  "gRPC 服务名": {
   "en": "gRPC service name",
@@ -418,6 +418,10 @@
  "gstatic（推荐）": {
   "en": "gstatic (recommended)",
   "zh-TW": "gstatic（推薦）"
+ },
+ "mKCP 是 Xray 专有的传输方式，sing-box 内核不支持": {
+  "en": "mKCP is an Xray-only transport that sing-box does not support",
+  "zh-TW": "mKCP 是 Xray 專有的傳輸方式，sing-box 核心不支援"
  },
  "uTLS 指纹": {
   "en": "uTLS fingerprint",
@@ -662,6 +666,10 @@
  "严格路由": {
   "en": "Strict route",
   "zh-TW": "嚴格路由"
+ },
+ "严格路由、MTU、FakeIP、排除网段": {
+  "en": "Strict routing, MTU, FakeIP, excluded ranges",
+  "zh-TW": "嚴格路由、MTU、FakeIP、排除網段"
  },
  "中转": {
   "en": "Relay",
@@ -1130,6 +1138,10 @@
  "内核日志级别": {
   "en": "Core log level",
   "zh-TW": "核心日誌級別"
+ },
+ "内核源自": {
+  "en": "The core is based on",
+  "zh-TW": "核心源自"
  },
  "内核给出的提示和错误信息也使用这种语言": {
   "en": "Messages and errors from the core use this language too",
@@ -2863,6 +2875,10 @@
   "en": "Smart resolve (recommended)",
   "zh-TW": "智慧解析（推薦）"
  },
+ "暂不支持 XHTTP 的上下行分离（downloadSettings）": {
+  "en": "XHTTP with a separate download connection (downloadSettings) is not supported yet",
+  "zh-TW": "暫不支援 XHTTP 的上下行分離（downloadSettings）"
+ },
  "暂停": {
   "en": "Pause",
   "zh-TW": "暫停"
@@ -4123,14 +4139,6 @@
   "en": "Websites see the IP of the exit node. Every extra hop adds the round trip between it and the next one.",
   "zh-TW": "網站看到的是落地節點的 IP。每多一跳，延遲會增加這一跳到下一跳的往返時間。"
  },
- "网络栈": {
-  "en": "Network stack",
-  "zh-TW": "網路棧"
- },
- "网络栈、严格路由、MTU、FakeIP、排除网段": {
-  "en": "Network stack, strict routing, MTU, FakeIP, excluded ranges",
-  "zh-TW": "網路棧、嚴格路由、MTU、FakeIP、排除網段"
- },
  "美国 01": {
   "en": "",
   "zh-TW": "美國 01"
@@ -5039,13 +5047,13 @@
   "en": "",
   "zh-TW": "香港 01 IEPL"
  },
- "香港 01 XHTTP": {
+ "香港 01 mKCP": {
   "en": "",
-  "zh-TW": "香港 01 XHTTP"
+  "zh-TW": "香港 01 mKCP"
  },
- "香港 02 XHTTP": {
+ "香港 02 mKCP": {
   "en": "",
-  "zh-TW": "香港 02 XHTTP"
+  "zh-TW": "香港 02 mKCP"
  },
  "高级": {
   "en": "Advanced",
