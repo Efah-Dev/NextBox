@@ -391,10 +391,6 @@
   "en": "",
   "zh-TW": "VLESS 加密（encryption=mlkem768x25519plus.native.0rtt）是 Xray 專有功能，sing-box 核心不支援"
  },
- "WebDAV 备份": {
-  "en": "WebDAV backup",
-  "zh-TW": "WebDAV 備份"
- },
  "WebDAV 服务器": {
   "en": "WebDAV server",
   "zh-TW": "WebDAV 伺服器"
@@ -595,6 +591,10 @@
   "en": "Download through",
   "zh-TW": "下載方式"
  },
+ "下载方式、User-Agent": {
+  "en": "How subscriptions are downloaded, User-Agent",
+  "zh-TW": "下載方式、User-Agent"
+ },
  "下载最快": {
   "en": "Fastest download",
   "zh-TW": "下載最快"
@@ -663,10 +663,6 @@
   "en": "Strict route",
   "zh-TW": "嚴格路由"
  },
- "个连接": {
-  "en": "connections",
-  "zh-TW": "個連線"
- },
  "中转": {
   "en": "Relay",
   "zh-TW": "中轉"
@@ -722,10 +718,6 @@
  "从剪贴板导入": {
   "en": "Import from clipboard",
   "zh-TW": "從剪貼簿匯入"
- },
- "从剪贴板导入（Ctrl+V）": {
-  "en": "Import from the clipboard (Ctrl+V)",
-  "zh-TW": "從剪貼簿匯入（Ctrl+V）"
  },
  "从手机接收": {
   "en": "Receive from phone",
@@ -1351,9 +1343,9 @@
   "en": "Protocol",
   "zh-TW": "協議"
  },
- "单个文件上限（MB）": {
-  "en": "Size limit per file (MB)",
-  "zh-TW": "單個檔案上限（MB）"
+ "单个文件上限": {
+  "en": "Max file size",
+  "zh-TW": "單個檔案上限"
  },
  "单个节点时长": {
   "en": "Time per node",
@@ -1747,6 +1739,10 @@
   "en": "With a password the backup file is encrypted; nodes hold passwords, so one is recommended",
   "zh-TW": "填寫後備份檔案會加密；節點裡含有密碼，建議填寫"
  },
+ "备份与安全": {
+  "en": "Backup & security",
+  "zh-TW": "備份與安全"
+ },
  "备份与恢复": {
   "en": "Backup and restore",
   "zh-TW": "備份與恢復"
@@ -1815,6 +1811,10 @@
   "en": "Select nodes",
   "zh-TW": "多選節點"
  },
+ "天": {
+  "en": "days",
+  "zh-TW": "天"
+ },
  "失效": {
   "en": "Broken",
   "zh-TW": "失效"
@@ -1838,10 +1838,6 @@
  "它只在 {0} 登录时运行，用现在这个账户登录时不会启动 NextBox。": {
   "en": "It only runs when {0} signs in, not when this account does.",
   "zh-TW": "它只在 {0} 登入時執行，用現在這個賬戶登入時不會啟動 NextBox。"
- },
- "安全": {
-  "en": "Security",
-  "zh-TW": "安全"
  },
  "安装后 TUN 模式不再需要以管理员身份运行。安装和卸载各需要一次管理员授权。测试版使用自己的服务，与正式版的互不影响": {
   "en": "Once installed, TUN mode no longer needs NextBox to run as administrator. Installing and removing each ask for administrator approval once. The Beta has a service of its own, separate from the stable version's",
@@ -1954,6 +1950,10 @@
  "屏蔽广告": {
   "en": "Block ads",
   "zh-TW": "遮蔽廣告"
+ },
+ "展开": {
+  "en": "Unfold",
+  "zh-TW": "展開"
  },
  "已保存": {
   "en": "Saved",
@@ -2623,6 +2623,10 @@
   "en": "Accepts 223.5.5.5, tcp://, tls://, quic://, https:// and h3:// addresses",
   "zh-TW": "支援 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址"
  },
+ "收起": {
+  "en": "Hide",
+  "zh-TW": "收起"
+ },
  "改为当前位置": {
   "en": "Use this location",
   "zh-TW": "改為當前位置"
@@ -2654,10 +2658,6 @@
  "数据": {
   "en": "Data",
   "zh-TW": "資料"
- },
- "数据与备份": {
-  "en": "Data & backup",
-  "zh-TW": "資料與備份"
  },
  "数据目录": {
   "en": "Data folder",
@@ -2762,6 +2762,10 @@
  "日志 · {0} 条警告": {
   "en": "Log · {0} warnings",
   "zh-TW": "日誌 · {0} 條警告"
+ },
+ "日志与诊断": {
+  "en": "Logs & diagnostics",
+  "zh-TW": "日誌與診斷"
  },
  "日志已复制": {
   "en": "Logs copied",
@@ -3375,6 +3379,10 @@
   "en": "One per line, e.g. X-Client: nextbox",
   "zh-TW": "每行一個，例如 X-Client: nextbox"
  },
+ "毫秒": {
+  "en": "ms",
+  "zh-TW": "毫秒"
+ },
  "没有加入 Windows 启动项": {
   "en": "Not in Windows startup",
   "zh-TW": "沒有加入 Windows 啟動項"
@@ -3883,6 +3891,10 @@
   "en": "",
   "zh-TW": "示例訂閱"
  },
+ "秒": {
+  "en": "s",
+  "zh-TW": "秒"
+ },
  "移除": {
   "en": "Remove",
   "zh-TW": "移除"
@@ -3934,6 +3946,10 @@
  "端口": {
   "en": "Port",
   "zh-TW": "埠"
+ },
+ "端口与系统代理": {
+  "en": "Ports & system proxy",
+  "zh-TW": "埠與系統代理"
  },
  "端口跳跃": {
   "en": "Port hopping",
@@ -4106,6 +4122,10 @@
  "网络栈": {
   "en": "Network stack",
   "zh-TW": "網路棧"
+ },
+ "网络栈、严格路由、MTU、FakeIP、排除网段": {
+  "en": "Network stack, strict routing, MTU, FakeIP, excluded ranges",
+  "zh-TW": "網路棧、嚴格路由、MTU、FakeIP、排除網段"
  },
  "美国 01": {
   "en": "",
@@ -4507,10 +4527,6 @@
   "en": "Find processes",
   "zh-TW": "識別程序"
  },
- "诊断": {
-  "en": "Diagnostics",
-  "zh-TW": "診斷"
- },
  "诊断包": {
   "en": "Diagnostics report",
   "zh-TW": "診斷包"
@@ -4575,9 +4591,9 @@
   "en": "Timeout",
   "zh-TW": "超時"
  },
- "超时（毫秒）": {
-  "en": "Timeout (ms)",
-  "zh-TW": "超時（毫秒）"
+ "超时、同时测试的节点数": {
+  "en": "Timeout, nodes tested at once",
+  "zh-TW": "超時、同時測試的節點數"
  },
  "越低越能看到图片，文字也越难读": {
   "en": "Lower shows more of the picture and makes text harder to read",
@@ -5026,6 +5042,10 @@
  "香港 02 XHTTP": {
   "en": "",
   "zh-TW": "香港 02 XHTTP"
+ },
+ "高级": {
+  "en": "Advanced",
+  "zh-TW": "高階"
  },
  "默认": {
   "en": "Default",

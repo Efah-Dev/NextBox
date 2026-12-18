@@ -107,7 +107,7 @@ Column {
             }
             NextboxSettingRow {
                 label: I18n.t("备份密码"); hint: I18n.t("填写后备份文件会加密；节点里含有密码，建议填写")
-                NextboxTextField { id: password; width: 220; password: true; placeholder: I18n.t("可不填") }
+                NextboxTextField { id: password; width: Theme.controlWidth; password: true; placeholder: I18n.t("可不填") }
             }
             NextboxSettingRow {
                 shown: password.text !== ""
@@ -126,7 +126,7 @@ Column {
                         }
                     }
                 }
-                NextboxTextField { id: password2; width: 220; password: true }
+                NextboxTextField { id: password2; width: Theme.controlWidth; password: true }
             }
             NextboxSettingRow {
                 label: I18n.t("导出")
@@ -200,7 +200,7 @@ Column {
             NextboxSettingRow {
                 label: I18n.t("手动输入地址"); hint: I18n.t("手机上显示的地址，例如 192.168.1.8:47123")
                 last: lan.found.length === 0
-                NextboxTextField { id: lanAddr; width: 190; mono: true; placeholder: "192.168.1.8:47123" }
+                NextboxTextField { id: lanAddr; width: Theme.controlWidth; mono: true; placeholder: "192.168.1.8:47123" }
                 NextboxButton { text: I18n.t("从手机接收"); enabled: lanAddr.text.trim() !== ""; onClicked: lan.manual("share") }
                 NextboxButton { text: I18n.t("发送到手机"); enabled: lanAddr.text.trim() !== ""; onClicked: lan.manual("receive") }
             }

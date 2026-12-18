@@ -37,8 +37,8 @@ Column {
                 last: true
                 Column {
                     spacing: 8
-                    NextboxTextField { id: pass1; width: 240; password: true; placeholder: I18n.t("新密码") }
-                    NextboxTextField { id: pass2; width: 240; password: true; placeholder: I18n.t("再输入一次") }
+                    NextboxTextField { id: pass1; width: Theme.controlWidth; password: true; placeholder: I18n.t("新密码") }
+                    NextboxTextField { id: pass2; width: Theme.controlWidth; password: true; placeholder: I18n.t("再输入一次") }
                     NextboxButton {
                         kind: "primary"; text: I18n.t("保存密码")
                         enabled: pass1.text.length > 0 && pass1.text === pass2.text

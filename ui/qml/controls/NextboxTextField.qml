@@ -10,6 +10,8 @@ Rectangle {
     property bool small: false
     property bool mono: false
     property bool password: false
+    // the unit of a number, shown at the end of the field
+    property string suffix
     property alias validator: input.validator
     property alias inputMethodHints: input.inputMethodHints
     readonly property alias input: input
@@ -36,7 +38,7 @@ Rectangle {
     }
     TextInput {
         id: input
-        anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+        anchors { fill: parent; leftMargin: 10; rightMargin: root.suffix ? unit.width + 16 : 10 }
         verticalAlignment: TextInput.AlignVCenter
         clip: true
         selectByMouse: true
@@ -53,7 +55,15 @@ Rectangle {
         onTextEdited: root.edited(text)
     }
     NextboxText {
-        anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+        id: unit
+        visible: root.suffix !== ""
+        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+        text: root.suffix
+        color: Theme.text3
+        font.pixelSize: Theme.fsSmall
+    }
+    NextboxText {
+        anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: input.anchors.rightMargin; verticalCenter: parent.verticalCenter }
         visible: !input.text && !input.preeditText
         text: root.placeholder
         color: Theme.text3

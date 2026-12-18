@@ -6,6 +6,8 @@ Column {
     spacing: 14
     property var service: null
     property bool working: false
+    property bool advanced: false
+    function unfold() { advanced = true }
     function refresh() { Api.getServiceInfo().then(i => service = i, function () {}) }
     Component.onCompleted: if (!AppInfo.mock) refresh()
     function run(call, done) {
@@ -61,20 +63,27 @@ Column {
                 NextboxButton { text: I18n.t("以管理员身份重启"); onClicked: Api.restartAsAdmin().catch(Session.fail) }
             }
             NextboxSettingRow { label: I18n.t("启用 TUN 模式"); hint: I18n.t("接管所有程序的流量，包括不遵循系统代理的程序。需要管理员权限或已安装的服务"); KeySwitch { key: "tunEnabled" } }
+            // what few people change is folded away; a search for one of these opens it (unfold)
             NextboxSettingRow {
-                label: I18n.t("网络栈"); hint: I18n.t("Mixed 兼容性最好；System 性能更高")
-                KeySelect { key: "tunStack"; width: 130; options: [{ value: "mixed", label: "Mixed" }, { value: "system", label: "System" }, { value: "gvisor", label: "gVisor" }] }
+                label: I18n.t("高级"); hint: I18n.t("网络栈、严格路由、MTU、FakeIP、排除网段"); last: !root.advanced
+                NextboxButton { kind: "ghost"; small: true; text: root.advanced ? I18n.t("收起") : I18n.t("展开"); Accessible.name: I18n.t("高级"); onClicked: root.advanced = !root.advanced }
             }
-            NextboxSettingRow { label: I18n.t("严格路由"); hint: I18n.t("阻止流量绕过 TUN，可避免 DNS 泄漏；个别程序可能受影响"); KeySwitch { key: "tunStrictRoute" } }
-            NextboxSettingRow { label: "MTU"; KeyField { key: "tunMtu"; width: 96; mono: true; number: true; min: 576; max: 65535 } }
-            NextboxSettingRow { label: "FakeIP"; hint: I18n.t("域名先得到一个虚拟地址，连接时再解析，响应更快"); KeySwitch { key: "tunFakeIp" } }
             NextboxSettingRow {
-                shown: !!Session.settings.tunFakeIp
+                shown: root.advanced
+                label: I18n.t("网络栈"); hint: I18n.t("Mixed 兼容性最好；System 性能更高")
+                KeySelect { key: "tunStack"; width: Theme.controlWidth; options: [{ value: "mixed", label: "Mixed" }, { value: "system", label: "System" }, { value: "gvisor", label: "gVisor" }] }
+            }
+            NextboxSettingRow { shown: root.advanced; label: I18n.t("严格路由"); hint: I18n.t("阻止流量绕过 TUN，可避免 DNS 泄漏；个别程序可能受影响"); KeySwitch { key: "tunStrictRoute" } }
+            NextboxSettingRow { shown: root.advanced; label: "MTU"; KeyField { key: "tunMtu"; width: Theme.controlWidth; mono: true; number: true; min: 576; max: 65535 } }
+            NextboxSettingRow { shown: root.advanced; label: "FakeIP"; hint: I18n.t("域名先得到一个虚拟地址，连接时再解析，响应更快"); KeySwitch { key: "tunFakeIp" } }
+            NextboxSettingRow {
+                shown: root.advanced && !!Session.settings.tunFakeIp
                 label: I18n.t("FakeIP 排除列表")
                 hint: I18n.t("这些域名（含子域名）始终得到真实地址，每行一个。局域网名称和 Windows 的联网检测已经在内")
                 KeyArea { key: "fakeIpExclude"; width: 300; implicitHeight: 96 }
             }
             NextboxSettingRow {
+                shown: root.advanced
                 label: I18n.t("TUN 排除网段"); hint: I18n.t("这些网段绕过 TUN，走系统路由") + "\n" + I18n.t("用 Tailscale、ZeroTier 等组网软件时，把它们的网段加进来")
                 last: true
                 Column {

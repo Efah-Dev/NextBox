@@ -18,10 +18,16 @@ Item {
     Item {
         id: content
         anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
-        anchors { leftMargin: 20; rightMargin: 20; topMargin: 18; bottomMargin: 16 }
-        readonly property real gap: 14
+        anchors { leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
+        readonly property real gap: 16
         readonly property real half: (width - gap) / 2
-        readonly property real topHeight: Math.max(speedCard.implicitHeight, sessionCard.implicitHeight)
+        // The quick actions keep their height. Of the rest the upper cards take what they need and
+        // the lower ones 196 (they adapt down to that); what is left over, in a taller window, is
+        // shared equally, so the chart grows and the lower cards show more rows.
+        readonly property real rest: height - quickCard.height - 2 * gap
+        readonly property real topNeed: Math.max(speedCard.implicitHeight, sessionCard.implicitHeight)
+        readonly property real extra: Math.max(0, rest - topNeed - 196)
+        readonly property real topHeight: topNeed + Math.round(extra / 2)
 
         NextboxCard {
             glass: true
@@ -31,12 +37,13 @@ Item {
             entrance: root.entrance
             width: content.half
             height: content.topHeight
-            bodyImplicitHeight: speedCol.height
+            bodyImplicitHeight: speeds.height + 6 + 66
             Column {
                 id: speedCol
                 width: parent.width
                 spacing: 6
                 Row {
+                    id: speeds
                     spacing: 24
                     Repeater {
                         model: [
@@ -57,6 +64,7 @@ Item {
                 }
                 NextboxSparkline {
                     width: parent.width
+                    height: Math.max(66, speedCard.bodyHeight - speeds.height - 6)
                     up: Session.history.map(h => h.up)
                     down: Session.history.map(h => h.down)
                 }
@@ -124,7 +132,7 @@ Item {
             }
             Row {
                 width: parent.width
-                spacing: 10
+                spacing: content.gap
                 Repeater {
                     model: [
                         { icon: "clipboard", label: I18n.t("从剪贴板导入"), run: () => Session.importClipboard(AppInfo.clipboardText()) },
@@ -135,7 +143,7 @@ Item {
                     NextboxPressable {
                         id: action
                         required property var modelData
-                        width: (parent.width - 30) / 4
+                        width: (parent.width - 3 * content.gap) / 4
                         height: 46
                         pressScale: 0.96
                         Accessible.name: modelData.label

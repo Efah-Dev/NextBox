@@ -21,7 +21,10 @@ const first = (text, key) => {
 }
 const rows = []
 for (const [id, file] of Object.entries(files)) {
-  const src = fs.readFileSync(path.join(dir, file), 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
+  // a page made of several sections (…AllSection.qml) is read as those sections
+  let text = fs.readFileSync(path.join(dir, file), 'utf8')
+  if (/AllSection\.qml$/.test(file)) text = [...text.matchAll(/^\s*(\w+Section)\s*\{/gm)].map((m) => fs.readFileSync(path.join(dir, m[1] + '.qml'), 'utf8')).join('\n')
+  const src = text.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
   const seen = new Set()
   const add = (label, hint) => {
     if (!label || seen.has(label)) return

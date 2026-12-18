@@ -8,6 +8,8 @@ Item {
     property string label
     property string hint
     property bool last: false
+    // depends on the setting above it: set in, under it
+    property bool sub: false
     default property alias control: slot.data
 
     // A row that only applies in some state (a second colour for a two-colour
@@ -28,7 +30,8 @@ Item {
     Column {
         id: left
         // what the control leaves, so that a long hint has room
-        width: Math.max(160, parent.width - slot.width - 24)
+        x: root.sub ? 22 : 0
+        width: Math.max(160, parent.width - slot.width - 24 - x)
         y: (Math.max(left.height, slot.height) + 20 - height) / 2
         spacing: 2
         NextboxText { width: parent.width; text: root.label; wrapMode: Text.Wrap }

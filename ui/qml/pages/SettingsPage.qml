@@ -33,8 +33,8 @@ Item {
     property var wanted: null
     function goTo(h) {
         wanted = h
-        if (shownSection === h.s && section === h.s && loader.status === Loader.Ready && !leave.running) showWanted.restart()
-        else if (section !== h.s) section = h.s
+        if (shownSection === place(h.s) && section === place(h.s) && loader.status === Loader.Ready && !leave.running) showWanted.restart()
+        else if (section !== place(h.s)) section = place(h.s)
     }
     Timer { id: showWanted; interval: 420; onTriggered: root.reveal() }
     function find(item, label) {
@@ -48,6 +48,12 @@ Item {
         var h = wanted
         wanted = null
         if (!h || !loader.item) return
+        // what is folded away (高级) opens for the setting that was looked for
+        function open(item, depth) {
+            if (item.unfold) item.unfold()
+            for (var i = 0; depth < 1 && item.children && i < item.children.length; i++) open(item.children[i], depth + 1)
+        }
+        open(loader.item, 0)
         var it = find(loader.item, h.label)
         if (!it || !it.visible) return
         var p = it.mapToItem(holder, 0, 0)
@@ -61,28 +67,29 @@ Item {
     Shortcut { sequences: [StandardKey.Find]; enabled: root.visible; onActivated: { searchField.input.forceActiveFocus(); searchField.input.selectAll() } }
     Shortcut { sequences: ["Return", "Enter"]; enabled: searchField.input.activeFocus && root.hits.length > 0; onActivated: root.goTo(root.hits[0]) }
     Shortcut { sequence: "Esc"; enabled: searchField.input.activeFocus && root.query !== ""; onActivated: { root.query = ""; searchField.text = "" } }
-    function take() { if (Session.settingsSection) { section = Session.settingsSection; Session.settingsSection = "" } }
+    function take() { if (Session.settingsSection) { section = place(Session.settingsSection); Session.settingsSection = "" } }
     Component.onCompleted: { take(); shownSection = section }
     Connections { target: Session; function onSettingsSectionChanged() { root.take() } }
 
+    // Twelve sections. Four short ones were folded into their neighbours (WebDAV 备份 and 安全
+    // into 备份与安全, 诊断 into 日志与诊断) and 分组代理, which only led to the node page, is gone;
+    // what still asks for one of those by its old name is taken to where it went.
+    readonly property var moved: ({ webdav: "backup", security: "backup", diag: "logs", policy: "route" })
+    function place(id) { return moved[id] || id }
     readonly property var groups: [
         { label: "", items: [{ id: "general", label: I18n.t("常规"), icon: "settings" }, { id: "appearance", label: I18n.t("外观"), icon: "palette" },
                              { id: "hotkeys", label: I18n.t("快捷键"), icon: "key" }, { id: "tray", label: I18n.t("托盘菜单"), icon: "tray" }] },
-        { label: I18n.t("代理"), items: [{ id: "inbound", label: I18n.t("代理端口"), icon: "inbound" }, { id: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
-                                { id: "route", label: I18n.t("分流规则"), icon: "route" }, { id: "policy", label: I18n.t("分组代理"), icon: "layers" },
-                                { id: "dns", label: "DNS", icon: "dns" }] },
+        { label: I18n.t("代理"), items: [{ id: "inbound", label: I18n.t("端口与系统代理"), icon: "inbound" }, { id: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
+                                { id: "route", label: I18n.t("分流规则"), icon: "route" }, { id: "dns", label: "DNS", icon: "dns" }] },
         { label: I18n.t("节点"), items: [{ id: "test", label: I18n.t("订阅与测试"), icon: "zap" }] },
-        { label: I18n.t("数据"), items: [{ id: "backup", label: I18n.t("数据与备份"), icon: "backup" }, { id: "webdav", label: I18n.t("WebDAV 备份"), icon: "cloud" },
-                                { id: "security", label: I18n.t("安全"), icon: "lock" }, { id: "logs", label: I18n.t("日志"), icon: "logs" },
-                                { id: "diag", label: I18n.t("诊断"), icon: "warn" }] },
-        { label: "", items: [{ id: "about", label: I18n.t("关于"), icon: "info" }] }
+        { label: I18n.t("数据"), items: [{ id: "backup", label: I18n.t("备份与安全"), icon: "backup" }, { id: "logs", label: I18n.t("日志与诊断"), icon: "logs" },
+                                { id: "about", label: I18n.t("关于"), icon: "info" }] }
     ]
     readonly property var files: ({
         general: "settings/GeneralSection.qml", appearance: "settings/AppearanceSection.qml", inbound: "settings/InboundSection.qml",
         tun: "settings/TunSection.qml", route: "settings/RouteSection.qml", dns: "settings/DnsSection.qml", test: "settings/TestSection.qml",
-        hotkeys: "settings/HotkeySection.qml", tray: "settings/TraySection.qml", webdav: "settings/WebdavSection.qml", security: "settings/SecuritySection.qml",
-        diag: "settings/DiagSection.qml", policy: "settings/PolicySection.qml",
-        backup: "settings/BackupSection.qml", logs: "settings/LogSection.qml", about: "settings/AboutSection.qml"
+        hotkeys: "settings/HotkeySection.qml", tray: "settings/TraySection.qml",
+        backup: "settings/BackupAllSection.qml", logs: "settings/LogsAllSection.qml", about: "settings/AboutSection.qml"
     })
 
     Rectangle {
@@ -157,7 +164,7 @@ Item {
             onCurrentChanged: place()
             Rectangle {
                 id: mark
-                width: parent.width; height: 38
+                width: parent.width; height: 32
                 radius: Theme.radiusSm
                 color: Theme.accentSoft
                 visible: !!navArea.current
@@ -183,7 +190,7 @@ Item {
                         required property var modelData
                         width: parent.width
                         topPadding: 4
-                        NextboxText { visible: grp.modelData.label; x: 4; text: grp.modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; topPadding: 8; bottomPadding: 6 }
+                        NextboxText { visible: grp.modelData.label; x: 12; text: grp.modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; topPadding: 8; bottomPadding: 6 }
                         Repeater {
                             model: grp.modelData.items
                             NextboxPressable {
@@ -192,7 +199,7 @@ Item {
                                 readonly property bool active: root.section === modelData.id
                                 onActiveChanged: if (active) navArea.current = nav
                                 Component.onCompleted: if (active) navArea.current = nav
-                                width: grp.width; height: 38
+                                width: grp.width; height: 32
                                 pressScale: 0.98
                                 Accessible.role: Accessible.PageTab
                                 Accessible.name: modelData.label
@@ -246,15 +253,19 @@ Item {
         }
     }
     function arrive() {
-        var kids = loader.item ? loader.item.children : []
         var n = 0
-        for (var i = 0; i < kids.length; i++) {
-            var k = kids[i]
-            if (k.entrance === undefined || !k.visible) continue
-            k.index = n++
-            k.entrance = false
-            k.entrance = true
+        function walk(item, depth) {
+            var kids = item ? item.children : []
+            for (var i = 0; i < kids.length; i++) {
+                var k = kids[i]
+                if (k.entrance === undefined) { if (depth < 1 && k.probe !== undefined || depth < 1 && k.spacing !== undefined) walk(k, depth + 1); continue }
+                if (!k.visible) continue
+                k.index = n++
+                k.entrance = false
+                k.entrance = true
+            }
         }
+        walk(loader.item, 0)
         holderShift.y = 0
         come.restart()
         if (wanted) showWanted.restart()
@@ -263,10 +274,11 @@ Item {
 
     NextboxScroll {
         id: scroll
-        anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 20; rightMargin: 10; topMargin: 18; bottomMargin: 8 }
+        anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 24; rightMargin: 8; topMargin: 20; bottomMargin: 8 }
         Item {
             id: holder
-            width: parent.width
+            width: Math.min(parent.width - 16, 880)
+            x: Math.max(0, (parent.width - 16 - width) / 2)
             height: loader.height
             transform: Translate { id: holderShift }
             Loader {

@@ -108,6 +108,8 @@ QtObject {
     readonly property int titleBar: 50
     readonly property int sideWidth: 264
     readonly property int control: 32
+    // the controls of the settings are one column: this wide, against the right edge of their card
+    readonly property int controlWidth: 220
     readonly property int controlSm: 26
     // spacing: multiples of 2 up to 24, as the 2.7.0 layout uses them
     readonly property int s2: 2
@@ -124,12 +126,15 @@ QtObject {
 
     // ---- type
     readonly property string font: AppInfo.uiFamily
-    readonly property string mono: AppInfo.monoFamily
+    // One typeface everywhere. "mono" was a second, monospace one for addresses and figures; on
+    // Windows it came out as Cascadia Mono or Consolas, thinner than the rest of the text. The
+    // interface's font has digits of one width, so columns of numbers line up without it.
+    readonly property string mono: font
     // The family for a text that is usually an address or a figure but can be a
     // sentence ("检测中…", an error): the monospace font has no Chinese, and
     // Windows then draws it with whatever font it falls back to, thin and unlike
     // the rest. Chinese gets the interface's own font.
-    function monoFor(text) { return /[\u2e80-\u9fff\uff00-\uffef]/.test(String(text)) ? font : mono }
+    function monoFor(text) { return font }
     // Semi-bold text. Not Font.DemiBold (600): for exactly that weight Qt finds no face of the
     // system's Noto Sans SC and thickens a lighter one artificially, on top of the weight the
     // variable font is already given: the letters come out 15 % heavier, wider and smeared.

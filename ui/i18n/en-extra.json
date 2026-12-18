@@ -539,5 +539,20 @@
  "多块网卡（如电信和移动两条宽带）时，指定这个节点从哪块网卡出去。只在开着 TUN 时需要。": "With several adapters (two broadband lines, say), the one this node leaves from. Only needed while TUN is on.",
  "这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。": "A sing-box outbound object (without its tag): any field sing-box supports can be used.",
  "会停止并删除服务。之后使用 TUN 模式需要以管理员身份运行 NextBox，或重新安装服务。": "The service is stopped and removed. TUN mode then needs NextBox to run as administrator, or the service installed again.",
- "经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会全部超时": "Nodes relayed through Cloudflare (Workers, preferred IPs) cannot open Cloudflare’s own sites: with this address every test times out"
+ "经 Cloudflare 中转的节点（Workers、优选 IP）打不开 Cloudflare 自己的网站，用这个地址会全部超时": "Nodes relayed through Cloudflare (Workers, preferred IPs) cannot open Cloudflare’s own sites: with this address every test times out",
+ "天": "days",
+ "高级": "Advanced",
+ "毫秒": "ms",
+ "秒": "s",
+ "下载方式、User-Agent": "How subscriptions are downloaded, User-Agent",
+ "网络栈、严格路由、MTU、FakeIP、排除网段": "Network stack, strict routing, MTU, FakeIP, excluded ranges",
+ "端口与系统代理": "Ports & system proxy",
+ "备份与安全": "Backup & security",
+ "日志与诊断": "Logs & diagnostics",
+ "超时、同时测试的节点数": "Timeout, nodes tested at once",
+ "添加节点": "Add nodes",
+ "超时": "Timeout",
+ "单个文件上限": "Largest size of one file",
+ "展开": "Show",
+ "收起": "Hide"
 }

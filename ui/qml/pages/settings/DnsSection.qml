@@ -35,7 +35,7 @@ Column {
                 hint: dnsRoot.directMode === "doh" ? I18n.t("解析直连的域名和节点的服务器地址。加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询")
                     : dnsRoot.directMode === "local" ? I18n.t("使用 Windows 的 DNS：公司、学校内网需要内网域名时选它") : I18n.t("解析直连的域名和节点的服务器地址")
                 NextboxSegmented {
-                    width: 280
+                    width: Theme.controlWidth
                     value: dnsRoot.directMode
                     options: [{ value: "doh", label: I18n.t("加密 DNS") }, { value: "local", label: I18n.t("系统 DNS") }, { value: "custom", label: I18n.t("自定义") }]
                     onChosen: m => {

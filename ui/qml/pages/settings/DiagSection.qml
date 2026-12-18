@@ -190,7 +190,7 @@ Column {
                     hint: modelData.hint + I18n.t(" · 当前生效：") + (Perf.active[modelData.key] || I18n.t("默认"))
                     last: index === lab.rows.length - 1
                     NextboxSelect {
-                        width: 170
+                        width: Theme.controlWidth
                         value: Perf.options[labRow.modelData.key] || ""
                         options: labRow.modelData.options.map(o => ({ value: o[0], label: o[1] }))
                         onChosen: v => Perf.setOption(labRow.modelData.key, v)

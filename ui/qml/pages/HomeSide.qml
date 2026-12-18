@@ -13,7 +13,6 @@ Rectangle {
     Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: Theme.cardBorder }
 
     component SectionTitle: NextboxText {
-        x: 4
         color: Theme.text3
         font.pixelSize: Theme.fsSmall
         font.weight: Theme.semiBold
@@ -22,9 +21,9 @@ Rectangle {
 
     Column {
         id: col
-        x: 16; y: 18
+        x: 16; y: 16
         width: parent.width - 32
-        spacing: 18
+        spacing: 16
 
         Column {
             width: parent.width
@@ -94,7 +93,7 @@ Rectangle {
                 width: parent.width
                 height: 24
                 Row {
-                    x: 4; y: 6
+                    y: 6
                     spacing: 2
                     NextboxText {
                         id: hint
@@ -112,9 +111,16 @@ Rectangle {
         Column {
             width: parent.width
             SectionTitle { text: I18n.t("快捷设置") }
-            Column {
+            Rectangle {
                 width: parent.width
-                spacing: 2
+                height: quickRows.height + 2
+                radius: Theme.radius
+                color: Theme.card
+                border.width: 1; border.color: Theme.cardBorder
+            Column {
+                id: quickRows
+                x: 1; y: 1
+                width: parent.width - 2
                 Repeater {
                     model: [
                         { key: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
@@ -126,12 +132,14 @@ Rectangle {
                     Item {
                         id: row
                         required property var modelData
+                        required property int index
                         width: parent.width
-                        height: 34
+                        height: 36
                         HoverHandler { id: rowHover }
+                        Rectangle { visible: row.index > 0; x: 12; width: parent.width - 24; height: 1; color: Theme.line }
                         TapHandler { onTapped: Session.setQuick(row.modelData.key, !Session.quick[row.modelData.key]) }
                         Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: rowHover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                        NextboxIcon { id: rowIcon; x: 10; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.icon; size: 16; color: Theme.text2 }
+                        NextboxIcon { id: rowIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.icon; size: 16; color: Theme.text2 }
                         NextboxText {
                             anchors { left: rowIcon.right; leftMargin: 8; right: sw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             text: row.modelData.label
@@ -147,13 +155,14 @@ Rectangle {
                         }
                         NextboxSwitch {
                             id: sw
-                            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                             checked: Session.quick[row.modelData.key]
                             Accessible.name: row.modelData.label
                             onToggled: on => Session.setQuick(row.modelData.key, on)
                         }
                     }
                 }
+            }
             }
         }
     }

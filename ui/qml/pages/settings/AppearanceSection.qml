@@ -14,7 +14,7 @@ Column {
             NextboxSettingRow {
                 label: I18n.t("明暗"); hint: I18n.t("「跟随系统」随 Windows 的应用模式切换")
                 NextboxSegmented {
-                    width: 240
+                    width: Theme.controlWidth
                     value: Session.settings.theme || "auto"
                     options: [{ value: "auto", label: I18n.t("跟随系统") }, { value: "light", label: I18n.t("浅色") }, { value: "dark", label: I18n.t("深色") }]
                     onChosen: v => Session.patch({ theme: v })
@@ -44,13 +44,14 @@ Column {
     NextboxCard {
         title: I18n.t("明暗深浅")
         width: parent.width; height: implicitHeight
+        actions: NextboxButton { kind: "ghost"; small: true; text: I18n.t("恢复默认"); enabled: Theme.lightLevel !== 20 || Theme.darkLevel !== 60; onClicked: Session.patch({ lightLevel: 20, darkLevel: 60 }) }
         Column {
             width: parent.width
             NextboxSettingRow {
                 label: I18n.t("浅色主题的亮度"); hint: I18n.t("向左更白，向右更暗；默认 20")
                 NextboxBadge { anchors.verticalCenter: parent.verticalCenter; tone: "plain"; text: Theme.lightLevel <= 6 ? I18n.t("最亮") : Theme.lightLevel < 16 ? I18n.t("更亮") : Theme.lightLevel <= 24 ? I18n.t("标准") : Theme.lightLevel < 70 ? I18n.t("偏暗") : I18n.t("深灰") }
                 NextboxSlider {
-                    width: 240; anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.controlWidth; anchors.verticalCenter: parent.verticalCenter
                     value: Theme.lightLevel
                     onMoved: v => Theme.lightLevel = v
                     onReleased: v => Session.patch({ lightLevel: v })
@@ -58,19 +59,15 @@ Column {
                 NextboxText { text: Theme.lightLevel; width: 30; color: Theme.text3; font.family: Theme.mono; anchors.verticalCenter: parent.verticalCenter }
             }
             NextboxSettingRow {
-                label: I18n.t("深色主题的深度"); hint: I18n.t("向左更浅，向右更黑，100 为纯黑；默认 60")
+                label: I18n.t("深色主题的深度"); hint: I18n.t("向左更浅，向右更黑，100 为纯黑；默认 60"); last: true
                 NextboxBadge { anchors.verticalCenter: parent.verticalCenter; tone: "plain"; text: Theme.darkLevel <= 20 ? I18n.t("柔和") : Theme.darkLevel < 55 ? I18n.t("偏浅") : Theme.darkLevel <= 65 ? I18n.t("标准") : Theme.darkLevel < 92 ? I18n.t("更深") : I18n.t("纯黑") }
                 NextboxSlider {
-                    width: 240; anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.controlWidth; anchors.verticalCenter: parent.verticalCenter
                     value: Theme.darkLevel
                     onMoved: v => Theme.darkLevel = v
                     onReleased: v => Session.patch({ darkLevel: v })
                 }
                 NextboxText { text: Theme.darkLevel; width: 30; color: Theme.text3; font.family: Theme.mono; anchors.verticalCenter: parent.verticalCenter }
-            }
-            NextboxSettingRow {
-                label: I18n.t("恢复默认"); last: true
-                NextboxButton { text: I18n.t("恢复"); enabled: Theme.lightLevel !== 20 || Theme.darkLevel !== 60; onClicked: Session.patch({ lightLevel: 20, darkLevel: 60 }) }
             }
         }
     }
@@ -88,7 +85,7 @@ Column {
                 shown: Theme.hasBackground
                 label: I18n.t("卡片的不透明度"); hint: I18n.t("越低越能看到图片，文字也越难读")
                 NextboxSlider {
-                    width: 240; from: 30; to: 100; anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.controlWidth; from: 30; to: 100; anchors.verticalCenter: parent.verticalCenter
                     value: Theme.glass
                     onMoved: v => Theme.glass = v
                     onReleased: v => Session.patch({ backgroundOpacity: v })
@@ -99,7 +96,7 @@ Column {
                 shown: Theme.hasBackground
                 label: I18n.t("图片模糊"); last: true
                 NextboxSegmented {
-                    width: 240
+                    width: Theme.controlWidth
                     value: Session.settings.backgroundBlur || "light"
                     options: [{ value: "none", label: I18n.t("不模糊") }, { value: "light", label: I18n.t("轻度") }, { value: "strong", label: I18n.t("重度") }]
                     onChosen: v => Session.patch({ backgroundBlur: v === "light" ? "" : v })

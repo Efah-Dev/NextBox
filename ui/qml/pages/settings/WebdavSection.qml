@@ -28,14 +28,14 @@ Column {
         Column {
             width: parent.width
             NextboxSettingRow { label: I18n.t("地址"); hint: I18n.t("例如坚果云、Nextcloud 的 WebDAV 地址"); NextboxTextField { id: url; width: 320; mono: true; placeholder: "https://…" } }
-            NextboxSettingRow { label: I18n.t("用户名"); NextboxTextField { id: user; width: 220 } }
-            NextboxSettingRow { label: I18n.t("密码"); hint: I18n.t("多数服务要求使用单独生成的应用密码"); NextboxTextField { id: pass; width: 220; password: true } }
-            NextboxSettingRow { label: I18n.t("目录"); hint: I18n.t("备份放在服务器上的这个文件夹里"); NextboxTextField { id: dir; width: 220; mono: true; placeholder: "NextBox" } }
-            NextboxSettingRow { label: I18n.t("备份密码"); hint: I18n.t("填写后上传的备份会加密；备份里含有订阅地址，建议填写"); NextboxTextField { id: bpass; width: 220; password: true; placeholder: I18n.t("可不填") } }
+            NextboxSettingRow { label: I18n.t("用户名"); NextboxTextField { id: user; width: Theme.controlWidth } }
+            NextboxSettingRow { label: I18n.t("密码"); hint: I18n.t("多数服务要求使用单独生成的应用密码"); NextboxTextField { id: pass; width: Theme.controlWidth; password: true } }
+            NextboxSettingRow { label: I18n.t("目录"); hint: I18n.t("备份放在服务器上的这个文件夹里"); NextboxTextField { id: dir; width: Theme.controlWidth; mono: true; placeholder: "NextBox" } }
+            NextboxSettingRow { label: I18n.t("备份密码"); hint: I18n.t("填写后上传的备份会加密；备份里含有订阅地址，建议填写"); NextboxTextField { id: bpass; width: Theme.controlWidth; password: true; placeholder: I18n.t("可不填") } }
             NextboxSettingRow {
                 label: I18n.t("自动备份")
                 NextboxSelect {
-                    width: 170
+                    width: Theme.controlWidth
                     value: root.cfg.auto || ""
                     options: [{ value: "", label: I18n.t("关闭") }, { value: "change", label: I18n.t("内容变化后") }, { value: "daily", label: I18n.t("每天一次") }]
                     onChosen: v => { root.cfg = Object.assign({}, root.cfg, { auto: v }); Api.saveWebDAV(root.current()).catch(Session.fail) }

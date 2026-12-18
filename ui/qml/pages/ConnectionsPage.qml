@@ -11,9 +11,19 @@ Item {
     property string query: ""
     property string sortBy: "start"      // start, down, speed
 
+    // sample connections for the prototype and the probes (documentation names and addresses)
+    readonly property var sample: {
+        var t = Session.now, kb = 1024, mb = 1024 * 1024
+        return [
+            { id: "1", host: "api.chat.example.com:443", network: "TCP", process: "chrome.exe", tag: I18n.t("域名"), step: "example.com", exit: "US_Reality_01", code: "US", direct: false, down: 3.42 * mb, up: 212 * kb, downSpeed: 12.4 * kb, upSpeed: 1.2 * kb, start: t - 727000 },
+            { id: "2", host: "cdn.video.example.net:443", network: "TCP", process: "chrome.exe", tag: I18n.t("场景"), step: I18n.t("流媒体"), exit: "Tokyo 01", code: "JP", direct: false, down: 96.8 * mb, up: 1.4 * mb, downSpeed: 2.31 * mb, upSpeed: 18.6 * kb, start: t - 521000 },
+            { id: "3", host: "update.example.org:443", network: "TCP", process: "svchost.exe", tag: I18n.t("场景"), step: I18n.t("绕过中国大陆"), exit: I18n.t("直连"), code: "", direct: true, down: 25.1 * mb, up: 96 * kb, downSpeed: 0, upSpeed: 0, start: t - 1875000 },
+            { id: "4", host: "198.51.100.24:8443", network: "UDP", process: "game.exe", tag: "", step: I18n.t("其余流量"), exit: "US_Reality_01", code: "US", direct: false, down: 18.3 * mb, up: 6.2 * mb, downSpeed: 86 * kb, upSpeed: 41.5 * kb, start: t - 5282000 }
+        ]
+    }
     // a rule made from a connection goes before the mainland China bypass, as on the rules page
     readonly property var rows: {
-        var q = query.trim().toLowerCase(), list = Session.connList
+        var q = query.trim().toLowerCase(), list = AppInfo.mock ? sample : Session.connList
         if (q) list = list.filter(c => (c.host + " " + c.process + " " + c.step + " " + c.exit).toLowerCase().indexOf(q) >= 0)
         list = list.slice()
         if (sortBy === "down") list.sort((a, b) => b.up + b.down - (a.up + a.down))
@@ -23,20 +33,27 @@ Item {
     }
 
     Item {
-        anchors { fill: parent; leftMargin: 20; rightMargin: 20; topMargin: 18; bottomMargin: 16 }
+        anchors { fill: parent; leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
 
         Item {
             id: bar
             width: parent.width
             height: Theme.control
+            // how many are open and what went through, each as a label with its figure
             Row {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 10
-                NextboxText { text: Session.connections; font.pixelSize: 16; font.weight: Font.Bold; anchors.verticalCenter: parent.verticalCenter; tabular: true }
-                NextboxText { text: I18n.t("个连接"); color: Theme.text3; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
-                Rectangle { width: 1; height: 14; color: Theme.line; anchors.verticalCenter: parent.verticalCenter }
-                NextboxText { text: "↓ " + Format.bytes(Session.totalDown); color: Theme.accent; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
-                NextboxText { text: "↑ " + Format.bytes(Session.totalUp); color: Theme.chartUp; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
+                spacing: 24
+                Repeater {
+                    model: [{ label: I18n.t("活动连接"), value: String(Session.connections), color: Theme.text },
+                            { label: I18n.t("下载"), value: Format.bytes(Session.totalDown), color: Theme.accent },
+                            { label: I18n.t("上传"), value: Format.bytes(Session.totalUp), color: Theme.chartUp }]
+                    Row {
+                        required property var modelData
+                        spacing: 8
+                        NextboxText { text: modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; anchors.baseline: figure.baseline }
+                        NextboxText { id: figure; text: modelData.value; color: modelData.color; font.pixelSize: Theme.fsHero; font.weight: Font.Bold; tabular: true }
+                    }
+                }
             }
             Row {
                 anchors.right: parent.right
@@ -49,12 +66,12 @@ Item {
                     onChosen: v => root.sortBy = v
                 }
                 NextboxButton { text: Session.connPaused ? I18n.t("继续") : I18n.t("暂停"); icon: Session.connPaused ? "refresh" : "pause"; onClicked: Session.connPaused = !Session.connPaused }
-                NextboxButton { text: I18n.t("全部关闭"); icon: "close"; enabled: Session.connections > 0; onClicked: Api.closeConnection("").catch(Session.fail) }
+                NextboxButton { text: I18n.t("全部关闭"); icon: "close"; kind: "danger"; enabled: Session.connections > 0; onClicked: Api.closeConnection("").catch(Session.fail) }
             }
         }
 
         Rectangle {
-            anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 12; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 14; bottom: parent.bottom }
             radius: Theme.radius
             color: Theme.card
             border.width: 1
@@ -70,14 +87,15 @@ Item {
 
             Item {
                 id: head
-                x: 14; width: parent.width - 28; height: 34
+                // as wide as a row's content (the scroll bar has the rest), so that headings and figures end on one line
+                x: 14; width: parent.width - 36; height: 34
                 component Head: NextboxText { color: Theme.text3; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
                 Head { text: I18n.t("目标") }
                 Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed - table.wRule - table.wProcess; text: I18n.t("进程") }
                 Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed - table.wRule; text: I18n.t("命中规则 / 出口") }
-                Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed; width: table.wSpeed - 12; horizontalAlignment: Text.AlignHCenter; text: I18n.t("速度") }
-                Head { x: head.width - table.wAge - table.wTraffic; width: table.wTraffic - 12; horizontalAlignment: Text.AlignHCenter; text: I18n.t("流量") }
-                Head { x: head.width - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignHCenter; text: I18n.t("时长") }
+                Head { x: head.width - table.wAge - table.wTraffic - table.wSpeed; width: table.wSpeed - 12; horizontalAlignment: Text.AlignRight; text: I18n.t("速度") }
+                Head { x: head.width - table.wAge - table.wTraffic; width: table.wTraffic - 12; horizontalAlignment: Text.AlignRight; text: I18n.t("流量") }
+                Head { x: head.width - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignRight; text: I18n.t("时长") }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
             }
 
@@ -146,26 +164,26 @@ Item {
                             x: row.inner - table.wAge - table.wTraffic - table.wSpeed
                             width: table.wSpeed - 12
                             anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "↓ " + Format.speed(row.modelData.downSpeed); color: row.modelData.downSpeed > 0 ? Theme.accent : Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: "↑ " + Format.speed(row.modelData.upSpeed); color: row.modelData.upSpeed > 0 ? Theme.chartUp : Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
+                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: "↓ " + Format.speed(row.modelData.downSpeed); color: row.modelData.downSpeed > 0 ? Theme.accent : Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
+                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: "↑ " + Format.speed(row.modelData.upSpeed); color: row.modelData.upSpeed > 0 ? Theme.chartUp : Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
                         }
                         Column {
                             x: row.inner - table.wAge - table.wTraffic
                             width: table.wTraffic - 12
                             anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Format.bytes(row.modelData.down); font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
-                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: Format.bytes(row.modelData.up); color: Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
+                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: Format.bytes(row.modelData.down); font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
+                            NextboxText { width: parent.width; horizontalAlignment: Text.AlignRight; text: Format.bytes(row.modelData.up); color: Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
                         }
                         NextboxText {
                             visible: !hover.hovered
-                            x: row.inner - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignHCenter
+                            x: row.inner - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignRight
                             anchors.verticalCenter: parent.verticalCenter
                             text: Format.duration(Session.now - row.modelData.start)
                             font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold
                         }
                         NextboxButton {
                             visible: hover.hovered
-                            x: row.inner - table.wAge + (table.wAge - width) / 2
+                            x: row.inner - width + 6
                             anchors.verticalCenter: parent.verticalCenter
                             kind: "ghost"; small: true; icon: "close"
                             Accessible.name: I18n.t("关闭这个连接")

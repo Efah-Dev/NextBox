@@ -94,6 +94,8 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/SecuritySection.qml
         qml/pages/settings/WebdavSection.qml
         qml/pages/settings/DiagSection.qml
+        qml/pages/settings/BackupAllSection.qml
+        qml/pages/settings/LogsAllSection.qml
         qml/pages/settings/KeySwitch.qml
         qml/pages/settings/AccentPicker.qml
         qml/pages/settings/ColorPanel.qml

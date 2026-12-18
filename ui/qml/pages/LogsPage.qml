@@ -23,7 +23,7 @@ Item {
     property bool follow: true
 
     Item {
-        anchors { fill: parent; leftMargin: 20; rightMargin: 20; topMargin: 18; bottomMargin: 16 }
+        anchors { fill: parent; leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
         Item {
             id: bar
             width: parent.width
@@ -63,7 +63,7 @@ Item {
             }
         }
         Rectangle {
-            anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 12; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 14; bottom: parent.bottom }
             radius: Theme.radius
             color: Theme.card
             border.width: 1
