@@ -80,6 +80,10 @@ type UpdateItem struct {
 	URL       string `json:"url"`    // release page
 	HasUpdate bool   `json:"hasUpdate"`
 	Notes     string `json:"notes,omitempty"` // the release notes (Markdown)
+	// Manual: the newer release is another major version, which NextBox does
+	// not install over itself (see sameMajor); the page sends the user to
+	// the release page instead of offering a download.
+	Manual bool `json:"manual,omitempty"`
 }
 
 type UpdateInfo struct {
@@ -107,9 +111,14 @@ func (a *App) CheckUpdate() (UpdateInfo, error) {
 	}
 	info.App.Latest, info.App.URL, info.App.Notes = rel.Version, rel.URL, rel.Notes
 	info.App.HasUpdate = update.Newer(rel.Version, Version)
+	info.App.Manual = info.App.HasUpdate && !sameMajor(rel.Version, Version)
 	if info.App.HasUpdate {
 		a.upd.mu.Lock()
-		a.upd.release = rel // what DownloadUpdate fetches
+		if info.App.Manual {
+			a.upd.release = update.Release{} // nothing for DownloadUpdate
+		} else {
+			a.upd.release = rel // what DownloadUpdate fetches
+		}
 		a.upd.mu.Unlock()
 	}
 

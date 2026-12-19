@@ -39,6 +39,11 @@ export function offered(): string {
   return v && v !== settings.value?.updateIgnored ? v : ''
 }
 
+/** Whether the version on offer is one NextBox cannot install by itself (another major version). */
+export function manualOnly(): boolean {
+  return !!offered() && !!appUpdate.info?.app.manual
+}
+
 /** Whether the title bar shows the update pill: a download going or done, or a version not seen yet. */
 export function pillShown(): boolean {
   const p = appUpdate.state.phase

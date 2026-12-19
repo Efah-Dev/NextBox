@@ -7,7 +7,7 @@ import { currentLang, t } from '../i18n'
 import Modal from './Modal.vue'
 import Icon from './Icon.vue'
 import { api } from '../api'
-import { appUpdate, offered, parseNotes, skipVersion, startDownload } from '../appUpdate'
+import { appUpdate, manualOnly, offered, parseNotes, skipVersion, startDownload } from '../appUpdate'
 import { formatBytes, run } from '../util'
 
 const open = computed({
@@ -25,7 +25,7 @@ const percent = computed(() => (st.value.total ? Math.min(100, ((st.value.done ?
 const title = computed(() => {
   switch (appUpdate.step) {
     case 'offer':
-      return t('发现新版本 NextBox {0}', offered())
+      return manualOnly() ? t('NextBox {0} 需要手动更新', offered()) : t('发现新版本 NextBox {0}', offered())
     case 'unconnected':
       return t('未连接代理')
     case 'downloading':
@@ -43,7 +43,11 @@ const title = computed(() => {
   <Modal v-model="open" :title="title" :width="460">
     <Transition name="nb-swap" mode="out-in">
       <div :key="appUpdate.step" class="body">
-        <template v-if="appUpdate.step === 'offer'">
+        <template v-if="appUpdate.step === 'offer' && manualOnly()">
+          <p>{{ t('这是一次大版本更新，程序整体换了新的实现，不能在这里直接下载安装。') }}</p>
+          <p class="faint">{{ t('当前 {0}。请到发布页下载新版本，按那里的说明手动安装。', 'v' + (appUpdate.info?.app.current ?? '')) }}</p>
+        </template>
+        <template v-else-if="appUpdate.step === 'offer'">
           <p class="faint">{{ t('当前 {0}。下载后重启即可完成更新，设置和节点都会保留。', 'v' + (appUpdate.info?.app.current ?? '')) }}</p>
           <p v-if="st.phase === 'error'" class="err"><Icon name="warn" :size="13" /> {{ t('上次下载失败：{0}', st.error ?? '') }}</p>
         </template>
@@ -85,7 +89,8 @@ const title = computed(() => {
         <button class="btn ghost" @click="skipVersion">{{ t('忽略这个版本') }}</button>
         <span class="grow" />
         <button class="btn" @click="open = false">{{ t('稍后') }}</button>
-        <button class="btn primary" @click="startDownload()"><Icon name="download" :size="14" /> {{ t('下载') }}</button>
+        <button v-if="manualOnly()" class="btn primary" @click="api.openURL(appUpdate.info?.app.url ?? ''), (open = false)">{{ t('打开发布页') }}</button>
+        <button v-else class="btn primary" @click="startDownload()"><Icon name="download" :size="14" /> {{ t('下载') }}</button>
       </template>
       <template v-else-if="appUpdate.step === 'unconnected'">
         <button class="btn" @click="(open = false), run(() => api.connect())">{{ t('先连接') }}</button>

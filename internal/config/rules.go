@@ -430,9 +430,17 @@ func RequiredRuleSets(s store.Settings) []string {
 	entries := Entries(s)
 	names := RuleSets(entries)
 	if needsResolve(entries) {
-		names = append(names, ForeignSites)
+		names = withRuleSet(names, ForeignSites)
 	}
 	return names
+}
+
+// withRuleSet adds a rule-set to the list unless a rule already asked for it.
+func withRuleSet(names []string, name string) []string {
+	if slices.Contains(names, name) {
+		return names
+	}
+	return append(names, name)
 }
 
 // ForeignSites is the rule-set of known sites outside mainland China. Their

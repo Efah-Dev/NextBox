@@ -1661,5 +1661,10 @@
   "已发送到 %s": "Sent to %s",
   "删除这份备份": "Delete this backup",
   "没找到。请确认手机已打开「从电脑接收」，并且和电脑在同一个局域网": "None found. Make sure the phone is on “Receive from computer” and on the same local network",
-  "正在获取订阅「{0}」…": "Fetching subscription “{0}”…"
+  "正在获取订阅「{0}」…": "Fetching subscription “{0}”…",
+  "这个版本需要手动更新，请到发布页下载": "This version has to be installed by hand: download it from the release page",
+  "NextBox {0} 需要手动更新": "NextBox {0} has to be installed by hand",
+  "这是一次大版本更新，程序整体换了新的实现，不能在这里直接下载安装。": "This is a major update: the program is built in a new way and cannot be downloaded and installed from here.",
+  "当前 {0}。请到发布页下载新版本，按那里的说明手动安装。": "Current: {0}. Download the new version from the release page and install it as described there.",
+  "打开发布页": "Open the release page"
 }

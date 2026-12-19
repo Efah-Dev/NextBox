@@ -557,6 +557,8 @@ export interface UpdateItem {
   latest: string
   url: string
   hasUpdate: boolean
+  /** another major version: not installed from here, the user gets the release page */
+  manual?: boolean
   /** the release notes (Markdown) */
   notes?: string
 }

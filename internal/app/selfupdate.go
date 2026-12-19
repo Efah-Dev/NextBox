@@ -54,6 +54,19 @@ type selfUpdate struct {
 	updated *Updated // set at start after an update, until the page asked
 }
 
+// sameMajor reports whether two versions have the same first number. The
+// updater replaces this program's files with those of a release and starts
+// it again, which holds within one major version only: NextBox 3 is built
+// in another way (other files, another start), so a 2.x never installs it
+// over itself.
+func sameMajor(a, b string) bool {
+	major := func(v string) string {
+		v, _, _ = strings.Cut(strings.TrimPrefix(strings.TrimSpace(v), "v"), ".")
+		return v
+	}
+	return major(a) == major(b)
+}
+
 func installDir() string {
 	exe, err := os.Executable()
 	if err != nil {
@@ -89,6 +102,9 @@ func (a *App) DownloadUpdate() error {
 	a.upd.mu.Unlock()
 	if rel.Version == "" {
 		return errors.New(i18n.T("没有可以下载的新版本，请先检查更新"))
+	}
+	if !sameMajor(rel.Version, Version) {
+		return errors.New(i18n.T("这个版本需要手动更新，请到发布页下载"))
 	}
 	name := "NextBox-v" + rel.Version + "-windows-amd64.zip"
 	asset, ok := rel.Asset(name)
