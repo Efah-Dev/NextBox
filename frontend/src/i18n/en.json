@@ -1666,5 +1666,8 @@
   "NextBox {0} 需要手动更新": "NextBox {0} has to be installed by hand",
   "这是一次大版本更新，程序整体换了新的实现，不能在这里直接下载安装。": "This is a major update: the program is built in a new way and cannot be downloaded and installed from here.",
   "当前 {0}。请到发布页下载新版本，按那里的说明手动安装。": "Current: {0}. Download the new version from the release page and install it as described there.",
-  "打开发布页": "Open the release page"
+  "打开发布页": "Open the release page",
+  "备份里有 %d 个节点是新版 NextBox 才支持的类型，这个版本无法使用，已跳过": "%d nodes of the backup are of kinds only a newer NextBox supports: this version cannot use them and left them out",
+  "。": ". ",
+  "备份里有 {0} 个节点是新版 NextBox 才支持的类型，这个版本无法使用：导入时会跳过，只导入支持的节点。": "{0} nodes of the backup are of kinds only a newer NextBox supports and this version cannot use them: the import leaves them out and takes the rest."
 }

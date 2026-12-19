@@ -279,6 +279,7 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	}
 	var done []string
 	var ids store.IDMap
+	skippedNote := "" // nodes of the backup that this version cannot use
 	if o.Nodes && len(doc.Profiles) > 0 {
 		m, err := a.store.ImportData(doc.Profiles, o.Replace)
 		if err != nil {
@@ -286,7 +287,11 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 		}
 		ids = m
 		sum, _ := store.SummarizeData(doc.Profiles)
-		done = append(done, fmt.Sprintf(i18n.T("%d 个节点"), sum.Nodes+sum.Chains))
+		done = append(done, fmt.Sprintf(i18n.T("%d 个节点"), sum.Nodes+sum.Chains-len(m.Unsupported)))
+		if n := len(m.Unsupported); n > 0 {
+			skippedNote = fmt.Sprintf(i18n.T("备份里有 %d 个节点是新版 NextBox 才支持的类型，这个版本无法使用，已跳过"), n)
+			a.log(skippedNote + ": " + strings.Join(m.Unsupported, ", "))
+		}
 	}
 	if (o.Rules || o.Appearance || o.Settings) && len(doc.Settings) > 0 {
 		keys := importKeys(doc, o)
@@ -325,6 +330,9 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	a.dropIncoming(path)
 	msg := i18n.T("已导入：") + strings.Join(done, i18n.T("、"))
 	a.log(msg)
+	if skippedNote != "" {
+		msg += i18n.T("。") + skippedNote
+	}
 	return msg, nil
 }
 

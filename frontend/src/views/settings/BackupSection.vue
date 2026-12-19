@@ -299,6 +299,9 @@ const fileName = computed(() => imp.path.split(/[\\/]/).pop())
           <input v-model="imp.nodes" type="checkbox" /> {{ t('节点与订阅') }}
           <span class="faint">{{ t('{0} 个订阅、{1} 个节点', imp.info.summary.subscriptions, imp.info.summary.nodes + imp.info.summary.chains) }}<template v-if="imp.info.summary.policies">{{ t('、{0} 个分组代理', imp.info.summary.policies) }}</template></span>
         </label>
+        <p v-if="imp.info.hasNodes && imp.nodes && imp.info.summary.unsupported" class="danger-note small">
+          <Icon name="warn" :size="13" /> {{ t('备份里有 {0} 个节点是新版 NextBox 才支持的类型，这个版本无法使用：导入时会跳过，只导入支持的节点。', imp.info.summary.unsupported) }}
+        </p>
         <div v-if="imp.info.hasNodes && imp.nodes" class="sub">
           <Segmented
             :model-value="imp.replace ? 'replace' : 'merge'"

@@ -176,6 +176,9 @@ type DataSummary struct {
 	Nodes         int `json:"nodes"`
 	Chains        int `json:"chains"`
 	Policies      int `json:"policies"`
+	// Unsupported counts the nodes and chain proxies, of those above, that
+	// this version cannot use and an import leaves out (see unsupported.go).
+	Unsupported int `json:"unsupported,omitempty"`
 }
 
 // SummarizeData reads a node list from a backup.
@@ -190,7 +193,9 @@ func SummarizeData(raw []byte) (DataSummary, error) {
 			sum.Subscriptions++
 		}
 	}
-	for _, p := range d.Profiles {
+	all := d.Profiles
+	sum.Unsupported = len(dropUnsupported(&d))
+	for _, p := range all {
 		if p.IsChain() {
 			sum.Chains++
 		} else {
@@ -210,6 +215,7 @@ func (s *Store) ImportData(raw []byte, replace bool) (IDMap, error) {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return IDMap{}, err
 	}
+	skipped := dropUnsupported(&in)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.locked {
@@ -235,7 +241,7 @@ func (s *Store) ImportData(raw []byte, replace bool) (IDMap, error) {
 		in.NextID = maxID
 		s.data = in
 		s.ensureGroupLocked()
-		return IDMap{policyMap, profileMap, groupMap}, s.saveDataLocked()
+		return IDMap{policyMap, profileMap, groupMap, skipped}, s.saveDataLocked()
 	}
 
 	existing := map[string]*Group{} // subscriptions by URL
@@ -314,7 +320,7 @@ func (s *Store) ImportData(raw []byte, replace bool) (IDMap, error) {
 	}
 	s.dropEmptyDefaultLocked()
 	s.ensureGroupLocked()
-	return IDMap{policyMap, profileMap, groupMap}, s.saveDataLocked()
+	return IDMap{policyMap, profileMap, groupMap, skipped}, s.saveDataLocked()
 }
 
 // IDMap says how the IDs of an imported backup were mapped: rules point at
@@ -323,6 +329,9 @@ type IDMap struct {
 	Policies map[int64]int64
 	Nodes    map[int64]int64
 	Groups   map[int64]int64
+	// Unsupported names the nodes of the list that were not imported: this
+	// version cannot use them (see unsupported.go).
+	Unsupported []string
 }
 
 func groupKey(group int64, typ, name string) string {

@@ -277,7 +277,7 @@ export interface BackupInfo {
   hasRules: boolean
   hasSettings: boolean
   hasAppearance: boolean
-  summary: { groups: number; subscriptions: number; nodes: number; chains: number; policies: number }
+  summary: { groups: number; subscriptions: number; nodes: number; chains: number; policies: number; /** nodes this version cannot use: left out by the import */ unsupported?: number }
   rules: number
   /** rules by Android app, kept but only used by NextBox for Android */
   androidRules: number

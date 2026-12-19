@@ -135,7 +135,7 @@ Switching to another group, editing a node or changing settings such as the rout
 
 ## What each version added
 
-- **2.7.2**: fixes the core not starting when a rule names the list of foreign sites (geolocation-!cn); an update to another major version is announced for manual installation.
+- **2.7.2**: fixes the core not starting when a rule names the list of foreign sites (geolocation-!cn); an update to another major version is announced for manual installation; importing a backup of a newer NextBox leaves out the nodes this version cannot use, and says so.
 - **2.7.1**: imports list the nodes that were left out and why; fixes for node configurations that kept the core from starting and for latency and speed tests failing in TUN mode; better share-link compatibility.
 - **2.7.0**: fixed nodes in policy groups, LAN sharing, WebDAV backups, daily local backups, outbound adapters for nodes, single services in scenes, the search and window size kept, sing-box 1.14.9
 - **2.6.0**: smart resolve, the DNS query path, tests and sorting on policy group cards, copying logs, in-app updates, unlock check, WARP nodes, Snell, rules to a single node, ad-blocking lists, home page cards, node domain DNS, sing-box 1.14.7
