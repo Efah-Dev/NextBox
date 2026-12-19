@@ -103,7 +103,7 @@ func Build(in Input) (map[string]any, error) {
 	resolve := needsResolve(entries)
 	needed := RuleSets(entries)
 	if resolve {
-		needed = append(needed, ForeignSites)
+		needed = withRuleSet(needed, ForeignSites)
 	}
 	if missing := MissingRuleSets(in.RuleSetDir, needed); len(missing) > 0 {
 		if !in.SkipMissingRuleSets {
@@ -531,7 +531,9 @@ func Build(in Input) (map[string]any, error) {
 	ruleSets := []any{}
 	setNames := RuleSets(entries)
 	if resolved {
-		setNames = append(setNames, ForeignSites)
+		// a rule may name this list itself ("GEOSITE,geolocation-!cn" of a
+		// subscription's rules): the core refuses a tag defined twice
+		setNames = withRuleSet(setNames, ForeignSites)
 	}
 	for _, name := range setNames {
 		ruleSets = append(ruleSets, map[string]any{

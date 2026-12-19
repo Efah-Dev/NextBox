@@ -88,7 +88,10 @@ func (a *App) DownloadUpdate() error {
 	if rel.Version == "" {
 		return errors.New(i18n.T("没有可以下载的新版本，请先检查更新"))
 	}
-	name := "NextBox-v" + rel.Version + "-windows-amd64.zip"
+	// Not "-windows-amd64.zip", the name NextBox 2.x looks for: a 2.x must
+	// not find a 3.x package and unpack it over itself (2.7.2 and later say
+	// so themselves; older ones are stopped by the name).
+	name := "NextBox-v" + rel.Version + "-windows-x64.zip"
 	asset, ok := rel.Asset(name)
 	sums, okSums := rel.Asset(name + ".sha256")
 	if !ok || !okSums {
