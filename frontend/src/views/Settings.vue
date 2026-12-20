@@ -618,8 +618,8 @@ onMounted(() => {
           <div class="control"><MultiPick v-model="trayGroups" :options="trayGroupOptions" :placeholder="t('全部分组')" style="width: 260px" /></div>
         </div>
         <div class="form-row">
-          <div class="label">{{ t('订阅 User-Agent') }}</div>
-          <div class="control"><input v-model.lazy="form.subUserAgent" class="input mono" /></div>
+          <div class="label">{{ t('订阅 User-Agent') }}<span class="hint">{{ t('部分订阅按它决定返回的格式。留空恢复默认；单个订阅可在编辑订阅时另填') }}</span></div>
+          <div class="control"><input v-model.lazy="form.subUserAgent" class="input mono" style="width: 300px" /></div>
         </div>
         <div class="form-row">
           <div class="label">

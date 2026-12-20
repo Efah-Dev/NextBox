@@ -53,7 +53,8 @@
   --radius-sm: 8px;
   --titlebar: 50px;
   --font: 'Twemoji Country Flags', 'Noto Sans SC Variable', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
-  --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', monospace;
+  /* Chinese in a monospaced place (超时 next to 417 ms) is drawn with the interface's own font, not another one */
+  --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, 'Noto Sans SC Variable', 'Microsoft YaHei UI', monospace;
 
   color-scheme: light;
 }

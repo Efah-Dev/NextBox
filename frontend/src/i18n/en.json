@@ -1669,5 +1669,6 @@
   "打开发布页": "Open the release page",
   "备份里有 %d 个节点是新版 NextBox 才支持的类型，这个版本无法使用，已跳过": "%d nodes of the backup are of kinds only a newer NextBox supports: this version cannot use them and left them out",
   "。": ". ",
-  "备份里有 {0} 个节点是新版 NextBox 才支持的类型，这个版本无法使用：导入时会跳过，只导入支持的节点。": "{0} nodes of the backup are of kinds only a newer NextBox supports and this version cannot use them: the import leaves them out and takes the rest."
+  "备份里有 {0} 个节点是新版 NextBox 才支持的类型，这个版本无法使用：导入时会跳过，只导入支持的节点。": "{0} nodes of the backup are of kinds only a newer NextBox supports and this version cannot use them: the import leaves them out and takes the rest.",
+  "部分订阅按它决定返回的格式。留空恢复默认；单个订阅可在编辑订阅时另填": "Some subscriptions choose the format by it. Empty restores the default; a subscription can have its own when you edit it"
 }

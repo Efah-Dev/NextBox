@@ -8,6 +8,7 @@ import Flag from './Flag.vue'
 import Icon from './Icon.vue'
 import { api, rt } from '../api'
 import { selectedProfile, state } from '../state'
+import { policyInUse, policyMember } from '../policies'
 import { bareName, countryName } from '../country'
 import { toast } from '../util'
 
@@ -70,13 +71,19 @@ function refresh() {
   if (exit.value?.checking) return
   api.refreshExit()
 }
+// the node the exit belongs to: the member a policy group in use has picked, or the selected node
+const exitName = computed(() => {
+  const p = policyInUse.value
+  if (p) return policyMember.value ? p.name + ' → ' + bareName(policyMember.value.name) : p.name
+  return selectedProfile.value ? bareName(selectedProfile.value.name) : ''
+})
 </script>
 
 <template>
   <button class="pill" :title="title" @click="refresh">
     <span class="txt">
       <Flag :code="exit?.country ?? ''" :size="14" inline />
-      <span class="name ellipsis">{{ selectedProfile ? bareName(selectedProfile.name) : '' }}</span>
+      <span class="name ellipsis">{{ exitName }}</span>
       <span class="ip mono">{{ ipText }}</span>
     </span>
     <span

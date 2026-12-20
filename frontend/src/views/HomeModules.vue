@@ -10,7 +10,8 @@ import { t } from '../i18n'
 import Card from '../components/Card.vue'
 import Flag from '../components/Flag.vue'
 import ExitPill from '../components/ExitPill.vue'
-import { api } from '../api'
+import { api, rt, type Profile } from '../api'
+import { policyInUse, policyMember } from '../policies'
 import { onScreen, selectedProfile, settings, state } from '../state'
 import { bareName, countryName, nodeCountry } from '../country'
 import { exitOf, matchLabel } from '../connRules'
@@ -92,8 +93,27 @@ function openRules() {
   state.page = 'settings'
 }
 
-// ---- the exit, and what the node in use unlocks
-const node = computed(() => selectedProfile.value)
+// ---- the exit, and what the node in use unlocks: the selected node, or the
+// member a policy group uses when the connection goes through one
+const memberNode = ref<Profile>()
+let memberLoad = 0
+async function loadMember() {
+  const id = policyMember.value?.id
+  const mine = ++memberLoad
+  const p = id ? await api.getProfile(id).catch(() => undefined) : undefined
+  if (mine === memberLoad) memberNode.value = p
+}
+watch(() => policyMember.value?.id, loadMember, { immediate: true })
+// its test and unlock results change with the node lists
+let offProfiles: (() => void) | undefined
+onMounted(() => (offProfiles = rt.on('profiles', loadMember)))
+onUnmounted(() => offProfiles?.())
+const node = computed(() => (policyInUse.value ? memberNode.value : selectedProfile.value))
+const nodeTitle = computed(() => {
+  const n = node.value ? bareName(node.value.name) : ''
+  if (policyInUse.value) return n ? `${policyInUse.value.name} → ${n}` : policyInUse.value.name
+  return n || t('未选择节点')
+})
 
 /** "Cloudflare, Inc." → "Cloudflare": the company forms are left out. */
 function shortOrg(org: string) {
@@ -137,7 +157,7 @@ const services = computed(() =>
       <div v-if="running && where" class="where faint ellipsis" :title="where">{{ where }}</div>
       <div v-else class="offline">
         <Flag v-if="node" :code="nodeCountry(node, settings).code" :size="13" />
-        <b class="ellipsis">{{ node ? bareName(node.name) : t('未选择节点') }}</b>
+        <b class="ellipsis" :title="nodeTitle">{{ nodeTitle }}</b>
         <span class="faint">{{ t('连接后检测落地 IP 和地区') }}</span>
       </div>
       <div class="svc">

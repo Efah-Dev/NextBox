@@ -1,6 +1,6 @@
 // Policy groups (分组代理) shared by the settings sections, and how rule
 // targets are named.
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 import { currentLang, t } from './i18n'
 import { countryName, countryTerms } from './country'
 import { pinyinInitials } from './pinyin'
@@ -8,9 +8,19 @@ import type { PickOption } from './components/MultiPick.vue'
 import { api, type ItemKind, type Policy, type PolicyView, type Profile, type RuleItem, type RuleKind, type StepKind, type Target } from './api'
 import { services } from './services'
 import { confirmDialog, run } from './util'
-import { testMode } from './state'
+import { state, testMode } from './state'
 
 export const policies = reactive({ list: [] as PolicyView[], loaded: false })
+
+/** The policy group the connection uses instead of one node, if any. */
+export const policyInUse = computed(() => (state.app?.selectedPolicy ? policies.list.find((p) => p.id === state.app!.selectedPolicy) : undefined))
+/** The member that group uses: the fixed one, the one the core has picked, or the one chosen by hand. */
+export const policyMember = computed(() => {
+  const p = policyInUse.value
+  if (!p) return undefined
+  const pinned = p.mode !== 'select' && !!p.pinned && p.nodes.some((n) => n.id === p.pinned)
+  return p.nodes.find((n) => n.id === (pinned ? p.pinned : p.now || p.selected)) ?? (p.mode === 'select' ? p.nodes[0] : undefined)
+})
 
 /** The ad-blocking lists (B11), from NextBox: id "" is the built-in one. */
 export const adSources = reactive({ list: [{ id: '', name: '', url: '', note: '' }] as { id: string; name: string; url: string; note: string }[] })

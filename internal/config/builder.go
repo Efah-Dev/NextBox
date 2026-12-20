@@ -83,6 +83,12 @@ type Probe struct {
 	Password string
 }
 
+// ProbeDirectUser is a second account of the TagProbe inbound whose requests
+// leave directly, past the node and the rules. With the TUN up a request of
+// NextBox itself is taken by the TUN like any other and sent to the node;
+// a subscription that has to be downloaded directly goes in here instead.
+const ProbeDirectUser = "nextbox-direct"
+
 type PolicyInput struct {
 	Policy  store.Policy
 	Members []store.Profile
@@ -452,7 +458,10 @@ func Build(in Input) (map[string]any, error) {
 	if in.Probe != nil {
 		inbounds = append(inbounds, map[string]any{
 			"type": "mixed", "tag": TagProbe, "listen": "127.0.0.1", "listen_port": in.Probe.Port,
-			"users": []any{map[string]any{"username": in.Probe.User, "password": in.Probe.Password}},
+			"users": []any{
+				map[string]any{"username": in.Probe.User, "password": in.Probe.Password},
+				map[string]any{"username": ProbeDirectUser, "password": in.Probe.Password},
+			},
 		})
 	}
 
@@ -465,7 +474,9 @@ func Build(in Input) (map[string]any, error) {
 		if s.RouteMode == "direct" || !hasProxy {
 			probeTo = TagDirect
 		}
-		routeRules = append(routeRules, map[string]any{"inbound": TagProbe, "outbound": probeTo})
+		routeRules = append(routeRules,
+			map[string]any{"inbound": TagProbe, "auth_user": []string{ProbeDirectUser}, "outbound": TagDirect},
+			map[string]any{"inbound": TagProbe, "outbound": probeTo})
 	}
 	if s.Sniff {
 		routeRules = append(routeRules, map[string]any{"action": "sniff"})

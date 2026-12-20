@@ -11,17 +11,12 @@ import HomeModules from './HomeModules.vue'
 import { bareName, countryTitle, nodeCountry } from '../country'
 import { api, rt } from '../api'
 import { askNewClash } from '../clashImport'
-import { policies, policyMode, refreshPolicies } from '../policies'
+import { policyInUse, policyMember, policyMode, refreshPolicies } from '../policies'
 import { currentGroup, nodesAdded, onScreen, patchSettings, selectedProfile, settings, sortChosen, state, testNodes } from '../state'
 import { formatBytes, formatDuration, formatSpeed, groupName, latencyClass, latencyText, run, serverOf, toast, typeName, busyToast } from '../util'
 
 const busy = ref(false)
-// a policy group used for the connection, and the member it uses
-const policyInUse = computed(() => (state.app?.selectedPolicy ? policies.list.find((p) => p.id === state.app!.selectedPolicy) : undefined))
-const policyMember = computed(() => {
-  const p = policyInUse.value
-  return p?.nodes.find((n) => n.id === (p.now || p.selected)) ?? (p?.mode === 'select' ? p.nodes[0] : undefined)
-})
+// a policy group used for the connection, and the member it uses: policies.ts
 watch(
   () => [state.app?.selectedPolicy, state.app?.runningId, state.app?.running],
   () => state.app?.selectedPolicy && refreshPolicies(),
@@ -238,7 +233,7 @@ onUnmounted(() => {
       <button class="launch" :class="{ on: running }" :disabled="busy" @click="toggle">
         <span class="launch-main">{{ busy ? t('请稍候') : running ? t('断开连接') : connectLabel }}</span>
         <span class="launch-sub ellipsis">
-          {{ running ? t('{0} · 已运行 {1}', modeText, uptime) : selectedProfile?.name ?? (routeMode === 'direct' ? t('直连模式') : t('请先选择节点')) }}
+          {{ running ? t('{0} · 已运行 {1}', modeText, uptime) : policyInUse ? policyInUse.name : selectedProfile?.name ?? (routeMode === 'direct' ? t('直连模式') : t('请先选择节点')) }}
         </span>
       </button>
     </aside>

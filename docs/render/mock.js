@@ -110,7 +110,8 @@
   ]
 
   const state = {
-    version: '2.7.1', running: true, runningId: tokyo.id, selectedId: tokyo.id, selectedPolicy: 0, currentGroupId: 1,
+    // ?off=1 shows the app disconnected, ?policy=<id> with that policy group in use
+    version: '2.7.3', running: !q.get('off'), runningId: tokyo.id, selectedId: tokyo.id, selectedPolicy: Number(q.get('policy') || 0), currentGroupId: 1,
     startedAt: now - (42 * 60 + 18) * 1000, testing: false, proxyMode: 'system', elevated: false, serviceReady: true,
     coreFound: true, corePath: 'core\\sing-box.exe', dataDir: 'config', settings, locked: false, encryption: 'windows', micaSupported: true,
     groups: [

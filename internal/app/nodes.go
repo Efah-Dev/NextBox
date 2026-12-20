@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/url"
 	"nextbox/internal/config"
 	"nextbox/internal/i18n"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -156,25 +158,56 @@ func (a *App) UpdateSubscription(groupID int64) (string, error) {
 	return a.applySubscription(groupID, res)
 }
 
-// fetchSubscription downloads a subscription with the group's User-Agent.
+// fetchSubscription downloads a subscription with the group's User-Agent,
+// or the one of the settings when the group has none (a request without a
+// User-Agent is refused by some sites, and others choose the format by it).
 // While connected it goes through the proxy (a subscription site may be
 // blocked here), and directly when that fails; Settings.SubFetch can make
 // it always direct or always proxied.
 func (a *App) fetchSubscription(url, userAgent string) (*sub.Result, error) {
 	s := a.store.Settings()
+	userAgent = subUserAgent(userAgent, s)
 	mode := s.SubFetch
 	if mode == "" && s.SubUpdateByProxy {
 		mode = "proxy"
 	}
 	if mode == "direct" || !a.isRunning() {
-		return sub.Fetch(a.ctx, url, userAgent, "")
+		return sub.Fetch(a.ctx, url, userAgent, a.directProxy())
 	}
 	res, err := sub.Fetch(a.ctx, url, userAgent, "http://"+proxyAddr(s))
 	if err != nil && mode == "" {
 		a.log(i18n.T("经代理获取订阅失败，改为直连: ") + err.Error())
-		return sub.Fetch(a.ctx, url, userAgent, "")
+		return sub.Fetch(a.ctx, url, userAgent, a.directProxy())
 	}
 	return res, err
+}
+
+// subUserAgent is the User-Agent a subscription is downloaded with: its own,
+// else the one of the settings, else the default.
+func subUserAgent(own string, s store.Settings) string {
+	if own = strings.TrimSpace(own); own != "" {
+		return own
+	}
+	if ua := strings.TrimSpace(s.SubUserAgent); ua != "" {
+		return ua
+	}
+	return store.DefaultSubUserAgent
+}
+
+// directProxy is the way a request of NextBox itself leaves directly. Without
+// the TUN that is "" (no proxy: the request is not touched). With the TUN up
+// every request of this computer is taken by it and sent where the rules say,
+// so a direct one goes through the running core's direct account instead
+// (config.ProbeDirectUser).
+func (a *App) directProxy() string {
+	a.mu.Lock()
+	running, tun, probe := a.proc != nil, a.tunActive, a.probe
+	a.mu.Unlock()
+	if !running || !tun || probe == nil {
+		return ""
+	}
+	u := url.URL{Scheme: "http", User: url.UserPassword(config.ProbeDirectUser, probe.Password), Host: "127.0.0.1:" + strconv.Itoa(probe.Port)}
+	return u.String()
 }
 
 // applySubscription puts a downloaded subscription into its group.
