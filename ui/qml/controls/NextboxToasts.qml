@@ -10,7 +10,7 @@ Item {
     height: column.height
 
     // 报告问题 on an error message
-    signal report()
+    signal report(string what)
     // An action offered for the next message of success (查看 for the nodes an
     // import left out): the message about the import gets it as a button. When
     // no message follows, the offer becomes a message of its own.
@@ -72,7 +72,13 @@ Item {
                     wrapMode: Text.Wrap
                     maximumLineCount: 4
                 }
-                TapHandler { onTapped: list.remove(toast.index) }
+                // a click on the toast takes it away; one on the link at its foot belongs to the link
+                TapHandler {
+                    onTapped: (point) => {
+                        if ((toast.kind === "error" || toast.action !== "") && point.position.y > toast.height - 28 && point.position.x > toast.width - 96) return
+                        list.remove(toast.index)
+                    }
+                }
                 NextboxText {
                     visible: toast.action !== ""
                     anchors { right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 6 }
@@ -90,8 +96,11 @@ Item {
                     text: I18n.t("报告问题")
                     color: reportHover.hovered ? Theme.accent : Theme.text3
                     font.pixelSize: Theme.fsFaint
-                    HoverHandler { id: reportHover }
-                    TapHandler { onTapped: { list.remove(toast.index); root.report() } }
+                    font.underline: reportHover.hovered
+                    Accessible.role: Accessible.Button; Accessible.name: text
+                    HoverHandler { id: reportHover; cursorShape: Qt.PointingHandCursor }
+                    // the message goes along: the report window shows what went wrong
+                    TapHandler { onTapped: { var what = toast.text; list.remove(toast.index); root.report(what) } }
                 }
             }
         }

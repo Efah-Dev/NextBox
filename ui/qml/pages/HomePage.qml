@@ -217,6 +217,104 @@ Item {
         NextboxButton { id: coreOpen; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } small: true; kind: "primary"; icon: "folder"; text: I18n.t("打开内核目录"); onClicked: Api.openCoreDir().catch(Session.fail) }
     }
     Rectangle {
+        // the NextBox service here is the one of NextBox 2.x (Session.oldService): said once
+        id: serviceBanner
+        visible: !!Session.oldService && Session.coreFound && !Session.connectError
+        z: 20
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        height: serviceText.height + 24
+        radius: Theme.radius
+        color: Theme.mix(Theme.mid, Theme.cardSolid, 0.12)
+        border.width: 1
+        border.color: Theme.mix(Theme.mid, Theme.cardSolid, 0.5)
+        NextboxIcon { id: serviceIcon; x: 14; y: 14; name: "warn"; size: 18; color: Theme.mid }
+        Column {
+            id: serviceText
+            anchors { left: serviceIcon.right; leftMargin: 10; right: serviceButtons.left; rightMargin: 12 }
+            y: 12
+            spacing: 3
+            NextboxText { text: I18n.t("这台电脑上的 NextBox 服务是旧版本的"); font.weight: Font.Bold }
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall; text: I18n.t("它由 NextBox 2.x 安装，不能运行这个版本的内核：更新后 TUN 模式才能通过服务使用。更新需要一次管理员授权。") }
+        }
+        Row {
+            id: serviceButtons
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            spacing: 6
+            NextboxButton { small: true; kind: "primary"; enabled: !Session.oldServiceBusy; text: Session.oldServiceBusy ? I18n.t("请稍候…") : I18n.t("更新服务"); onClicked: Session.updateOldService() }
+            NextboxButton { small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.dismissOldService() }
+        }
+    }
+    Rectangle {
+        // the stall monitor: a stall going on (two ways out), or the one that just ended
+        // (how long, whose fault). Never a window of its own.
+        id: stallBanner
+        readonly property var now: Session.stall.now || null
+        readonly property var last: now ? null : (Session.stall.last || null)
+        readonly property var it: now || last
+        readonly property string verdict: it ? it.verdict || "" : ""
+        readonly property bool ours: verdict === "core" || verdict === "stuck"
+        readonly property color tone: now || verdict === "node" ? Theme.mid : ours ? Theme.bad : Theme.text2
+        readonly property int lasting: now ? Math.max(0, Math.round(Session.now / 1000 - now.start)) : 0
+        function clock(unix) { return Qt.formatDateTime(new Date(unix * 1000), "HH:mm:ss") }
+        function span(seconds) {
+            return seconds < 60 ? I18n.t("%1 秒").arg(seconds) : I18n.t("%1 分 %2 秒").arg(Math.floor(seconds / 60)).arg(("0" + seconds % 60).slice(-2))
+        }
+        visible: !!it && !serviceBanner.visible && !Session.connectError
+        z: 20
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        height: Math.max(stallText.height, 32) + 24
+        radius: Theme.radius
+        color: now ? Theme.mix(Theme.mid, Theme.cardSolid, 0.13) : Theme.cardSolid
+        border.width: 1
+        border.color: now ? Theme.mix(Theme.mid, Theme.cardSolid, 0.5) : Theme.line
+        Rectangle {
+            id: stallMark
+            x: 12; y: 12; width: 32; height: 32; radius: 9
+            color: Theme.mix(stallBanner.tone, Theme.cardSolid, 0.16)
+            NextboxIcon { anchors.centerIn: parent; name: "pulse"; size: 18; color: stallBanner.tone }
+        }
+        Column {
+            id: stallText
+            anchors { left: stallMark.right; leftMargin: 10; right: stallButtons.left; rightMargin: 12 }
+            y: 12
+            spacing: 3
+            Row {
+                spacing: 8
+                NextboxText {
+                    text: stallBanner.now ? I18n.t("连接好像断了 · 已经 %1").arg(stallBanner.span(stallBanner.lasting))
+                        : stallBanner.last ? I18n.t("刚才断流了 %1").arg(stallBanner.last.dur) : ""
+                    font.weight: Font.Bold
+                }
+                NextboxBadge {
+                    visible: stallBanner.verdict !== ""
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: stallBanner.it ? stallBanner.it.label || "" : ""
+                    tone: stallBanner.verdict === "node" ? "mid" : stallBanner.ours ? "bad" : stallBanner.verdict === "dns" || stallBanner.verdict === "tun" ? "accent" : "plain"
+                }
+                NextboxText {
+                    visible: !!stallBanner.last
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: stallBanner.last ? stallBanner.clock(stallBanner.last.start) + " – " + stallBanner.clock(stallBanner.last.end) : ""
+                    color: Theme.text3; font.pixelSize: Theme.fsSmall
+                }
+            }
+            NextboxText {
+                width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall
+                text: stallBanner.it && stallBanner.it.text ? stallBanner.it.text : I18n.t("正在检查原因…")
+            }
+        }
+        Row {
+            id: stallButtons
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            spacing: 6
+            NextboxButton { visible: !!stallBanner.now; small: true; icon: "swap"; text: I18n.t("换一个节点"); onClicked: Session.goPage("nodes") }
+            NextboxButton { visible: !!stallBanner.now; small: true; icon: "refresh"; enabled: !Session.busy; text: I18n.t("重新连接"); onClicked: Session.reconnect() }
+            NextboxButton { visible: !!stallBanner.last; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallBanner.last.id) }
+            NextboxButton { visible: !!stallBanner.last; small: true; icon: "bug"; kind: stallBanner.ours ? "primary" : "normal"; text: I18n.t("去反馈"); onClicked: Session.feedbackStall(stallBanner.last.id, false) }
+            NextboxButton { visible: !!stallBanner.last; small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.dismissStall() }
+        }
+    }
+    Rectangle {
         id: banner
         readonly property var err: Session.connectError
         readonly property var help: err ? (Session.errorHelp[err.code] || { title: I18n.t("连接失败"), fix: "", page: "logs" }) : null

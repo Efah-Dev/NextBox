@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -60,6 +61,9 @@ type AutoStartStatus struct {
 	// "error" (Detail says why).
 	Problem string `json:"problem"`
 	Detail  string `json:"detail,omitempty"`
+	// Path is the program Windows starts: the registered one, or this one
+	// when nothing is registered yet.
+	Path string `json:"path,omitempty"`
 	// Location is "temp" or "removable" when the program sits where Windows
 	// may not find it at the next start (see sys.UnsteadyPath).
 	Location string            `json:"location,omitempty"`
@@ -157,6 +161,7 @@ func (a *App) GetAutoStartStatus() AutoStartStatus {
 	st := AutoStartStatus{Enabled: s.AutoStart, Records: []AutoStartRecord{}}
 	if exe, err := os.Executable(); err == nil {
 		st.Location = sys.UnsteadyPath(exe)
+		st.Path = exe
 	}
 	if !s.AutoStart {
 		return st
@@ -166,6 +171,9 @@ func (a *App) GetAutoStartStatus() AutoStartStatus {
 	}
 	if path, ok := a.serviceAutoStart(); ok {
 		st.Method = autoStartService
+		if path != "" {
+			st.Path = path
+		}
 		switch {
 		case path == "":
 			st.Problem = "missing"
@@ -178,6 +186,9 @@ func (a *App) GetAutoStartStatus() AutoStartStatus {
 	}
 	info := sys.GetAutoStart()
 	st.Method = info.Method
+	if info.Path != "" {
+		st.Path = info.Path
+	}
 	switch {
 	case info.Method == "":
 		st.Problem = "missing"
@@ -193,6 +204,15 @@ func (a *App) GetAutoStartStatus() AutoStartStatus {
 		st.OK = true
 	}
 	return st
+}
+
+// OpenProgramDir shows the folder of the program Windows starts (this one).
+func (a *App) OpenProgramDir() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return exec.Command("explorer", "/select,", exe).Start()
 }
 
 // RepairAutoStart fixes what GetAutoStartStatus found.

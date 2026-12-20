@@ -15,7 +15,8 @@ Item {
     readonly property string depends: String(on) + !!Session.settings.tunEnabled + Session.serviceReady
 
     function check() {
-        if (AppInfo.mock) return
+        // (the probes have no core: what the block looks like with a plain start entry)
+        if (AppInfo.mock) { status = { enabled: true, ok: true, method: "run", problem: "", path: "D:\\Apps\\NextBox\\NextBox.exe", records: [{ at: Date.now() / 1000 - 3600 * 5, result: "connected" }] }; return }
         var n = ++seq
         Api.getAutoStartStatus().then(function (s) { if (n === root.seq) root.status = s }, function () {})
     }
@@ -47,12 +48,6 @@ Item {
         case "user": return { title: I18n.t("计划任务属于另一个账户"), text: I18n.tf("它只在 {0} 登录时运行，用现在这个账户登录时不会启动 NextBox。", s.detail || ""), fix: I18n.t("改为当前账户") }
         }
         return { title: I18n.t("未生效"), text: s.detail || "", fix: I18n.t("重新添加") }
-    }
-    readonly property string how: {
-        if (!status) return ""
-        if (status.method === "service") return I18n.t("登录 Windows 时由 NextBox 服务启动，不依赖启动项，任务管理器里也关不掉")
-        if (status.method === "task") return I18n.t("通过计划任务以管理员身份启动")
-        return I18n.t("通过注册表启动项启动")
     }
     readonly property string place: {
         if (!status) return ""
@@ -93,36 +88,66 @@ Item {
     opacity: reveal
     clip: reveal < 1
 
+    // the short name of how Windows starts it, and what that way means
+    readonly property string methodName: !status ? "" : status.method === "service" ? I18n.t("NextBox 服务") : status.method === "task" ? I18n.t("计划任务") : I18n.t("注册表启动项")
+    readonly property string methodNote: !status ? "" : status.method === "service" ? I18n.t("不依赖启动项，任务管理器里也关不掉") : status.method === "task" ? I18n.t("以管理员身份启动") : I18n.t("不需要管理员权限")
+
     Rectangle {
         id: box
-        width: parent.width
-        height: col.height + 22
+        x: 22
+        width: parent.width - 22
+        height: col.height + 8
         radius: Theme.radiusSm
-        color: Theme.fill
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.line
         Column {
             id: col
-            x: 14; y: 11
+            x: 14; y: 4
             width: parent.width - 28
-            spacing: 6
+            // the state, and when Windows last started it
             Item {
                 width: parent.width
-                height: Math.max(head.height, fixes.height)
+                height: Math.max(40, head.height + 16)
                 Row {
                     id: head
                     anchors.verticalCenter: parent.verticalCenter
-                    width: parent.width - fixes.width - 12
+                    width: parent.width - lastLine.width - 12
                     spacing: 8
                     Rectangle { width: 8; height: 8; radius: 4; anchors.verticalCenter: parent.verticalCenter; color: root.problem ? Theme.bad : Theme.good }
                     NextboxText {
                         width: parent.width - 16
                         font.weight: Theme.semiBold
                         wrapMode: Text.Wrap
-                        text: root.problem ? root.problem.title : !root.status ? "" : root.status.method === "service" ? I18n.t("由 NextBox 服务启动") : I18n.t("已加入 Windows 启动项")
+                        text: root.problem ? root.problem.title : I18n.t("已生效")
                     }
                 }
                 Row {
-                    id: fixes
+                    id: lastLine
+                    visible: !!root.last
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    NextboxText { text: I18n.t("上次开机"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                    NextboxText { text: root.last ? root.last.at : ""; color: Theme.text2; font.pixelSize: Theme.fsFaint; font.family: Theme.mono }
+                    NextboxText { text: root.last ? root.last.text : ""; color: root.ink(root.last ? root.last.tone : ""); font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
+                }
+            }
+            // what is wrong, and the way out
+            Item {
+                visible: !!root.problem || root.place !== "" || (!!root.last && root.last.note !== "")
+                width: parent.width
+                height: visible ? trouble.height + 10 : 0
+                Column {
+                    id: trouble
+                    width: parent.width - (fixes.visible ? fixes.width + 12 : 0)
+                    spacing: 4
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: root.problem ? root.problem.text : ""; visible: text !== "" }
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.mid; font.pixelSize: Theme.fsFaint; text: root.place; visible: text !== "" }
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: root.last ? root.last.note : ""; visible: text !== "" }
+                }
+                Row {
+                    id: fixes
+                    anchors.right: parent.right
                     spacing: 8
                     visible: !!root.problem
                     NextboxButton {
@@ -134,16 +159,26 @@ Item {
                     NextboxButton { small: true; kind: "primary"; enabled: !root.fixing; text: root.fixing ? I18n.t("正在修复…") : root.problem ? root.problem.fix : ""; onClicked: root.fix() }
                 }
             }
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: root.problem ? root.problem.text : root.how; visible: text !== "" }
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.mid; font.pixelSize: Theme.fsFaint; text: root.place; visible: text !== "" }
-            Row {
-                visible: !!root.last
-                width: parent.width
-                spacing: 8
-                NextboxText { text: I18n.t("上次开机"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
-                NextboxText { text: root.last ? root.last.at : ""; color: Theme.text2; font.pixelSize: Theme.fsFaint; font.family: Theme.mono }
-                NextboxText { text: root.last ? root.last.text : ""; color: root.ink(root.last ? root.last.tone : ""); font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold }
-                NextboxText { width: Math.max(0, parent.width - x); text: root.last ? root.last.note : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint; elide: Text.ElideRight }
+            // how Windows starts it
+            Item {
+                width: parent.width; height: 38
+                Rectangle { width: parent.width; height: 1; color: Theme.line }
+                NextboxText { id: howLabel; width: 88; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("启动方式"); color: Theme.text3 }
+                NextboxText { id: howName; anchors { left: howLabel.right; leftMargin: 12; verticalCenter: parent.verticalCenter } text: root.methodName }
+                NextboxText { anchors { left: howName.right; leftMargin: 12; right: parent.right; verticalCenter: parent.verticalCenter } text: root.methodNote; color: Theme.text3; font.pixelSize: Theme.fsSmall }
+            }
+            // the program it starts
+            Item {
+                width: parent.width; height: 38
+                Rectangle { width: parent.width; height: 1; color: Theme.line }
+                NextboxText { id: whatLabel; width: 88; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("启动的程序"); color: Theme.text3 }
+                NextboxText {
+                    anchors { left: whatLabel.right; leftMargin: 12; right: openPlace.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    text: root.status ? root.status.path || "" : ""
+                    elide: Text.ElideMiddle
+                    font.pixelSize: Theme.fsSmall
+                }
+                NextboxButton { id: openPlace; anchors { right: parent.right; verticalCenter: parent.verticalCenter } small: true; kind: "ghost"; icon: "folder"; text: I18n.t("打开位置"); onClicked: Api.openProgramDir().catch(Session.fail) }
             }
         }
     }

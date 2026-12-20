@@ -1,11 +1,9 @@
 import QtQuick
 import NextBox
 
-// 主题色 (frontend/src/views/settings/AccentPicker.vue): one colour — the
-// presets, the last colours of one's own, and the colour panel — or two: the
-// preset pairs, or a main and a second colour of one's own, which can be
-// exchanged. A colour follows in the whole interface while it is dragged and
-// is saved when the drag ends.
+// 主题色: one colour or two (样式), the presets first, and 自定义 for a colour
+// of one's own (or a pair), which opens the editor below. The interface
+// follows a colour while it is being changed there; it is kept with 应用.
 Column {
     id: root
     width: parent ? parent.width : 0
@@ -21,19 +19,54 @@ Column {
     function isPreset(c) { return presets.some(p => same(p, c)) }
     function isPair(a, b) { return pairs.some(p => same(p[0], a) && same(p[1], b)) }
 
-    // the colour in the panel: "", "main" or "second"
-    property string editing: ""
-    // two colours of one's own: the chips for the main and the second are shown
-    property bool customOpen: duo && !isPair(main, second)
-    onDuoChanged: { editing = ""; customOpen = duo && !isPair(main, second) }
+    // the editor for colours of one's own
+    property bool editing: false
+    readonly property bool own: duo ? !isPair(main, second) : !isPreset(main) && !recent.some(r => same(r, main))
+    onDuoChanged: if (editing) cancelEdit()
+    function openEditor() { panel.duo = duo; panel.open(main, second, "main"); editing = true }
+    function cancelEdit() {
+        Theme.accent = main
+        Theme.accentSecond = second
+        editing = false
+    }
+    function applyEdit(m, s2) {
+        var change = { accentColor: m }
+        if (duo) change.accentColor2 = s2
+        else if (!isPreset(m)) change.recentColors = [m].concat(recent.filter(x => String(x).toUpperCase() !== m)).slice(0, 4)
+        Session.patch(change)
+        editing = false
+    }
 
-    function close() {
-        if (editing === "") return
-        if (!duo && !isPreset(main)) {
-            var c = main.toUpperCase()
-            Session.patch({ recentColors: [c].concat(recent.filter(x => String(x).toUpperCase() !== c)).slice(0, 4) })
+    // a pair of colours: a pill that runs from the one to the other
+    component Pair: NextboxPressable {
+        id: pr
+        property color first
+        property color other
+        property bool on: false
+        width: 44; height: 26
+        pressScale: 0.92
+        Rectangle {
+            anchors.centerIn: parent
+            width: 44; height: 26; radius: 13
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.text
+            opacity: pr.on ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
-        editing = ""
+        Rectangle {
+            anchors.centerIn: parent
+            width: pr.on ? 36 : pr.hovered ? 44 : 42
+            height: pr.on ? 18 : pr.hovered ? 26 : 24
+            radius: height / 2
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0; color: pr.first }
+                GradientStop { position: 1; color: pr.other }
+            }
+            Behavior on width { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeBounce } }
+            Behavior on height { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeBounce } }
+        }
     }
 
     component Swatch: NextboxPressable {
@@ -111,51 +144,55 @@ Column {
     }
 
     NextboxSettingRow {
-        label: I18n.t("主题色"); hint: I18n.t("标题栏、主要按钮和选中状态的颜色")
+        label: I18n.t("主题色"); hint: I18n.t("标题栏、主要按钮和选中状态的颜色；双色从第一色渐变到第二色")
+        NextboxSegmented {
+            width: Theme.controlWidth
+            value: root.duo ? "duo" : "one"
+            options: [{ value: "one", label: I18n.t("单色") }, { value: "duo", label: I18n.t("双色") }]
+            onChosen: v => Session.patch({ themeStyle: v === "duo" ? "duo" : "", accentColor2: Session.settings.accentColor2 || "#60A5FA" })
+        }
+    }
+    NextboxSettingRow {
+        label: I18n.t("预设"); last: !root.editing
         Row {
+            id: onePresets
             visible: !root.duo
             spacing: 6
+            onVisibleChanged: if (visible) oneIn.restart()
+            NumberAnimation { id: oneIn; target: onePresets; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
             Repeater {
                 model: root.presets
-                Swatch { required property string modelData; first: modelData; tip: modelData; on: root.same(root.main, modelData); onClicked: { root.editing = ""; Session.patch({ accentColor: modelData }) } }
+                Swatch { required property string modelData; first: modelData; tip: modelData; on: !root.editing && root.same(root.main, modelData); onClicked: { if (root.editing) root.cancelEdit(); Session.patch({ accentColor: modelData }) } }
             }
             Rectangle { visible: root.recent.length > 0; width: 1; height: 18; color: Theme.line; anchors.verticalCenter: parent.verticalCenter }
             Repeater {
                 model: root.recent
-                Swatch { required property string modelData; first: modelData; tip: I18n.t("最近使用") + " " + modelData; on: root.same(root.main, modelData); onClicked: { root.editing = ""; Session.patch({ accentColor: modelData }) } }
-            }
-            Pill {
-                wheel: true; text: I18n.t("自定义")
-                on: root.editing === "main" || (!root.isPreset(root.main) && !root.recent.some(r => root.same(r, root.main)))
-                onClicked: root.editing !== "" ? root.close() : root.editing = "main"
+                Swatch { required property string modelData; first: modelData; tip: I18n.t("最近使用") + " " + modelData; on: !root.editing && root.same(root.main, modelData); onClicked: { if (root.editing) root.cancelEdit(); Session.patch({ accentColor: modelData }) } }
             }
         }
         Row {
+            id: duoPresets
             visible: root.duo
-            spacing: 6
+            spacing: 8
+            onVisibleChanged: if (visible) duoIn.restart()
+            NumberAnimation { id: duoIn; target: duoPresets; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
             Repeater {
                 model: root.pairs
-                Swatch {
+                Pair {
                     required property var modelData
-                    first: modelData[0]; other: modelData[1]; tip: modelData.join(" × ")
-                    on: !root.customOpen && root.same(root.main, modelData[0]) && root.same(root.second, modelData[1])
-                    onClicked: { root.editing = ""; root.customOpen = false; Session.patch({ accentColor: modelData[0], accentColor2: modelData[1] }) }
+                    first: modelData[0]; other: modelData[1]
+                    Accessible.name: modelData.join(" × ")
+                    on: !root.editing && root.same(root.main, modelData[0]) && root.same(root.second, modelData[1])
+                    onClicked: { if (root.editing) root.cancelEdit(); Session.patch({ accentColor: modelData[0], accentColor2: modelData[1] }) }
                 }
             }
-            Pill { wheel: true; text: I18n.t("自定义"); on: root.customOpen; onClicked: { root.customOpen = !root.customOpen; if (!root.customOpen) root.editing = "" } }
         }
+        Pill { anchors.verticalCenter: parent.verticalCenter; wheel: true; text: I18n.t("自定义"); on: root.editing || root.own; onClicked: root.editing ? root.cancelEdit() : root.openEditor() }
     }
-    NextboxSettingRow {
-        shown: root.duo && root.customOpen
-        label: I18n.t("自定义双色"); hint: I18n.t("标题栏和主要按钮从主色渐变到副色")
-        Pill { text: I18n.t("主色"); dot: root.main; on: root.editing === "main"; onClicked: root.editing = root.editing === "main" ? "" : "main" }
-        NextboxButton { small: true; icon: "swap"; Accessible.name: I18n.t("对调主色和副色"); onClicked: Session.patch({ accentColor: root.second, accentColor2: root.main }) }
-        Pill { text: I18n.t("副色"); dot: root.second; on: root.editing === "second"; onClicked: root.editing = root.editing === "second" ? "" : "second" }
-    }
-    // the colour panel opens below the row it belongs to
+    // the editor opens below the presets
     Item {
         id: panelRow
-        property real reveal: root.editing !== "" ? 1 : 0
+        property real reveal: root.editing ? 1 : 0
         Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
         width: parent.width
         height: (panel.implicitHeight + 14) * reveal
@@ -164,19 +201,10 @@ Column {
         clip: reveal < 1
         ColorPanel {
             id: panel
-            anchors.right: parent.right
-            width: Math.min(460, parent.width)
-            value: root.editing === "second" ? root.second : root.main
-            onMoved: hex => { if (root.editing === "second") Theme.accentSecond = hex; else Theme.accent = hex }
-            onSettled: hex => Session.patch(root.editing === "second" ? { accentColor2: hex } : { accentColor: hex })
-            onDone: root.close()
-        }
-    }
-    NextboxSettingRow {
-        label: I18n.t("双色"); hint: I18n.t("标题栏和主要按钮从主题色渐变到第二种颜色"); last: true
-        NextboxSwitch {
-            checked: root.duo
-            onToggled: on => Session.patch({ themeStyle: on ? "duo" : "", accentColor2: Session.settings.accentColor2 || "#60A5FA" })
+            width: parent.width
+            onPreview: (m, s2) => { Theme.accent = m; if (root.duo) Theme.accentSecond = s2 }
+            onApply: (m, s2) => root.applyEdit(m, s2)
+            onCancel: root.cancelEdit()
         }
     }
 }

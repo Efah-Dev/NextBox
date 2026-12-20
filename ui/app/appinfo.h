@@ -55,6 +55,9 @@ public:
     double primaryHz() const;
     int dropped() const { return m_dropped; }
     int sampledFrames() const { return m_count; }
+    // What a run of the interface that ended badly left (main.cpp writes it), once: "" when nothing.
+    Q_INVOKABLE QString takeCrash();
+    static void setCrashFile(const QString &path);
     Q_INVOKABLE QString clipboardText() const;
     // Shift is held down right now (a click that means "the other way")
     Q_INVOKABLE bool shiftDown() const;

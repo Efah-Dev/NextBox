@@ -70,7 +70,10 @@ Column {
             NextboxSettingRow {
                 label: I18n.t("自动更新订阅"); hint: I18n.t("NextBox 运行期间在后台更新")
                 NextboxSelect {
+                    id: hoursSelect
                     visible: !!Session.settings.subAutoUpdate
+                    onVisibleChanged: if (visible) hoursIn.restart()
+                    NumberAnimation { id: hoursIn; target: hoursSelect; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
                     width: Theme.controlWidth
                     value: Session.settings.subUpdateHours || 24
                     options: testRoot.updateHours.concat(testRoot.updateHours.some(h => h.value === (Session.settings.subUpdateHours || 24)) ? [] : [{ value: Session.settings.subUpdateHours, label: I18n.tf("每 {0} 小时", Session.settings.subUpdateHours) }])
@@ -78,17 +81,12 @@ Column {
                 }
                 KeySwitch { key: "subAutoUpdate"; anchors.verticalCenter: parent.verticalCenter }
             }
-            // what few people change is folded away; a search for one of these opens it (unfold)
+            // (these two were folded away under 高级 once: the User-Agent is asked for often enough to be in sight)
             NextboxSettingRow {
-                label: I18n.t("高级"); hint: I18n.t("下载方式、User-Agent"); last: !testRoot.advancedSub
-                NextboxButton { kind: "ghost"; small: true; text: testRoot.advancedSub ? I18n.t("收起") : I18n.t("展开"); Accessible.name: I18n.t("高级"); onClicked: testRoot.advancedSub = !testRoot.advancedSub }
-            }
-            NextboxSettingRow {
-                shown: testRoot.advancedSub
                 label: I18n.t("下载方式"); hint: I18n.t("「自动」在已连接时先走代理，失败后改为直连")
                 NextboxSelect { width: Theme.controlWidth; value: Session.settings.subFetch || (Session.settings.subUpdateByProxy ? "proxy" : ""); onChosen: v => Session.patch({ subFetch: v, subUpdateByProxy: v === "proxy" }); options: [{ value: "", label: I18n.t("自动") }, { value: "direct", label: I18n.t("直连") }, { value: "proxy", label: I18n.t("走代理") }] }
             }
-            NextboxSettingRow { shown: testRoot.advancedSub; label: "User-Agent"; hint: I18n.t("部分订阅按它决定返回的格式"); last: true; KeyField { key: "subUserAgent"; width: 300; mono: true } }
+            NextboxSettingRow { label: I18n.t("订阅 User-Agent"); hint: I18n.t("部分订阅按它决定返回的格式") + " · " + I18n.t("留空恢复默认；单个订阅可在订阅设置里另填"); last: true; KeyField { key: "subUserAgent"; width: 300; mono: true } }
         }
     }
 }

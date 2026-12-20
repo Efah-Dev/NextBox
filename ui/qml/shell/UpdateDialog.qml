@@ -3,8 +3,10 @@ import QtQuick.Controls.Basic
 import NextBox
 import "../Format.js" as Format
 
-// A new version: what changed, the download with its progress, and the
-// restart that installs it. Also what the last update did, once, after it.
+// Updating NextBox, step by step as NextBox 2 did it: a new version with
+// what changed, the question before a download without the proxy, the
+// download with its progress, the restart that installs it, and what the
+// update did, once, after it. Closing never stops a download.
 NextboxDialog {
     id: root
     readonly property var done: Session.updated
@@ -13,77 +15,143 @@ NextboxDialog {
     // asked before a download without the proxy: from GitHub directly it may be slow or fail
     property bool unconnected: false
     onOpened: unconnected = false
-    width: 520
-    title: done ? (done.failed ? I18n.t("更新没有完成") : I18n.t("已更新到 ") + done.to) : info ? I18n.t("发现新版本 ") + info.latest : I18n.t("更新")
-    cancelText: done ? I18n.t("关闭") : phase === "downloading" ? I18n.t("取消下载") : unconnected ? I18n.t("先连接") : I18n.t("稍后")
-    confirmText: done ? I18n.t("好的") : phase === "ready" ? I18n.t("现在重启") : phase === "downloading" ? I18n.t("后台下载") : unconnected ? I18n.t("直接下载") : phase === "error" ? I18n.t("重试") : I18n.t("下载")
-    // the left button: stops a download (the dialog stays), connects first, or just closes
-    cancelCloses: phase !== "downloading"
+    readonly property string step: done ? (done.failed ? "failed" : "updated") : phase === "downloading" ? "downloading" : phase === "ready" ? "ready" : unconnected ? "unconnected" : "offer"
+    readonly property string version: step === "downloading" || step === "ready" ? (Session.updateState.version || (info ? info.latest : "")) : info ? info.latest : ""
+    width: 460
+    title: step === "failed" ? I18n.t("更新没有完成") : step === "updated" ? I18n.tf("已更新到 NextBox {0}", done.to)
+         : step === "downloading" ? I18n.tf("正在下载 NextBox {0}", version) : step === "ready" ? I18n.tf("NextBox {0} 已下载好", version)
+         : step === "unconnected" ? I18n.t("未连接代理") : info ? I18n.tf("发现新版本 NextBox {0}", info.latest) : I18n.t("更新")
+    cancelText: step === "updated" ? "" : step === "failed" ? I18n.t("去反馈") : step === "downloading" ? I18n.t("取消下载") : step === "unconnected" ? I18n.t("先连接") : I18n.t("稍后")
+    confirmText: step === "updated" || step === "failed" ? I18n.t("好的") : step === "ready" ? I18n.t("现在重启") : step === "downloading" ? I18n.t("后台下载") : step === "unconnected" ? I18n.t("直接下载") : phase === "error" ? I18n.t("重试") : I18n.t("下载")
+    // the second button stops a download (the dialog stays), connects first, opens the place for reports, or just closes
+    cancelCloses: step !== "downloading" && step !== "failed"
     onRejected: {
-        if (phase === "downloading") Api.cancelUpdate().catch(Session.fail)
-        else if (unconnected && !done) { if (!Session.running && !Session.busy) Session.toggle() }
+        if (step === "downloading") Api.cancelUpdate().catch(Session.fail)
+        else if (step === "failed") Api.openURL("https://github.com/Efah-Dev/NextBox/issues/new")
+        else if (step === "unconnected") { if (!Session.running && !Session.busy) Session.toggle() }
     }
-    // closing does not stop a download: it goes on in the background, and the dialog comes back when it is ready
     onClosed: Session.updated = null
-
-    NextboxText {
-        width: parent.width; wrapMode: Text.Wrap; color: Theme.text2
-        text: root.done ? (root.done.failed ? I18n.t("新版本没有能启动，已恢复到 ") + root.done.from + I18n.t("。可以在「设置 → 诊断」生成诊断包反馈这个问题。") : I18n.t("从 ") + root.done.from + I18n.t(" 更新而来。"))
-            : root.unconnected && root.phase !== "downloading" && root.phase !== "ready" ? I18n.t("现在没有连接代理，从 GitHub 直接下载可能很慢或失败。") + "\n" + I18n.t("连接后再下载会经过代理。")
-            : root.phase === "ready" ? I18n.t("重启 NextBox 即可完成更新。原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。")
-            : root.info ? I18n.tf("当前 {0}。下载后重启即可完成更新，设置和节点都会保留。", "v" + root.info.current) : ""
-    }
-    Rectangle {
-        visible: notes.text !== "" && (root.done || ((root.phase === "" || root.phase === "error") && !root.unconnected))
-        width: parent.width; height: Math.min(220, notes.implicitHeight + 20)
-        radius: Theme.radiusSm; color: Theme.fill; clip: true
-        Flickable {
-            acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
-            ScrollBar.vertical: NextboxScrollBar {}
-            anchors { fill: parent; margins: 10 }
-            contentHeight: notes.implicitHeight
-            boundsBehavior: Flickable.StopAtBounds
-            Text {
-                id: notes
-                width: parent.width
-                text: root.done ? root.done.notes || "" : root.info ? root.info.notes || "" : ""
-                textFormat: Text.MarkdownText
-                wrapMode: Text.Wrap
-                color: Theme.text
-                font.family: Theme.font; font.pixelSize: Theme.fsSmall
-            }
-        }
-    }
-    Column {
-        visible: !root.done && root.phase === "downloading"
-        width: parent.width; spacing: 6
-        Rectangle {
-            width: parent.width; height: 6; radius: 3; color: Theme.inputBorder
-            Rectangle { width: parent.width * (Session.updateState.total > 0 ? Session.updateState.done / Session.updateState.total : 0); height: 6; radius: 3; color: Theme.accent }
-        }
-        Item {
-            width: parent.width; height: 16
-            NextboxText { color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; text: Format.bytes(Session.updateState.done || 0) + " / " + Format.bytes(Session.updateState.total || 0) }
-            NextboxText { anchors.right: parent.right; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: Session.updateState.viaProxy ? I18n.t("经代理") : I18n.t("直接下载") }
-        }
-        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("可以关掉这个窗口，下载在后台继续；下载好后会再提醒你。") }
-    }
-    NextboxText { visible: !root.done && root.phase === "error"; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; text: "⚠ " + I18n.tf("上次下载失败：{0}", Session.updateState.error || "") }
-    Row {
-        visible: !root.done && (root.phase === "" || root.phase === "error") && !root.unconnected && !!root.info
-        spacing: 12
-        NextboxText { text: I18n.t("忽略这个版本"); color: skipHover.hovered ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall
-                      HoverHandler { id: skipHover }
-                      TapHandler { onTapped: { Session.patch({ updateIgnored: root.info.latest }); root.close() } } }
-        NextboxText { text: I18n.t("查看发布页"); color: pageHover.hovered ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall
-                      HoverHandler { id: pageHover }
-                      TapHandler { onTapped: Api.openURL(root.info.url) } }
-    }
     onConfirmed: {
         if (done) { close(); return }
         if (phase === "ready") Api.applyUpdate().catch(Session.fail)
         else if (phase === "downloading") close()
         else if (!Session.running && !unconnected && !AppInfo.mock) unconnected = true
         else { unconnected = false; Api.downloadUpdate().catch(Session.fail) }
+    }
+
+    footLeft: [
+        NextboxButton {
+            visible: root.step === "offer" && !!root.info
+            kind: "ghost"; text: I18n.t("忽略这个版本")
+            onClicked: { Session.patch({ updateIgnored: root.info.latest }); root.close() }
+        },
+        NextboxButton {
+            visible: root.step === "failed"
+            kind: "ghost"; icon: "download"; text: I18n.t("导出诊断信息")
+            onClicked: Api.exportDiagnostics(I18n.t("更新没有完成")).then(function () { Session.notice(I18n.t("诊断包已生成"), "success"); Api.openDiagnosticsDir() }, Session.fail)
+        }
+    ]
+
+    // ---- the release notes, in the language of the interface. Two forms are read
+    // (as NextBox 2 did): an item in English with its Chinese on the next, indented
+    // line, and "English · 中文" on one line; headings "English / 中文" give the parts.
+    readonly property var cjk: /[\u3400-\u9fff]/
+    function pick(text, sep, zh) {
+        var halves = text.split(sep)
+        if (halves.length !== 2) return text
+        var cn = halves.find(h => cjk.test(h)), en = halves.find(h => !cjk.test(h))
+        if (!cn || !en) return text
+        return (zh ? cn : en).trim()
+    }
+    function notesFor(md, zh) {
+        var out = [], item = null, inPart = false
+        function close() {
+            if (!item) return
+            var mine = item.length > 1 ? (item.find(l => cjk.test(l) === zh) || item[0]) : pick(item[0], " · ", zh)
+            out.push("- " + mine)
+            item = null
+        }
+        var lines = String(md || "").split("\n")
+        for (var i = 0; i < lines.length; i++) {
+            var raw = lines[i], line = raw.trim()
+            if (/^#+\s*(Install|安装|Checksum|校验)/i.test(line)) break
+            if (/^#{3,}\s/.test(line)) { close(); out.push(""); out.push("**" + pick(line.replace(/^#+\s*/, ""), " / ", zh) + "**"); out.push(""); inPart = true }
+            else if (/^#{1,2}\s/.test(line)) continue
+            else if (line.indexOf("- ") === 0 || line.indexOf("• ") === 0) { close(); item = [line.slice(2).trim()] }
+            else if (line && item && /^\s/.test(raw)) item.push(line)
+            else if (line) { close(); if (!inPart && cjk.test(line) === zh) { out.push(line.replace(/\*\*/g, "")); out.push("") } }
+        }
+        close()
+        return out.join("\n").trim()
+    }
+    readonly property string notes: notesFor(done ? done.notes : info ? info.notes : "", I18n.language !== "en")
+
+    // how fast the download goes, from two looks at its progress
+    property real rate: 0
+    property real lastDone: 0
+    property double lastAt: 0
+    Connections {
+        target: Session
+        function onUpdateStateChanged() {
+            var now = Date.now(), d = Session.updateState.done || 0
+            if (root.phase !== "downloading") { root.rate = 0; root.lastAt = 0; return }
+            if (root.lastAt === 0 || d < root.lastDone) { root.lastDone = d; root.lastAt = now; return }
+            if (now - root.lastAt >= 800) { root.rate = (d - root.lastDone) * 1000 / (now - root.lastAt); root.lastDone = d; root.lastAt = now }
+        }
+    }
+
+    NextboxText {
+        width: parent.width; wrapMode: Text.Wrap
+        color: root.step === "failed" ? Theme.bad : root.step === "unconnected" || root.step === "ready" ? Theme.text : Theme.text2
+        text: root.step === "failed" ? I18n.tf("新版本没能正常启动，已换回原来的 v{0}。", root.done.from)
+            : root.step === "updated" ? I18n.tf("从 v{0} 更新到 v{1}。", root.done.from, root.done.to)
+            : root.step === "unconnected" ? I18n.t("现在没有连接代理，从 GitHub 直接下载可能很慢或失败。")
+            : root.step === "ready" ? I18n.t("重启 NextBox 即可完成更新。")
+            : root.step === "downloading" ? "" : root.info ? I18n.tf("当前 {0}。下载后重启即可完成更新，设置和节点都会保留。", "v" + root.info.current) : ""
+        visible: text !== ""
+    }
+    NextboxText {
+        visible: text !== ""
+        width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall
+        text: root.step === "failed" ? I18n.t("你的节点和设置没有变化。可以稍后再试，或者把诊断信息反馈给我们。")
+            : root.step === "unconnected" ? I18n.t("连接后再下载会经过代理。")
+            : root.step === "ready" ? I18n.t("原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。") : ""
+    }
+    Column {
+        visible: root.step === "downloading"
+        width: parent.width; spacing: 8
+        Rectangle {
+            width: parent.width; height: 8; radius: 4; color: Theme.line
+            Rectangle {
+                width: parent.width * (Session.updateState.total > 0 ? Math.min(1, Session.updateState.done / Session.updateState.total) : 0); height: 8; radius: 4; color: Theme.accent
+                Behavior on width { NumberAnimation { duration: 200 * Motion.k } }
+            }
+        }
+        Item {
+            width: parent.width; height: 18
+            NextboxText { color: Theme.text3; font.pixelSize: Theme.fsSmall; tabular: true; text: Format.bytes(Session.updateState.done || 0) + " / " + Format.bytes(Session.updateState.total || 0) }
+            NextboxText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.rate > 0
+                color: Theme.text3; font.pixelSize: Theme.fsSmall; tabular: true
+                text: Format.speed(root.rate) + (Session.updateState.total > 0 ? " · " + I18n.tf("还要约 {0} 秒", Math.max(1, Math.round((Session.updateState.total - Session.updateState.done) / root.rate))) : "")
+            }
+            NextboxText { anchors.right: parent.right; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: Session.updateState.viaProxy ? I18n.t("经代理") : I18n.t("直接下载") }
+        }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: I18n.t("可以关掉这个窗口，下载在后台继续；下载好后会再提醒你。") }
+    }
+    NextboxText { visible: root.step === "offer" && root.phase === "error"; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; text: I18n.tf("上次下载失败：{0}", Session.updateState.error || "") }
+    // what changed: under a line, as part of the dialog (it scrolls with it when long)
+    Rectangle { visible: notesText.visible; width: parent.width; height: 1; color: Theme.line }
+    Text {
+        id: notesText
+        visible: root.notes !== "" && (root.step === "offer" || root.step === "updated")
+        width: parent.width
+        text: root.notes
+        textFormat: Text.MarkdownText
+        wrapMode: Text.Wrap
+        color: Theme.text
+        font.family: Theme.font; font.pixelSize: Theme.fsSmall
+        lineHeight: 1.25
     }
 }

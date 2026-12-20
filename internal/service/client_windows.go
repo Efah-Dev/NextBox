@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -230,6 +232,7 @@ func Install(srcDir, sid, version string) error {
 		stopService(s)
 		s.Close()
 	}
+	removeBeta(m)
 	if err := copyFiles(srcDir, dir); err != nil {
 		return err
 	}
@@ -292,7 +295,23 @@ func Uninstall() error {
 			return err
 		}
 	}
+	removeBeta(m)
 	return removeDir(Dir())
+}
+
+// removeBeta takes away the service of the test versions of NextBox 3 and
+// its folder, when they are there. What fails is left: it is not the
+// service that is being installed.
+func removeBeta(m *mgr.Mgr) {
+	if s, err := m.OpenService(betaName); err == nil {
+		stopService(s)
+		s.Delete()
+		s.Close()
+	}
+	dir := filepath.Join(filepath.Dir(Dir()), betaDirName)
+	if _, err := os.Stat(dir); err == nil {
+		removeDir(dir)
+	}
 }
 
 func stopService(s *mgr.Service) {

@@ -2,7 +2,7 @@ import QtQuick
 import NextBox
 
 // A task that is running (a latency test, a download test): what it is, how
-// far it has come, which node it is at, and a bar along its lower edge. It
+// far it has come, which node it is at, and a bar of its progress under that. It
 // opens when the task starts and closes when it is over.
 Item {
     id: root
@@ -19,12 +19,12 @@ Item {
     property real reveal: shown ? 1 : 0
     Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
     visible: reveal > 0
-    height: 52 * reveal
+    height: 60 * reveal
     opacity: reveal
     clip: true
 
     Rectangle {
-        width: parent.width; height: 52
+        width: parent.width; height: 60
         radius: Theme.radius
         color: Theme.card
         border.width: 1
@@ -53,7 +53,7 @@ Item {
             }
         }
         Column {
-            anchors { left: ping.right; leftMargin: 12; right: slot.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
+            anchors { left: ping.right; leftMargin: 12; right: slot.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: -4 }
             spacing: 2
             Row {
                 width: parent.width
@@ -66,11 +66,11 @@ Item {
         }
         Row { id: slot; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } spacing: 4 }
         Rectangle {
-            anchors.bottom: parent.bottom
-            width: parent.width; height: 3
-            color: Theme.fill
+            x: 54; y: parent.height - 11
+            width: parent.width - 54 - 14; height: 4; radius: 2
+            color: Theme.line
             Rectangle {
-                width: parent.width * Math.max(0, Math.min(1, root.percent)); height: 3
+                width: Math.max(parent.width * Math.max(0, Math.min(1, root.percent)), root.percent > 0 ? 4 : 0); height: 4; radius: 2
                 color: Theme.accent
                 Behavior on width { NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic } }
             }

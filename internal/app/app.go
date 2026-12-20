@@ -20,6 +20,7 @@ import (
 	"nextbox/internal/config"
 	"nextbox/internal/core"
 	"nextbox/internal/logfile"
+	"nextbox/internal/stall"
 	"nextbox/internal/store"
 	"nextbox/internal/sub"
 	"nextbox/internal/sys"
@@ -33,6 +34,8 @@ type App struct {
 	logs    *logBuffer
 	lookups config.LookupWatch // node names the core could not look up (nodedns.go)
 	upd     selfUpdate         // updating NextBox itself (selfupdate.go)
+	crashMu sync.Mutex
+	crash   *CrashReport // a serious error the interface has not shown yet (crash.go)
 
 	opMu      sync.Mutex // serialises connect / disconnect / restart
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory
@@ -81,6 +84,9 @@ type App struct {
 	headless bool
 
 	tray trayState
+
+	stall     *stall.Monitor // notices a connection that passes nothing (stall.go)
+	debugAddr string         // the running core's debug pages, "" when it has none (under mu)
 }
 
 func NewApp() *App {
@@ -109,6 +115,7 @@ func (a *App) startup(ctx context.Context) {
 		st, _ = store.Open(filepath.Join(os.TempDir(), "NextBox"))
 	}
 	a.store = st
+	a.armCrashOutput()
 	a.afterUpdate()
 	if !a.headless {
 		a.restoreWindow()
@@ -122,10 +129,12 @@ func (a *App) startup(ctx context.Context) {
 	})
 	s := st.Settings()
 	i18n.SetLang(s.Language)
+	a.startStallMonitor(s)
 	a.logs.sink = func(line string) {
 		if w := a.fileLog.Load(); w != nil {
 			w.WriteLine(line)
 		}
+		a.stall.Log(line)
 	}
 	// also prunes files older than the retention period
 	a.applyLogFile(store.Settings{}, s)
@@ -338,6 +347,7 @@ func (a *App) SaveSettings(s store.Settings) error {
 	}
 	i18n.SetLang(s.Language)
 	a.applyLogFile(old, s)
+	a.stall.Configure(!s.StallMonitorOff, !s.StallQuiet)
 	if !sameJSON(old.Hotkeys, s.Hotkeys) {
 		a.applyHotkeys(s)
 	}
@@ -377,7 +387,7 @@ var uiOnlySettings = []string{
 	"Theme", "AccentColor", "ThemeStyle", "AccentColor2", "LightLevel", "DarkLevel", "ThemeScale", "RecentColors",
 	"Language", "Mica", "SolidUI", "Background", "BackgroundOpacity", "BackgroundBlur", "NodeView", "RouteView", "RouteHideOff",
 	// starting, the window and the tray
-	"AutoStart", "AutoStartConnect", "ConnectOnStart", "CloseToTray", "Hotkeys",
+	"AutoStart", "AutoStartConnect", "AutoStartShow", "ConnectOnStart", "CloseToTray", "Hotkeys",
 	"TrayItems", "TrayScheme", "TrayHiddenGroups", "TrayNodesFolded",
 	// applied without a restart (SaveSettings)
 	"SystemProxy",
@@ -387,7 +397,8 @@ var uiOnlySettings = []string{
 	"SubUserAgent", "SubUpdateByProxy", "SubFetch", "SubAutoUpdate", "SubUpdateHours",
 	"AutoCheckUpdate", "UpdateMode", "UpdateIgnored", "NoLocalBackup",
 	"LogToFile", "LogFileMaxMB", "LogKeepDays", "LogViewLimit",
-	"CountrySource", "CountryNoticeShown", "RuleTipShown",
+	"CountrySource", "CountryNoticeShown", "RuleTipShown", "ServiceTipShown", "GlassLevel",
+	"StallMonitorOff", "StallQuiet",
 	// versions of defaults, and values read once when converting old settings
 	"DNSScheme", "DefaultsScheme", "LegacyResolveDNS",
 }

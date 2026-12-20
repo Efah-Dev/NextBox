@@ -23,6 +23,10 @@ const CoreName = "NextBoxCore.exe"
 
 var Files = []string{ExeName, CoreName, "libcronet.dll"}
 
+// staleFiles are in the folder of a service that NextBox 2.x installed and
+// are not used any more: its core had another name.
+var staleFiles = []string{"sing-box.exe"}
+
 func copyFiles(src, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return err
@@ -39,6 +43,9 @@ func copyFiles(src, dst string) error {
 		if err := copyFile(from, filepath.Join(dst, name)); err != nil {
 			return err
 		}
+	}
+	for _, name := range staleFiles {
+		os.Remove(filepath.Join(dst, name))
 	}
 	return nil
 }

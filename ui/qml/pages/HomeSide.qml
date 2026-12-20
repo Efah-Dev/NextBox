@@ -49,7 +49,8 @@ Rectangle {
                     spacing: 6
                     Row {
                         spacing: 8
-                        NextboxBadge { visible: Session.hasNode; text: Session.node.type }
+                        NextboxBadge { visible: Session.usedPolicy !== null; text: I18n.t("分组代理") }
+                        NextboxBadge { visible: Session.hasNode && Session.usedPolicy === null; text: Session.node.type }
                         NextboxText {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: Session.hasNode
@@ -61,17 +62,18 @@ Rectangle {
                     Row {
                         width: parent.width
                         spacing: 7
-                        NextboxFlag { id: heroFlag; code: Session.node.country; size: 18; anchors.verticalCenter: parent.verticalCenter }
+                        NextboxFlag { id: heroFlag; visible: Session.hasNode && Session.usedPolicy === null; code: Session.node.country; size: 18; anchors.verticalCenter: parent.verticalCenter }
                         NextboxText {
-                            width: parent.width - heroFlag.width - 7
-                            text: Session.hasNode ? Session.node.name : I18n.t("尚未选择节点")
-                            color: Session.hasNode ? Theme.text : Theme.text2
+                            width: parent.width - (heroFlag.visible ? heroFlag.width + 7 : 0)
+                            text: Session.targetName !== "" ? Session.targetName : I18n.t("尚未选择节点")
+                            color: Session.targetName !== "" ? Theme.text : Theme.text2
                             font.pixelSize: Theme.fsHero; font.weight: Font.Bold
                         }
                     }
                     NextboxText {
                         width: parent.width
-                        text: Session.hasNode ? Session.node.server : I18n.t("点击这里去选择一个节点")
+                        text: Session.usedPolicy !== null ? (Session.hasNode ? "→ " + Session.node.name : Session.usedPolicy.nodes.length + I18n.t(" 个节点"))
+                            : Session.hasNode ? Session.node.server : I18n.t("点击这里去选择一个节点")
                         color: Theme.text3
                         font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
                     }
@@ -232,7 +234,7 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(implicitWidth, launch.width * 0.9)
                 text: Session.running ? (Session.proxyMode === "tun" ? I18n.t("TUN 模式") : Session.proxyMode === "system" ? I18n.t("系统代理") : I18n.t("仅本地端口")) + I18n.t(" · 已运行 ") + Format.duration(Session.now - Session.startedAt)
-                    : Session.hasNode ? Session.node.name : Session.routeMode === "direct" ? I18n.t("直连模式") : I18n.t("请先选择节点")
+                    : Session.targetName !== "" ? Session.targetName : Session.routeMode === "direct" ? I18n.t("直连模式") : I18n.t("请先选择节点")
                 color: main.color
                 opacity: 0.85
                 font.pixelSize: Theme.fsSmall

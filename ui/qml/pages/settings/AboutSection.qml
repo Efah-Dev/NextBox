@@ -1,16 +1,23 @@
 import QtQuick
 import NextBox
 
-// 关于: what this is and where to find it, the versions of NextBox and of
-// the core with what the last check found, where its files are, and the
-// components it is made of.
+// 关于: what this is, its version and whether there is a newer one; the
+// parts it runs as (the program, the proxy core, the service) with their
+// versions and state; where to find it; where its files are and what it is
+// made of.
 Column {
     id: root
     spacing: 14
     property var core: null
     property var update: null
     property bool checking: false
-    Component.onCompleted: if (!AppInfo.mock) Api.getCoreInfo().then(i => core = i, function () {})
+    property var service: null
+    Component.onCompleted: {
+        if (AppInfo.mock) { core = { found: true, version: "1.15.0-beta.1", edition: "1.0.0", environment: "go1.26 windows/amd64" }; service = { installed: true, running: true, usable: true, version: AppInfo.version }; return }
+        Api.getCoreInfo().then(i => core = i, function () {})
+        Api.getServiceInfo().then(i => service = i, function () {})
+    }
+    function probe(what) { if (what === "licenses") licenseDialog.open() }
     function check() {
         checking = true
         Api.checkUpdate().then(function (u) { checking = false; update = u; if (u.app.hasUpdate) { Session.updateInfo = u.app; Session.updateWanted() } }, function (e) { checking = false; Session.fail(e) })
@@ -24,21 +31,20 @@ Column {
         { label: I18n.t("问题反馈"), url: "https://github.com/Efah-Dev/NextBox/issues", icon: "info" },
         { label: I18n.t("更新日志"), url: "https://github.com/Efah-Dev/NextBox/releases", icon: "logs" }
     ]
-    readonly property var versions: [
-        { name: "NextBox", what: I18n.t("客户端"), current: AppInfo.version, channel: "beta", status: status(update ? update.app : null), latest: update ? update.app.latest : "", url: update ? update.app.url : "", own: true },
-        { name: I18n.t("内核进程"), what: "NextBox.exe", current: AppInfo.mock ? I18n.t("模拟数据") : Core.connected ? Core.version : I18n.t("未连接"), channel: "", status: "", latest: "", url: "", own: false },
-        // the proxy core comes with NextBox and is updated with it: its own version, and the sing-box it is based on
-        { name: "NextBox-core", what: I18n.t("代理内核"), current: core && core.found ? (core.edition ? core.edition + " · sing-box " + core.version : "sing-box " + core.version) : core ? "" : "…", channel: "",
-          status: "", latest: "", url: "", own: false },
-        { name: "Qt", what: I18n.t("界面框架"), current: AppInfo.qtVersion, channel: "", status: "", latest: "", url: "", own: false }
+    // the state of the last check, in one line
+    readonly property string checkState: !update ? "" : status(update.app)
+    readonly property string coreLine: !core ? "" : !core.found ? I18n.t("没有找到代理内核") : core.edition ? I18n.tf("内核 NextBox-core {0}（基于 sing-box {1}）", core.edition, core.version) : I18n.tf("内核 sing-box {0}", core.version)
+    readonly property var components: [
+        { name: "NextBox", what: I18n.t("主程序"), version: AppInfo.version,
+          state: checkState === "new" ? I18n.tf("有新版本 {0}", update.app.latest) : checkState === "latest" ? I18n.t("最新") : checkState === "failed" ? I18n.t("未能检查") : "",
+          tone: checkState === "new" ? "accent" : checkState === "latest" ? "good" : checkState === "failed" ? "mid" : "" },
+        { name: "NextBox-core", what: I18n.t("代理内核，随 NextBox 一起更新"), version: core && core.found ? (core.edition || core.version) : "",
+          state: !core ? "" : core.found ? I18n.t("已就绪") : I18n.t("未找到"), tone: !core ? "" : core.found ? "good" : "bad" },
+        { name: I18n.t("NextBox 服务"), what: I18n.t("TUN 模式用的系统服务"), version: service && service.installed ? service.version || "" : "",
+          state: !service ? "" : !service.installed ? I18n.t("未安装") : service.problem === "outdated" ? I18n.t("需要更新") : service.problem === "stopped" ? I18n.t("没有运行") : service.problem ? I18n.t("不可用") : I18n.t("运行中"),
+          tone: !service || !service.installed ? "" : service.problem ? "mid" : "good" }
     ]
-    readonly property var coreTags: core && core.tags ? String(core.tags).split(",").map(s => s.trim()).filter(s => s) : []
-    readonly property var runtime: [
-        { label: I18n.t("数据目录"), value: Session.dataDir, open: "data" },
-        { label: I18n.t("内核位置"), value: Session.corePath, open: "core" },
-        { label: I18n.t("运行权限"), value: Session.elevated ? I18n.t("管理员") : I18n.t("普通用户"), open: "" },
-        { label: I18n.t("服务模式"), value: Session.serviceReady ? I18n.t("已安装，可用于 TUN 模式") : I18n.t("未安装"), open: "" }
-    ]
+    function ink(tone) { return tone === "good" ? Theme.good : tone === "bad" ? Theme.bad : tone === "mid" ? Theme.mid : tone === "accent" ? Theme.accent : Theme.text3 }
     readonly property var parts: [
         { name: "NextBox-core", what: I18n.t("代理内核"), license: "GPL-3.0", url: "https://github.com/Efah-Dev/NextBox-core" },
         { name: "sing-box", what: I18n.t("内核源自"), license: "GPL-3.0", url: "https://github.com/SagerNet/sing-box" },
@@ -51,235 +57,189 @@ Column {
         { name: "go-winio", what: I18n.t("命名管道"), license: "MIT", url: "https://github.com/microsoft/go-winio" }
     ]
 
-    // ---- what it is
+    // ---- what it is, and whether there is a newer one
     NextboxCard {
         width: parent.width; height: implicitHeight
-        Column {
+        Item {
             width: parent.width
-            spacing: 14
-            Item {
-                width: parent.width
-                height: Math.max(54, who.height)
-                Rectangle {
-                    id: logo
-                    width: 54; height: 54; radius: 15
-                    color: Theme.white
-                    border.width: 1
-                    border.color: Theme.accentLine
-                    Image { anchors.centerIn: parent; width: 34; height: 34; sourceSize: Qt.size(68, 68); source: "qrc:/qt/qml/NextBox/assets/paw.svg" }
+            height: Math.max(64, who.height, side.height)
+            Rectangle {
+                id: logo
+                width: 64; height: 64; radius: 18
+                anchors.verticalCenter: parent.verticalCenter
+                color: Theme.white
+                border.width: 1
+                border.color: Theme.accentLine
+                Image { anchors.centerIn: parent; width: 40; height: 40; sourceSize: Qt.size(80, 80); source: "qrc:/qt/qml/NextBox/assets/paw.svg" }
+            }
+            Column {
+                id: who
+                anchors { left: logo.right; leftMargin: 16; right: side.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 4
+                Row {
+                    spacing: 8
+                    NextboxText { text: "NextBox"; font.pixelSize: 20; font.weight: Font.Bold }
+                    NextboxText { anchors.baseline: parent.children[0].baseline; text: AppInfo.version; color: Theme.text3; font.pixelSize: Theme.fsTitle; font.weight: Theme.semiBold }
                 }
-                Column {
-                    id: who
-                    anchors { left: logo.right; leftMargin: 14; right: checkButton.left; rightMargin: 12 }
-                    spacing: 6
-                    Row {
-                        spacing: 8
-                        NextboxText { text: "NextBox"; font.pixelSize: 20; font.weight: Font.Bold }
-                        NextboxBadge { anchors.verticalCenter: parent.verticalCenter; text: "v" + AppInfo.version }
-                    }
-                    NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; text: I18n.t("基于 NekoBox for PC（nekoray）修改而来的代理客户端，内核采用 sing-box。") }
-                    Flow {
-                        width: parent.width
-                        spacing: 6
-                        Repeater {
-                            model: root.links
-                            NextboxPressable {
-                                id: chip
-                                required property var modelData
-                                width: chipRow.implicitWidth + 18; height: 26
-                                pressScale: 0.97
-                                Accessible.role: Accessible.Link
-                                Accessible.name: modelData.label
-                                Accessible.description: modelData.url
-                                onClicked: Api.openURL(chip.modelData.url)
-                                Rectangle { anchors.fill: parent; radius: 13; color: chip.hovered ? Theme.accentSoft : Theme.fill; Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                                Row {
-                                    id: chipRow
-                                    anchors.centerIn: parent
-                                    spacing: 5
-                                    NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: chip.modelData.icon; size: 13; color: chip.hovered ? Theme.accent : Theme.text2 }
-                                    NextboxText { text: chip.modelData.label; color: chip.hovered ? Theme.accent : Theme.text2; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
-                                }
-                            }
-                        }
-                    }
+                NextboxText { width: parent.width; elide: Text.ElideRight; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: root.coreLine; visible: text !== "" }
+                NextboxText {
+                    id: stateLine
+                    width: parent.width; wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold
+                    font.underline: root.checkState === "new" && stateHover.hovered
+                    color: root.checking ? Theme.text3 : root.ink(root.checkState === "new" ? "accent" : root.checkState === "latest" ? "good" : root.checkState === "failed" ? "mid" : "")
+                    text: root.checking ? I18n.t("正在检查…") : root.checkState === "new" ? I18n.tf("发现新版本 {0}", root.update.app.latest) + " ›" : root.checkState === "latest" ? I18n.t("已是最新版本")
+                        : root.checkState === "failed" ? I18n.t("未能获取最新版本") : Session.settings.updateMode === "off" ? I18n.t("没有开启自动检查，可以手动检查更新") : I18n.t("每天自动检查一次，有新版本时询问是否下载")
+                    HoverHandler { id: stateHover; enabled: root.checkState === "new"; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { enabled: root.checkState === "new"; onTapped: Session.updateWanted() }
                 }
+            }
+            Column {
+                id: side
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: 10
                 NextboxButton {
-                    id: checkButton
                     anchors.right: parent.right
                     kind: "primary"; icon: "refresh"
                     enabled: !root.checking
                     text: root.checking ? I18n.t("正在检查…") : I18n.t("检查更新")
                     onClicked: root.check()
                 }
-            }
-            Rectangle { width: parent.width; height: 1; color: Theme.line }
-            Item {
-                width: parent.width; height: 30
                 Row {
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 10
-                    NextboxText { text: I18n.t("自动检查更新") }
-                    NextboxText { anchors.baseline: parent.children[0].baseline; text: I18n.t("每天检查一次，有新版本时询问是否下载"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
-                }
-                NextboxSwitch {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    checked: Session.settings.updateMode !== "off"
-                    Accessible.name: I18n.t("自动检查更新")
-                    onToggled: on => Session.patch({ updateMode: on ? "" : "off" })
-                }
-            }
-        }
-    }
-
-    // ---- versions, and where its files are
-    Row {
-        width: parent.width
-        spacing: 14
-        NextboxCard {
-            title: I18n.t("版本")
-            width: (parent.width - 14) / 2; height: Math.max(implicitHeight, placeCard.implicitHeight)
-            index: 1
-            Column {
-                width: parent.width
-                Repeater {
-                    model: root.versions
-                    Item {
-                        id: ver
-                        required property var modelData
-                        required property int index
-                        width: parent.width; height: 44
-                        Column {
-                            anchors.verticalCenter: parent.verticalCenter
-                            NextboxText { text: ver.modelData.name; font.weight: Theme.semiBold }
-                            NextboxText { text: ver.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsFaint }
-                        }
-                        Column {
-                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            spacing: 2
-                            Row {
-                                anchors.right: parent.right
-                                spacing: 6
-                                NextboxText { text: ver.modelData.current || I18n.t("未找到"); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall }
-                                NextboxBadge { visible: ver.modelData.channel !== ""; anchors.verticalCenter: parent.verticalCenter; text: ver.modelData.channel; tone: ver.modelData.channel === "stable" ? "plain" : "mid" }
-                            }
-                            NextboxText {
-                                anchors.right: parent.right
-                                visible: text !== ""
-                                font.pixelSize: Theme.fsFaint
-                                font.underline: ver.modelData.status === "new" && newHover.hovered
-                                color: ver.modelData.status === "new" ? Theme.accent : ver.modelData.status === "latest" ? Theme.good : ver.modelData.status === "failed" ? Theme.mid : Theme.text3
-                                text: ver.modelData.status === "new" ? I18n.tf("发现新版本 {0}", ver.modelData.latest) + " ›" : ver.modelData.status === "latest" ? "✓ " + I18n.t("已是最新版本")
-                                    : ver.modelData.status === "failed" ? I18n.t("未能获取最新版本") : (ver.modelData.own || ver.modelData.name === "sing-box") && ver.modelData.current ? I18n.t("尚未检查") : ""
-                                HoverHandler { id: newHover; enabled: ver.modelData.status === "new"; cursorShape: Qt.PointingHandCursor }
-                                TapHandler { enabled: ver.modelData.status === "new"; onTapped: { if (ver.modelData.own) Session.updateWanted(); else Api.openURL(ver.modelData.url) } }
-                            }
-                        }
-                        Rectangle { visible: ver.index > 0; width: parent.width; height: 1; color: Theme.line }
-                    }
-                }
-                Item {
-                    visible: !!root.core && !!root.core.environment
-                    width: parent.width; height: visible ? 36 : 0
-                    Rectangle { width: parent.width; height: 1; color: Theme.line }
-                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("构建环境"); font.weight: Theme.semiBold }
-                    NextboxText { anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: parent.width - 90; horizontalAlignment: Text.AlignRight; text: root.core ? root.core.environment || "" : ""; color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint }
-                }
-                Flow {
-                    visible: root.coreTags.length > 0
-                    width: parent.width
-                    topPadding: 6
-                    spacing: 4
-                    Repeater {
-                        model: root.coreTags
-                        Rectangle {
-                            required property string modelData
-                            width: tagText.implicitWidth + 10; height: 18; radius: 5
-                            color: Theme.fill
-                            NextboxText { id: tagText; anchors.centerIn: parent; text: parent.modelData; color: Theme.text3; font.family: Theme.mono; font.pixelSize: 10 }
-                        }
-                    }
-                }
-            }
-        }
-        NextboxCard {
-            id: placeCard
-            title: I18n.t("运行环境")
-            width: (parent.width - 14) / 2; height: Math.max(implicitHeight, parent.children[0].implicitHeight)
-            index: 2
-            Column {
-                width: parent.width
-                Repeater {
-                    model: root.runtime
-                    Item {
-                        id: env
-                        required property var modelData
-                        required property int index
-                        width: parent.width; height: 44
-                        Rectangle { visible: env.index > 0; width: parent.width; height: 1; color: Theme.line }
-                        NextboxText { id: envLabel; anchors.verticalCenter: parent.verticalCenter; text: env.modelData.label; font.weight: Theme.semiBold }
-                        NextboxText {
-                            anchors { left: envLabel.right; leftMargin: 12; right: envOpen.visible ? envOpen.left : parent.right; rightMargin: envOpen.visible ? 4 : 0; verticalCenter: parent.verticalCenter }
-                            horizontalAlignment: Text.AlignRight
-                            elide: Text.ElideMiddle
-                            text: env.modelData.value || "—"
-                            color: Theme.text2
-                            font.family: env.modelData.open ? Theme.monoFor(text) : Theme.font; font.pixelSize: Theme.fsSmall
-                        }
-                        NextboxButton {
-                            id: envOpen
-                            visible: env.modelData.open !== ""
-                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            kind: "ghost"; small: true; icon: "folder"; iconSize: 14
-                            Accessible.name: I18n.t("打开文件夹")
-                            onClicked: { if (env.modelData.open === "data") Session.openDataDir(); else Api.openCoreDir().catch(Session.fail) }
-                        }
+                    anchors.right: parent.right
+                    spacing: 8
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自动检查"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                    NextboxSwitch {
+                        checked: Session.settings.updateMode !== "off"
+                        Accessible.name: I18n.t("自动检查更新")
+                        onToggled: on => Session.patch({ updateMode: on ? "" : "off" })
                     }
                 }
             }
         }
     }
 
-    // ---- what it is made of
+    // ---- the parts it runs as
     NextboxCard {
-        title: I18n.t("组件与许可")
+        title: I18n.t("组件")
+        width: parent.width; height: implicitHeight
+        index: 1
+        Column {
+            width: parent.width
+            Repeater {
+                model: root.components
+                Item {
+                    id: comp
+                    required property var modelData
+                    required property int index
+                    width: parent.width; height: 44
+                    Row { visible: comp.index > 0; width: parent.width; clip: true; spacing: 4; Repeater { model: Math.max(0, Math.ceil(comp.width / 8)); Rectangle { width: 4; height: 1; color: Theme.line } } }
+                    NextboxText { id: compName; anchors.verticalCenter: parent.verticalCenter; width: 150; elide: Text.ElideRight; text: comp.modelData.name; font.weight: Theme.semiBold }
+                    NextboxText { anchors { left: compName.right; leftMargin: 8; right: compVersion.left; rightMargin: 12; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; text: comp.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                    NextboxText { id: compVersion; anchors { right: compState.left; rightMargin: 12; verticalCenter: parent.verticalCenter } text: comp.modelData.version || "—"; font.weight: Theme.semiBold }
+                    NextboxText { id: compState; anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: 96; horizontalAlignment: Text.AlignRight; elide: Text.ElideRight; text: comp.modelData.state; color: root.ink(comp.modelData.tone); font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
+                }
+            }
+        }
+    }
+
+    // ---- where to find it
+    NextboxCard {
+        title: I18n.t("链接")
+        width: parent.width; height: implicitHeight
+        index: 2
+        Row {
+            id: linkRow
+            width: parent.width
+            spacing: 10
+            Repeater {
+                model: root.links
+                NextboxPressable {
+                    id: link
+                    required property var modelData
+                    width: (linkRow.width - 10 * (root.links.length - 1)) / root.links.length; height: 40
+                    pressScale: 0.98
+                    Accessible.role: Accessible.Link
+                    Accessible.name: modelData.label
+                    Accessible.description: modelData.url
+                    onClicked: Api.openURL(link.modelData.url)
+                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm + 2; color: link.hovered ? Theme.accentSoft : Theme.cardSolid; border.width: 1; border.color: link.hovered ? Theme.accentLine : Theme.inputBorder; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: link.modelData.icon; size: 14; color: link.hovered ? Theme.accent : Theme.text2 }
+                        NextboxText { width: Math.min(implicitWidth, link.width - 36); elide: Text.ElideRight; text: link.modelData.label; color: link.hovered ? Theme.accent : Theme.text; font.weight: Theme.semiBold }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- where its files are, and what it is made of
+    NextboxCard {
+        title: I18n.t("运行环境")
         width: parent.width; height: implicitHeight
         index: 3
         Column {
             width: parent.width
-            spacing: 10
-            Grid {
-                id: partGrid
-                width: parent.width
-                columns: 2
-                columnSpacing: 10
-                rowSpacing: 8
-                Repeater {
-                    model: root.parts
-                    NextboxPressable {
-                        id: part
-                        required property var modelData
-                        width: (partGrid.width - 10) / 2; height: 46
-                        pressScale: 0.99
-                        Accessible.role: Accessible.Link
-                        Accessible.name: modelData.name
-                        Accessible.description: modelData.url
-                        onClicked: Api.openURL(part.modelData.url)
-                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: part.hovered ? Theme.accentSoft : Theme.fill; Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                        Column {
-                            x: 12; anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - 24 - lic.width - 8
-                            NextboxText { width: parent.width; text: part.modelData.name; font.weight: Theme.semiBold }
-                            NextboxText { width: parent.width; text: part.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsFaint }
-                        }
-                        NextboxBadge { id: lic; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: part.modelData.license; tone: "plain" }
+            NextboxSettingRow {
+                label: I18n.t("数据目录"); hint: Session.dataDir || "—"
+                NextboxButton { icon: "folder"; text: I18n.t("打开"); onClicked: Session.openDataDir() }
+            }
+            NextboxSettingRow {
+                label: I18n.t("内核位置"); hint: Session.corePath || "—"
+                NextboxButton { icon: "folder"; text: I18n.t("打开"); onClicked: Api.openCoreDir().catch(Session.fail) }
+            }
+            NextboxSettingRow {
+                label: I18n.t("运行权限")
+                hint: (Session.elevated ? I18n.t("管理员") : I18n.t("普通用户")) + " · " + (Session.serviceReady ? I18n.t("TUN 模式通过 NextBox 服务运行") : Session.elevated ? I18n.t("TUN 模式由本程序直接运行") : I18n.t("TUN 模式需要先安装 NextBox 服务，或以管理员身份运行"))
+            }
+            NextboxSettingRow {
+                label: I18n.t("开源许可"); last: true
+                hint: I18n.t("NextBox 以 GPL-3.0-or-later 协议开源；用到的第三方组件见列表")
+                NextboxButton { text: I18n.t("查看"); onClicked: licenseDialog.open() }
+            }
+        }
+    }
+
+    NextboxDialog {
+        id: licenseDialog
+        width: 600
+        title: I18n.t("组件与许可")
+        confirmText: I18n.t("关闭")
+        cancelText: ""
+        onConfirmed: close()
+        Grid {
+            id: partGrid
+            width: parent.width
+            columns: 2
+            columnSpacing: 10
+            rowSpacing: 8
+            Repeater {
+                model: root.parts
+                NextboxPressable {
+                    id: part
+                    required property var modelData
+                    width: (partGrid.width - 10) / 2; height: 46
+                    pressScale: 0.99
+                    Accessible.role: Accessible.Link
+                    Accessible.name: modelData.name
+                    Accessible.description: modelData.url
+                    onClicked: Api.openURL(part.modelData.url)
+                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: part.hovered ? Theme.accentSoft : Theme.fill; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                    Column {
+                        x: 12; anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 24 - lic.width - 8
+                        NextboxText { width: parent.width; elide: Text.ElideRight; text: part.modelData.name; font.weight: Theme.semiBold }
+                        NextboxText { width: parent.width; elide: Text.ElideRight; text: part.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                     }
+                    NextboxBadge { id: lic; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: part.modelData.license; tone: "plain" }
                 }
             }
-            NextboxText {
-                width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
-                text: I18n.t("NextBox 以 GPL-3.0-or-later 协议开源。所用第三方组件的许可证见程序目录里的 THIRD_PARTY_NOTICES.md。")
-            }
+        }
+        NextboxText {
+            width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
+            text: I18n.t("NextBox 以 GPL-3.0-or-later 协议开源。所用第三方组件的许可证见程序目录里的 THIRD_PARTY_NOTICES.md。") + (root.core && root.core.environment ? "\n" + I18n.t("构建环境") + "  Qt " + AppInfo.qtVersion + " · " + root.core.environment : "")
         }
     }
 }

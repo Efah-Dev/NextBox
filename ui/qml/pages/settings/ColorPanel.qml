@@ -1,20 +1,25 @@
 import QtQuick
 import NextBox
 
-// The colour panel of 主题色 (frontend/src/views/settings/ColorPanel.vue):
-// a square for saturation and brightness, a bar for the hue, the HEX value,
-// and a check that white text stays readable on the colour. The colour
-// follows while it is dragged (moved); it is kept when the drag ends or a
-// HEX value is typed (settled).
+// The editor of 主题色 for a colour of one's own (or two): a square for
+// saturation and brightness and a bar for the hue on the left; on the right
+// which of the two colours is being changed, its HEX value, what the choice
+// looks like in use, and whether white text stays readable on it. The whole
+// interface follows while a colour is dragged (preview); nothing is kept
+// until 应用, and 取消 puts back what was there.
 Rectangle {
     id: root
-    property string value: "#F472B6"
-    signal moved(string hex)
-    signal settled(string hex)
-    signal done()
+    property bool duo: false
+    // which colour the square and the bar change: "main" or "second"
+    property string which: "main"
+    property string draftMain: "#F472B6"
+    property string draftSecond: "#60A5FA"
+    signal preview(string main, string second)
+    signal apply(string main, string second)
+    signal cancel()
 
     implicitWidth: 460
-    implicitHeight: 14 + 150 + 12 + 12 + 14
+    implicitHeight: 14 + side.implicitHeight + 14
     radius: 10
     color: Theme.fill
     border.width: 1
@@ -35,21 +40,44 @@ Rectangle {
         val = c.hsvValue
         return true
     }
-    onValueChanged: if (String(value).toUpperCase() !== currentHex) { load(value); hexField.text = currentHex }
-    Component.onCompleted: { load(value); hexField.text = currentHex }
+    // the editor opens on these colours
+    function open(main, second, pick) {
+        draftMain = String(main).toUpperCase()
+        draftSecond = String(second).toUpperCase()
+        which = duo && pick === "second" ? "second" : "main"
+        load(which === "second" ? draftSecond : draftMain)
+        hexField.text = currentHex
+    }
+    function choose(w) {
+        which = w
+        load(w === "second" ? draftSecond : draftMain)
+        hexField.text = currentHex
+    }
+    // the colour in the square goes into the one being changed, and the interface follows
+    function take() {
+        if (which === "second") draftSecond = currentHex; else draftMain = currentHex
+        preview(draftMain, draftSecond)
+    }
+    function drag() { hexField.text = currentHex; take() }
 
     // white text on the colour (buttons, badges) needs a contrast of about 3
     function lin(x) { return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4) }
     function contrastOf(c) { return 1.05 / (0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b) + 0.05) }
-    readonly property real contrast: contrastOf(current)
-    function darken() {
-        var s = Math.max(sat, 0.55), v = val
-        while (v > 0.2 && contrastOf(Qt.hsva(hue / 360, s, v, 1)) < 3.2) v -= 0.02
-        sat = s; val = v
-        hexField.text = currentHex
-        settled(currentHex)
+    readonly property real contrast: duo ? Math.min(contrastOf(Qt.color(draftMain)), contrastOf(Qt.color(draftSecond))) : contrastOf(Qt.color(draftMain))
+    function darker(hex) {
+        var c = Qt.color(hex)
+        if (contrastOf(c) >= 3) return hex
+        var h = c.hsvHue >= 0 ? c.hsvHue : 0, s = Math.max(c.hsvSaturation, 0.55), v = c.hsvValue
+        while (v > 0.2 && contrastOf(Qt.hsva(h, s, v, 1)) < 3.2) v -= 0.02
+        return hexOf(Qt.hsva(h, s, v, 1))
     }
-    function drag() { hexField.text = currentHex; moved(currentHex) }
+    function darken() {
+        draftMain = darker(draftMain)
+        if (duo) draftSecond = darker(draftSecond)
+        load(which === "second" ? draftSecond : draftMain)
+        hexField.text = currentHex
+        preview(draftMain, draftSecond)
+    }
 
     component Knob: Rectangle {
         width: 14; height: 14; radius: 7
@@ -60,11 +88,11 @@ Rectangle {
     Item {
         id: pad
         x: 14; y: 14
-        width: parent.width - 14 - 14 - 184 - 14
-        height: 174
+        width: Math.min(300, Math.round((parent.width - 42) * 0.46))
+        height: side.implicitHeight
         Rectangle {
             id: sv
-            width: parent.width; height: 150
+            width: parent.width; height: parent.height - 24
             radius: 8
             gradient: Gradient {
                 orientation: Gradient.Horizontal
@@ -93,12 +121,11 @@ Rectangle {
                 }
                 onPressed: m => take(m)
                 onPositionChanged: m => take(m)
-                onReleased: root.settled(root.currentHex)
             }
         }
         Rectangle {
             id: hueBar
-            y: 162
+            y: parent.height - 12
             width: parent.width; height: 12
             radius: 6
             gradient: Gradient {
@@ -121,85 +148,101 @@ Rectangle {
                 function take(m) { root.hue = Math.min(359.9, Math.max(0, (m.x - 8) / hueBar.width * 359.9)); root.drag() }
                 onPressed: m => take(m)
                 onPositionChanged: m => take(m)
-                onReleased: root.settled(root.currentHex)
             }
         }
     }
 
-    // The right side, as tall as the square and the bar beside it: the value
-    // at the top, what the colour looks like in use, whether white text reads
-    // on it, and the two buttons in one line along the bottom.
-    Item {
+    Column {
         id: side
-        anchors { left: pad.right; leftMargin: 14; right: parent.right; rightMargin: 14; top: pad.top; bottom: pad.bottom }
-        Column {
-            width: parent.width
-            spacing: 10
-            Row {
-                width: parent.width
-                spacing: 8
-                Rectangle { width: 32; height: 32; radius: 8; color: root.current; border.width: 1; border.color: Theme.line }
-                NextboxTextField {
-                    id: hexField
-                    width: parent.width - 40
-                    mono: true
-                    Accessible.name: I18n.t("HEX 颜色值")
-                    onEdited: t => { if (root.load(t)) { root.moved(root.currentHex); root.settled(root.currentHex) } }
-                    onCommitted: root.done()
-                }
+        anchors { left: pad.right; leftMargin: 20; right: parent.right; rightMargin: 14 }
+        y: 14
+        spacing: 10
+        // which colour, and its value
+        Item {
+            width: parent.width; height: Theme.control
+            NextboxSegmented {
+                visible: root.duo
+                width: 150
+                value: root.which
+                options: [{ value: "main", label: I18n.t("第一色") }, { value: "second", label: I18n.t("第二色") }]
+                onChosen: v => root.choose(v)
             }
-            // what the colour looks like in use
-            Rectangle {
-                width: parent.width; height: 44
-                radius: 8
-                color: Theme.cardSolid
-                border.width: 1; border.color: Theme.line
+            Rectangle { visible: !root.duo; width: Theme.control; height: Theme.control; radius: 8; color: root.current; border.width: 1; border.color: Theme.line }
+            NextboxTextField {
+                id: hexField
+                anchors.right: parent.right
+                width: 110
+                mono: true
+                Accessible.name: I18n.t("HEX 颜色值")
+                onEdited: t => { if (root.load(t)) root.take() }
+                onCommitted: root.apply(root.draftMain, root.draftSecond)
+            }
+        }
+        // what the choice looks like in use
+        Rectangle {
+            width: parent.width; height: looks.height + 24
+            radius: 8
+            color: Theme.cardSolid
+            border.width: 1; border.color: Theme.line
+            Column {
+                id: looks
+                x: 12; y: 12
+                width: parent.width - 24
+                spacing: 10
+                NextboxText { text: I18n.t("预览"); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
+                Rectangle {
+                    width: parent.width; height: 26; radius: 8
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: root.draftMain }
+                        GradientStop { position: 1; color: root.duo ? root.draftSecond : root.draftMain }
+                    }
+                }
                 Row {
-                    anchors.centerIn: parent
                     spacing: 10
                     Rectangle {
-                        width: 50; height: 24; radius: 7; color: root.current; anchors.verticalCenter: parent.verticalCenter
+                        width: 54; height: 26; radius: 7; anchors.verticalCenter: parent.verticalCenter
+                        gradient: Gradient {
+                            orientation: Gradient.Horizontal
+                            GradientStop { position: 0; color: root.draftMain }
+                            GradientStop { position: 1; color: root.duo ? root.draftSecond : root.draftMain }
+                        }
                         NextboxText { anchors.centerIn: parent; text: I18n.t("连接"); color: "#ffffff"; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
                     }
                     Rectangle {
                         width: tag.width + 14; height: 20; radius: 10; anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.mix(root.current, Theme.cardSolid, 0.14)
-                        NextboxText { id: tag; anchors.centerIn: parent; text: "VLESS"; color: root.current; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold }
+                        color: Theme.mix(root.draftMain, Theme.cardSolid, 0.14)
+                        NextboxText { id: tag; anchors.centerIn: parent; text: "VLESS"; color: root.draftMain; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold }
                     }
                     Rectangle {
-                        width: 30; height: 17; radius: 9; color: root.current; anchors.verticalCenter: parent.verticalCenter
+                        width: 30; height: 17; radius: 9; color: root.draftMain; anchors.verticalCenter: parent.verticalCenter
                         Rectangle { x: 15; y: 2; width: 13; height: 13; radius: 7; color: "#ffffff" }
                     }
-                }
-            }
-            Row {
-                width: parent.width
-                spacing: 6
-                NextboxIcon { id: mark; y: 2; name: root.contrast >= 3 ? "check" : "warn"; size: 13; color: root.contrast >= 3 ? Theme.good : Theme.mid }
-                NextboxText {
-                    width: parent.width - mark.width - 6
-                    text: root.contrast >= 3 ? I18n.t("文字清晰可读") : I18n.t("颜色偏浅，按钮上的白字会看不清")
-                    color: root.contrast >= 3 ? Theme.good : Theme.text2
-                    font.pixelSize: Theme.fsFaint
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 2
-                    lineHeight: 1.2
+                    NextboxText { text: I18n.t("选中的文字"); color: root.draftMain; font.weight: Theme.semiBold; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
         }
-        NextboxButton {
-            visible: root.contrast < 3
-            anchors { left: parent.left; bottom: parent.bottom }
-            small: true
-            text: I18n.t("自动加深")
-            onClicked: root.darken()
+        // whether white text reads on it
+        Item {
+            width: parent.width
+            height: Math.max(Theme.controlSm, note.height)
+            NextboxIcon { id: mark; anchors.verticalCenter: parent.verticalCenter; name: root.contrast >= 3 ? "check" : "warn"; size: 14; color: root.contrast >= 3 ? Theme.good : Theme.mid }
+            NextboxText {
+                id: note
+                anchors { left: mark.right; leftMargin: 6; right: deepen.visible ? deepen.left : parent.right; rightMargin: deepen.visible ? 8 : 0; verticalCenter: parent.verticalCenter }
+                text: root.contrast >= 3 ? I18n.t("文字清晰可读") : I18n.t("颜色偏浅，按钮上的白字会看不清")
+                color: root.contrast >= 3 ? Theme.good : Theme.mid
+                font.pixelSize: Theme.fsSmall
+                wrapMode: Text.Wrap
+                lineHeight: 1.2
+            }
+            NextboxButton { id: deepen; visible: root.contrast < 3; anchors { right: parent.right; verticalCenter: parent.verticalCenter } small: true; text: I18n.t("自动加深"); onClicked: root.darken() }
         }
-        NextboxButton {
-            anchors { right: parent.right; bottom: parent.bottom }
-            kind: "primary"
-            small: true
-            text: I18n.t("完成")
-            onClicked: root.done()
+        Row {
+            anchors.right: parent.right
+            spacing: 8
+            NextboxButton { small: true; text: I18n.t("取消"); onClicked: root.cancel() }
+            NextboxButton { small: true; kind: "primary"; text: I18n.t("应用"); onClicked: root.apply(root.draftMain, root.draftSecond) }
         }
     }
 }

@@ -57,6 +57,10 @@ func Open(dir string) (*Store, error) {
 	if err := readJSON(filepath.Join(dir, "settings.json"), &s.settings); errors.Is(err, os.ErrNotExist) {
 		s.settings.ThemeScale = ThemeScale
 		s.settings.RouteView = "cards" // a new install; older ones keep what they showed
+		// 3.0: a new installation starts with the two colours (pink to blue). Not in
+		// DefaultSettings: a settings file of a one-colour theme does not name the
+		// style at all, and must stay one colour.
+		s.settings.ThemeStyle = "duo"
 	} else if err != nil {
 		return nil, err
 	}

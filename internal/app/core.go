@@ -45,7 +45,8 @@ func RunCore(o CoreOptions) error {
 	a.leaveOldLayout()
 	a.startup(ctx)
 	go srv.Serve()
-	if !o.Minimised && !o.NoWindow {
+	// started by Windows: the window opens only when the user asked for that (设置 → 启动)
+	if (!o.Minimised || a.store.Settings().AutoStartShow) && !o.NoWindow {
 		a.shell.Show(false)
 	}
 	<-ctx.Done()

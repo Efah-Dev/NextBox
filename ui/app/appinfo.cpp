@@ -1,4 +1,5 @@
 #include "appinfo.h"
+#include <QFile>
 
 #include <QClipboard>
 #include <QDateTime>
@@ -41,6 +42,21 @@ AppInfo::AppInfo(QObject *parent) : QObject(parent)
 }
 
 QString AppInfo::version() const { return QStringLiteral(NEXTBOX_VERSION); }
+
+static QString crashFile;
+void AppInfo::setCrashFile(const QString &path) { crashFile = path; }
+QString AppInfo::takeCrash()
+{
+    if (crashFile.isEmpty())
+        return {};
+    QFile f(crashFile);
+    if (!f.open(QIODevice::ReadOnly))
+        return {};
+    const QString text = QString::fromUtf8(f.read(8000)).trimmed();
+    f.close();
+    f.remove();
+    return text;
+}
 QString AppInfo::qtVersion() const { return QString::fromLatin1(qVersion()); }
 
 void AppInfo::attach(QQuickWindow *window, qint64 processStartMs)

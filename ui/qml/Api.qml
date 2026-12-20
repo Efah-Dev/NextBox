@@ -109,6 +109,10 @@ QtObject {
     // ClearResults(ids: []int64, latency: bool, speed: bool) → int
     function clearResults(ids, latency, speed) { return call("ClearResults", [ids, latency, speed]) }
 
+    // ClearStalls removes every record.
+    // ClearStalls()
+    function clearStalls() { return call("ClearStalls", []) }
+
     // CloseConnection closes one connection, or all of them when id is empty.
     // CloseConnection(id: string)
     function closeConnection(id) { return call("CloseConnection", [id]) }
@@ -161,12 +165,20 @@ QtObject {
     // Disconnect()
     function disconnect() { return call("Disconnect", []) }
 
+    // DismissStall puts the card of the last stall away.
+    // DismissStall()
+    function dismissStall() { return call("DismissStall", []) }
+
     // DownloadUpdate starts downloading the release CheckUpdate found (through the proxy while connected; the page asks first when not connected).
     // DownloadUpdate()
     function downloadUpdate() { return call("DownloadUpdate", []) }
 
     // EditGroup(g: store.Group)
     function editGroup(g) { return call("EditGroup", [g]) }
+
+    // ErrorReport makes the same kind of report for an error the user wants to tell about (报告问题 on an error message): the message, and the last log lines, redacted.
+    // ErrorReport(what: string) → app.CrashReport
+    function errorReport(what) { return call("ErrorReport", [what]) }
 
     // ExportBackup asks where to save and writes the backup.
     // ExportBackup(o: app.BackupOptions) → string
@@ -183,6 +195,10 @@ QtObject {
     // ExportLinks returns the share links of the given nodes, one per line.
     // ExportLinks(ids: []int64) → string
     function exportLinks(ids) { return call("ExportLinks", [ids]) }
+
+    // ExportStallDiagnostics writes the diagnostics package with the record id in it, and the core's tasks of that time when they were taken.
+    // ExportStallDiagnostics(id: string) → string
+    function exportStallDiagnostics(id) { return call("ExportStallDiagnostics", [id]) }
 
     // FindDuplicates lists the nodes of all groups that connect the same way as another one (see store.FindDuplicates), for the confirmation.
     // FindDuplicates() → []store.DupSet
@@ -300,6 +316,10 @@ QtObject {
     // OpenLogDir()
     function openLogDir() { return call("OpenLogDir", []) }
 
+    // OpenProgramDir shows the folder of the program Windows starts (this one).
+    // OpenProgramDir()
+    function openProgramDir() { return call("OpenProgramDir", []) }
+
     // OpenURL(url: string)
     function openURL(url) { return call("OpenURL", [url]) }
 
@@ -350,6 +370,10 @@ QtObject {
     // RootDomain is the part of host that can be registered ("cdn.example.co.uk" → "example.co.uk"), for rules that cover a site with its subdomains; an IP address or a name without a known suffix comes back as it is.
     // RootDomain(host: string) → string
     function rootDomain(host) { return call("RootDomain", [host]) }
+
+    // RuleSetStatus looks at the rule-sets the current settings use.
+    // RuleSetStatus() → app.RuleSetStatus
+    function ruleSetStatus() { return call("RuleSetStatus", []) }
 
     // RunningPrograms lists the programs running now, for the program rules.
     // RunningPrograms() → []sys.RunningProgram
@@ -410,8 +434,28 @@ QtObject {
     // SortGroup(groupID: int64, by: string, dir: string)
     function sortGroup(groupID, by, dir) { return call("SortGroup", [groupID, by, dir]) }
 
+    // StallRecord is one of them in full.
+    // StallRecord(id: string, keepHosts: bool) → *stall.Record
+    function stallRecord(id, keepHosts) { return call("StallRecord", [id, keepHosts]) }
+
+    // StallRecords lists the stalls kept, the newest first.
+    // StallRecords() → []stall.Brief
+    function stallRecords() { return call("StallRecords", []) }
+
+    // StallReport words the record id; the sites its log lines name stay only when keepHosts is set.
+    // StallReport(id: string, keepHosts: bool) → app.StallReportText
+    function stallReport(id, keepHosts) { return call("StallReport", [id, keepHosts]) }
+
+    // StallState is the stall going on, and the last one whose card is not put away.
+    // StallState() → stall.State
+    function stallState() { return call("StallState", []) }
+
     // StopTest()
     function stopTest() { return call("StopTest", []) }
+
+    // TakeCrash returns the serious error that has not been shown yet, once.
+    // TakeCrash() → *app.CrashReport
+    function takeCrash() { return call("TakeCrash", []) }
 
     // TakeUpdated returns, once, what the page shows after an update; nil otherwise.
     // TakeUpdated() → *app.Updated

@@ -104,4 +104,51 @@ QtObject {
         }
         history = h
     }
+    // sample log lines: the levels, and where a connection went
+    // what the stall monitor keeps (internal/stall), for the pages that show it
+    readonly property var stallRecord: ({
+        id: "20261220-211408", start: 1797772448, end: 1797772490, seconds: 42, dur: "42 秒", verdict: "node", label: "节点无响应",
+        text: "直连正常，别的节点也正常，只有当前节点连不上。可以换个节点，或者联系机场。", pending: 14, snapshot: false,
+        info: { app: "3.0.0", core: "NextBox-core 1.0.0", os: "Windows 11 build 26100", mode: "TUN 模式", route: "规则分流", nodeType: "vless · reality", nodeName: "Los Angeles 01", network: "", since: 1797760900 },
+        probes: "2222112122100000000000000111111111".split("").map((s, i) => ({ at: 1797772388 + i * 4, s: +s })),
+        checks: [
+            { kind: "core", ok: true, ms: 4, label: "内核控制接口", result: "有回应 · 4 ms" },
+            { kind: "direct", ok: true, ms: 38, label: "不走代理，直接探测", result: "正常 · 38 ms" },
+            { kind: "node", ok: false, label: "当前节点（新开一条连接）", result: "不通", err: "超时" },
+            { kind: "other", ok: true, ms: 211, label: "换一个节点", result: "正常 · 211 ms" },
+            { kind: "dns", ok: true, ms: 21, label: "域名解析", result: "正常 · 21 ms" },
+            { kind: "path", ok: false, label: "对照结束时经过代理", result: "不通", err: "超时" }
+        ],
+        notes: [],
+        logs: [
+            "21:14:02 INFO outbound/vless[<name-1>]: outbound connection to ●●●.com:443",
+            "21:14:08 [GUI] 断流监控：14 条连接一直没有收到数据，开始探测",
+            "21:14:11 [GUI] 断流监控：探测 #1 失败：超时",
+            "21:14:12 ERROR connection: open connection to ●●●.com:443 using outbound/vless[<name-1>]: dial tcp <node-1>:443: i/o timeout",
+            "21:14:15 [GUI] 断流监控：探测 #2 失败：超时",
+            "21:14:19 [GUI] 断流监控：探测 #3 失败：超时",
+            "21:14:19 [GUI] 断流监控：记为断流，开始对照",
+            "21:14:25 [GUI] 断流监控：对照：不走代理，直接探测 · 正常 · 38 ms",
+            "21:14:25 [GUI] 断流监控：对照：换一个节点 · 正常 · 211 ms",
+            "21:14:50 [GUI] 断流监控：已恢复，断流 42 秒"
+        ]
+    })
+    readonly property var stalls: [
+        { id: "20261220-223140", start: 1797777100, end: 1797777225, seconds: 125, dur: "2 分 05 秒", verdict: "core", label: "内核无响应", text: "内核没有回应控制接口。这多半是程序的问题，请反馈给我们。已经存下内核当时的运行快照。" },
+        { id: "20261220-211408", start: 1797772448, end: 1797772490, seconds: 42, dur: "42 秒", verdict: "node", label: "节点无响应", text: "直连正常，别的节点也正常，只有当前节点连不上。可以换个节点，或者联系机场。" },
+        { id: "20261219-090217", start: 1797642137, end: 1797642153, seconds: 16, dur: "16 秒", verdict: "net", label: "本地网络", text: "不走代理也连不上：是这台设备的网络断了，和节点、NextBox 都没有关系。" },
+        { id: "20261218-234010", start: 1797608410, end: 1797608441, seconds: 31, dur: "31 秒", verdict: "dns", label: "DNS 解析", text: "节点是通的，域名解析却没有回应：多半是 DNS 设置的问题。" }
+    ]
+    readonly property var logs: [
+        "20:41:02 [GUI] 已连接：Tokyo 01",
+        "+0800 2026-12-20 20:41:02 INFO outbound/vless[Tokyo 01]: outbound connection to www.youtube.com:443",
+        "+0800 2026-12-20 20:41:02 INFO outbound/direct[direct]: outbound connection to mmbiz.qpic.cn:443",
+        "+0800 2026-12-20 20:41:03 INFO router: rejected connection to ads.example.net:443",
+        "+0800 2026-12-20 20:41:05 WARN outbound/hysteria2[Los Angeles 02]: connection to api.example.org:443 is slow: handshake took 2.8s",
+        "+0800 2026-12-20 20:41:09 ERROR outbound/vless[Tokyo 01]: connection to rr3.googlevideo.com:443 failed: i/o timeout",
+        "20:41:10 [GUI] 已切换到节点 Hong Kong 02",
+        "+0800 2026-12-20 20:41:12 INFO outbound/vmess[Hong Kong 02]: outbound connection to github.com:443",
+        "+0800 2026-12-20 20:41:15 WARN dns: lookup example.com: timeout, using the next server",
+        "20:41:20 [GUI] 更新订阅失败：示例订阅（HTTP 502）"
+    ]
 }

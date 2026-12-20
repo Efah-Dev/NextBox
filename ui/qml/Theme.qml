@@ -26,6 +26,13 @@ QtObject {
     property bool mica: false
     // cards, menus and dialogs of clear glass (设置 → 外观); off: opaque
     property bool glassOn: true
+    // how clear the glass is (设置 → 外观 → 透明度): 1 nearly solid … 100 clear; 0 = not chosen, shown as 45
+    property int glassLevel: 0
+    readonly property int glassShown: glassLevel > 0 ? Math.min(100, glassLevel) : 45
+    // the tint of a pane (menus, dialogs, messages): never so thin that the text on it is hard to read
+    readonly property real glassPane: !glassOn ? 1 : Math.max(0.5, 0.96 - glassShown * 0.0044 - (dark ? 0.04 : 0))
+    // the tint of a glass card without a background picture (0.22 at 45, as before)
+    readonly property real glassCard: glassShown <= 45 ? 0.60 - 0.38 * (glassShown - 1) / 44 : 0.22 - 0.14 * (glassShown - 45) / 55
     // the window's scene, which glass panes show through (Main.qml sets it)
     property Item backdrop: null
     readonly property var xp: Qt.application.arguments

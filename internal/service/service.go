@@ -31,16 +31,26 @@ import (
 )
 
 const (
-	// The Beta has a service of its own, beside the one of NextBox 2.x: the
-	// two check each other's version and would each ask to replace the other.
-	Name        = "NextBoxBetaService"
-	DisplayName = "NextBox Beta Service"
-	PipeName    = `\\.\pipe\NextBoxBetaService`
+	// The same service as NextBox 2.x had, by name and by folder: installing
+	// it from NextBox 3 replaces that one where it is (see Install), so that
+	// a computer never has two.
+	Name        = "NextBoxService"
+	DisplayName = "NextBox Service"
+	PipeName    = `\\.\pipe\NextBoxService`
 	ExeName     = "NextBoxService.exe"
-	DirName     = "NextBox Beta Service" // under %ProgramFiles%
+	DirName     = "NextBox Service" // under %ProgramFiles%
 	// Protocol is the version of the messages; NextBox only uses a service
-	// that speaks the same one.
-	Protocol = 1
+	// that speaks the same one. 1 was NextBox 2.x, whose service runs the
+	// sing-box in its own folder: NextBox 3 has another core and must not
+	// start it through that service, so it is 2 here although the messages
+	// did not change. A 2.x service is "outdated" until it is installed
+	// again from this program.
+	Protocol = 2
+
+	// What the test versions of NextBox 3 called their service, which stood
+	// beside the one of 2.x. Install and Uninstall take it away.
+	betaName    = "NextBoxBetaService"
+	betaDirName = "NextBox Beta Service"
 )
 
 // Request is a message to the service.

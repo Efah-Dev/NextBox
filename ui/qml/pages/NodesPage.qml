@@ -57,6 +57,9 @@ Item {
     }
 
     readonly property bool grid: Session.settings.nodeView === "grid"
+    // 0 = the list, 1 = the cards; in between while one view gives way to the other
+    property real gridShown: grid ? 1 : 0
+    Behavior on gridShown { NumberAnimation { duration: Motion.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
     readonly property var group: Session.groupList.find(g => g.id === Session.currentGroupId) || null
     function shownProfiles() {
         var q = query.trim().toLowerCase()
@@ -255,12 +258,15 @@ Item {
                 NextboxText { visible: !!root.usage && root.usage.stale !== ""; width: parent.width; text: root.usage ? I18n.tf("流量信息来自 {0}", root.usage.stale) : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
             }
         }
-        Row {
+        // side by side, each half the width; one above the other when the
+        // labels need more than that (in English they do)
+        Item {
             id: sideButtons
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
-            spacing: 8
-            NextboxButton { width: (parent.width - 8) / 2; icon: "plus"; text: I18n.t("新建分组"); onClicked: { groupName.text = ""; groupUrl.text = ""; groupUA.text = ""; groupDialog.rename = null; groupDialog.open(); groupName.input.forceActiveFocus() } }
-            NextboxButton { width: (parent.width - 8) / 2; kind: "primary"; icon: "rss"; text: I18n.t("添加订阅"); onClicked: { subName.text = ""; subUrl.text = ""; subDialog.open(); subUrl.input.forceActiveFocus() } }
+            readonly property bool stacked: Math.max(newGroup.implicitWidth, addSub.implicitWidth) > (width - 8) / 2
+            height: stacked ? newGroup.height + 8 + addSub.height : newGroup.height
+            NextboxButton { id: newGroup; width: sideButtons.stacked ? parent.width : (parent.width - 8) / 2; icon: "plus"; text: I18n.t("新建分组"); onClicked: { groupName.text = ""; groupUrl.text = ""; groupUA.text = ""; groupDialog.rename = null; groupDialog.open(); groupName.input.forceActiveFocus() } }
+            NextboxButton { id: addSub; x: sideButtons.stacked ? 0 : newGroup.width + 8; y: sideButtons.stacked ? newGroup.height + 8 : 0; width: newGroup.width; kind: "primary"; icon: "rss"; text: I18n.t("添加订阅"); onClicked: { subName.text = ""; subUrl.text = ""; subDialog.open(); subUrl.input.forceActiveFocus() } }
         }
     }
 
@@ -716,6 +722,7 @@ Item {
         Rectangle {
             id: table
             visible: head.visible
+            opacity: 1 - root.gridShown
             anchors { left: parent.left; right: parent.right; top: head.top; bottom: parent.bottom }
             radius: Theme.radius
             color: Theme.card
@@ -723,7 +730,8 @@ Item {
         }
         Item {
             id: head
-            visible: !root.grid && nodes.count > 0
+            visible: root.gridShown < 1 && nodes.count > 0
+            opacity: 1 - root.gridShown
             anchors { top: tasks.bottom; topMargin: tasks.height > 0 ? 8 : 4 }
             x: 1; width: parent.width - 2
             height: visible ? 36 : 0
@@ -774,7 +782,10 @@ Item {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
             ScrollBar.vertical: NextboxScrollBar {}
             id: list
-            visible: !root.grid
+            visible: root.gridShown < 1
+            opacity: 1 - root.gridShown
+            // the list sinks a little as the cards come up, and the other way round
+            transform: Translate { y: 10 * root.gridShown }
             anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; leftMargin: 1; rightMargin: 1; bottomMargin: 6 }
             clip: true
             model: nodes
@@ -908,24 +919,7 @@ Item {
                     showLatency: false
                     latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
                 }
-                // ---- what can be done with it, while the pointer is over the row
-                Rectangle {
-                    visible: rowActions.visible
-                    anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                    width: rowActions.width + 12; height: 34; radius: Theme.radiusSm
-                    color: Theme.cardSolid
-                    border.width: 1; border.color: Theme.cardBorder
-                }
-                Row {
-                    id: rowActions
-                    visible: rowHover.hovered && !root.picked && !rowDrag.active
-                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                    spacing: 0
-                    NextboxButton { kind: "ghost"; small: true; icon: "zap"; iconSize: 14; Accessible.name: I18n.t("测延迟"); Accessible.description: root.boltTitle(row.nodeId); onClicked: root.testOne(row.nodeId, AppInfo.shiftDown()) }
-                    NextboxButton { kind: "ghost"; small: true; icon: "edit"; iconSize: 14; Accessible.name: I18n.t("编辑"); onClicked: root.editNode(row.nodeId) }
-                    NextboxButton { kind: "ghost"; small: true; icon: "link"; iconSize: 14; enabled: row.special !== 1 && row.special !== 3; Accessible.name: row.special === 1 ? I18n.t("链式代理没有分享链接") : I18n.t("复制分享链接"); onClicked: root.copyLinks([row.nodeId]) }
-                    NextboxButton { kind: "danger"; small: true; icon: "trash"; iconSize: 14; Accessible.name: I18n.t("删除"); onClicked: root.askDelete([row.nodeId], I18n.t("删除节点"), I18n.tf("确定删除“{0}”吗？", row.name), () => Api.deleteProfiles([row.nodeId])) }
-                }
+                // (what can be done with a node is in its menu: a right click on the row)
                 // The row itself is dragged to another place (not while searching, choosing or
                 // sorted by a column: the list is then not the group's own order).
                 DragHandler {
@@ -958,7 +952,9 @@ Item {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
             ScrollBar.vertical: NextboxScrollBar {}
             id: cards
-            visible: root.grid
+            visible: root.gridShown > 0
+            opacity: root.gridShown
+            transform: Translate { y: 10 * (1 - root.gridShown) }
             anchors { left: parent.left; right: parent.right; top: tasks.bottom; topMargin: tasks.height > 0 ? 8 : 6; bottom: parent.bottom }
             clip: true
             model: nodes

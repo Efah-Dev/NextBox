@@ -4,7 +4,7 @@ import NextBox
 Column {
     id: root
     spacing: 14
-    function probe(what) { if (what === "palette") picker.editing = "main" }
+    function probe(what) { if (what === "palette") picker.openEditor(); else if (what === "duo") Session.patch({ themeStyle: "duo", accentColor: "#F472B6", accentColor2: "#60A5FA" }); else if (what === "duo-palette") { Session.patch({ themeStyle: "duo", accentColor: "#F472B6", accentColor2: "#60A5FA" }); Qt.callLater(picker.openEditor) } }
 
     NextboxCard {
         title: I18n.t("主题")
@@ -31,8 +31,23 @@ Column {
             width: parent.width
             NextboxSettingRow {
                 label: I18n.t("透明玻璃"); hint: I18n.t("首页卡片、菜单和对话框为透明玻璃，能看到它们后面的内容；关闭后都不透明")
-                last: !WindowFrame.micaSupported
+                last: !WindowFrame.micaSupported && !Theme.glassOn
                 NextboxSwitch { checked: !Session.settings.solidUI; onToggled: on => Session.patch({ solidUI: !on }) }
+            }
+            NextboxSettingRow {
+                shown: Theme.glassOn
+                sub: true
+                label: I18n.t("透明度"); hint: I18n.t("越往右越透明；文字看不清时往左拉")
+                last: !WindowFrame.micaSupported
+                NextboxText { text: I18n.t("实"); color: Theme.text3; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
+                NextboxSlider {
+                    width: Theme.controlWidth - 44; from: 1; to: 100; anchors.verticalCenter: parent.verticalCenter
+                    value: Theme.glassShown
+                    onMoved: v => Theme.glassLevel = v
+                    onReleased: v => Session.patch({ glassLevel: Math.round(v) })
+                }
+                NextboxText { text: I18n.t("透"); color: Theme.text3; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
+                NextboxText { text: Theme.glassShown + "%"; width: 40; horizontalAlignment: Text.AlignRight; color: Theme.text3; font.family: Theme.mono; anchors.verticalCenter: parent.verticalCenter }
             }
             NextboxSettingRow {
                 shown: WindowFrame.micaSupported

@@ -6,6 +6,8 @@ package app
 // receive (see internal/lanshare).
 
 import (
+	"strconv"
+	"net"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,11 +22,12 @@ import (
 // FindShares lists the devices on this network that share or wait to
 // receive (lanshare.Meta.Mode).
 func (a *App) FindShares() ([]lanshare.Meta, error) {
-	return lanshare.Discover(a.ctx, 1500*time.Millisecond)
+	return lanshare.Discover(a.ctx, 2500*time.Millisecond)
 }
 
 // hostsOf reads where to reach a device: a found one's addresses, or an
-// address typed in ("192.168.1.8:47123").
+// address typed in ("192.168.1.8", or with the port the device shows when
+// it is not the usual one).
 func hostsOf(host string, found []string) ([]string, error) {
 	if len(found) > 0 {
 		return found, nil
@@ -33,8 +36,8 @@ func hostsOf(host string, found []string) ([]string, error) {
 	if host == "" {
 		return nil, errors.New(i18n.T("请输入对方显示的地址"))
 	}
-	if !strings.Contains(host, ":") {
-		return nil, errors.New(i18n.T("地址要带端口，例如 192.168.1.8:47123"))
+	if _, _, err := net.SplitHostPort(host); err != nil {
+		host = net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(lanshare.SharePort))
 	}
 	return []string{host}, nil
 }

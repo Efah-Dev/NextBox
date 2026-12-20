@@ -12,10 +12,55 @@ Column {
     id: root
     spacing: 14
 
-    readonly property var rules: Session.settings.rules || []
+    // The rules the steps are made of. Every change of any setting hands the page a new list;
+    // the steps are only made again when the rules themselves changed (otherwise a change of
+    // the mode rebuilt them all in the middle of the path's opening or closing).
+    property var rules: []
+    property string rulesText: "[]"
+    function takeRules() {
+        var t = JSON.stringify(Session.settings.rules || [])
+        if (t === rulesText) return
+        rulesText = t
+        rules = Session.settings.rules || []
+    }
+    Connections { target: Session; function onSettingsChanged() { root.takeRules() } }
+    // the mode as chosen here: it is followed at once, before the core has answered
+    property string modeNow: Session.routeMode
+    Connections { target: Session; function onRouteModeChanged() { root.modeNow = Session.routeMode } }
+    function chooseMode(v) { modeNow = v; Session.setRouteMode(v) }
     readonly property var scenes: Session.settings.scenes || []
     property var policies: []
-    Component.onCompleted: if (!AppInfo.mock) { Api.getPolicies().then(p => policies = p || [], function () {}); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
+    property var setStatus: null
+    function loadSetStatus() { if (!AppInfo.mock) Api.ruleSetStatus().then(s => setStatus = s, function () {}); else setStatus = { needed: 12, present: 12, updatedAt: Date.now() / 1000 - 3600 * 6 } }
+    Component.onCompleted: {
+        takeRules()
+        loadSetStatus()
+        if (!AppInfo.mock) { Api.getPolicies().then(p => policies = p || [], function () {}); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
+        else adSources = [{ id: "", name: "", note: "" }, { id: "anti-ad", name: "anti-AD", note: "" }, { id: "adrules", name: "AdRules", note: "" }]
+    }
+    // ---- a step is moved by dragging its grip: from its place to before the step at dragTo
+    property int dragFrom: -1
+    property int dragTo: -1
+    property real dragDy: 0             // how far the dragged step has been moved
+    readonly property real stepHeight: 54
+    readonly property bool dragMoves: dragFrom >= 0 && dragTo >= 0 && dragTo !== dragFrom && dragTo !== dragFrom + 1
+    function dragOver(y) {
+        var to = rules.length
+        for (var i = 0; i < rules.length; i++) {
+            var it = steps.itemAt(i)
+            if (it && it.visible && y < it.y + it.height / 2) { to = i; break }
+        }
+        dragTo = to
+    }
+    function dropStep() {
+        var from = dragFrom, to = dragTo, moves = dragMoves
+        dragFrom = -1; dragTo = -1; dragDy = 0
+        if (!moves) return
+        var list = copyRules(), item = list.splice(from, 1)[0]
+        list.splice(to > from ? to - 1 : to, 0, item)
+        rules = list; rulesText = JSON.stringify(list)   // shown at once; the saved settings follow
+        saveRules(list)
+    }
 
     function targetOptions(withBlock) {
         var out = [{ value: "proxy", label: I18n.t("当前节点") }, { value: "direct", label: I18n.t("直连") }]
@@ -26,12 +71,6 @@ Column {
     function sceneOf(id) { return scenes.find(s => s.id === id) || { id: id, enabled: false, target: "proxy" } }
     function saveRules(list) { Session.patch({ rules: list }) }
     function copyRules() { return JSON.parse(JSON.stringify(rules)) }
-    function move(i, by) {
-        var list = copyRules(), j = i + by
-        if (j < 0 || j >= list.length) return
-        var t = list[i]; list[i] = list[j]; list[j] = t
-        saveRules(list)
-    }
     function setScene(id, change) {
         var list = JSON.parse(JSON.stringify(scenes)), s = list.find(x => x.id === id)
         if (!s) { s = { id: id, enabled: false, target: id === "cn" || id === "games" ? "direct" : "proxy" }; list.push(s) }
@@ -106,7 +145,7 @@ Column {
     // ---- the lists ads are blocked by, and where rule-sets are downloaded from
     property var adSources: [{ id: "", name: "", note: "" }]
     readonly property var mirrors: [
-        { value: "local", label: I18n.t("本地内置（绕过中国域名和 IP）") },
+        { value: "local", label: I18n.t("本地内置") },
         { value: "https://testingcf.jsdelivr.net/gh/SagerNet/sing-{kind}@rule-set/{name}.srs", label: "jsDelivr（Cloudflare）" },
         { value: "https://cdn.jsdelivr.net/gh/SagerNet/sing-{kind}@rule-set/{name}.srs", label: "jsDelivr" },
         { value: "https://raw.githubusercontent.com/SagerNet/sing-{kind}/rule-set/{name}.srs", label: "GitHub Raw" }
@@ -117,6 +156,15 @@ Column {
         { value: "remote", label: I18n.t("接管 DNS 解析"), hint: I18n.t("经代理用远程 DNS 解析，不会被污染") },
         { value: "direct", label: I18n.t("直连 DNS 解析"), hint: I18n.t("能认出国内 CDN，被封锁的网站可能解析出错") }
     ]
+    function when(at) {
+        var d = new Date(at * 1000), hm = Qt.formatTime(d, "HH:mm")
+        var day = new Date(); day.setHours(0, 0, 0, 0)
+        var that = new Date(d); that.setHours(0, 0, 0, 0)
+        var diff = Math.round((day.getTime() - that.getTime()) / 86400000)
+        if (diff === 0) return I18n.tf("今天 {0}", hm)
+        if (diff === 1) return I18n.tf("昨天 {0}", hm)
+        return Qt.formatDate(d, "yyyy-MM-dd")
+    }
     function resetRules() {
         Session.patch({
             rules: [{ kind: "ads", values: [], target: "" }].concat(["ai", "media", "games", "cn"].map(id => ({ kind: "scene", values: [id], target: "" }))),
@@ -170,12 +218,12 @@ Column {
         width: parent.width; height: implicitHeight
         NextboxSettingRow {
             label: I18n.t("模式"); last: true
-            hint: Session.routeMode === "rule" ? I18n.t("按下面的路径逐步匹配") : Session.routeMode === "global" ? I18n.t("除局域网和广告拦截外，全部流量经当前节点；规则与场景暂不生效") : I18n.t("不经过代理；规则与场景暂不生效")
+            hint: root.modeNow === "rule" ? I18n.t("按下面的路径逐步匹配") : root.modeNow === "global" ? I18n.t("除局域网和广告拦截外，全部流量经当前节点；规则与场景暂不生效") : I18n.t("不经过代理；规则与场景暂不生效")
             NextboxSegmented {
                 width: 260
-                value: Session.routeMode
+                value: root.modeNow
                 options: [{ value: "global", label: I18n.t("全局代理") }, { value: "rule", label: I18n.t("规则分流") }, { value: "direct", label: I18n.t("全部直连") }]
-                onChosen: v => Session.setRouteMode(v)
+                onChosen: v => root.chooseMode(v)
             }
         }
     }
@@ -184,7 +232,7 @@ Column {
     // two modes nothing on it has any effect): it opens and closes with the mode.
     Item {
         id: pathHolder
-        readonly property bool wanted: Session.routeMode === "rule"
+        readonly property bool wanted: root.modeNow === "rule"
         property real reveal: wanted ? 1 : 0
         property bool settled: false
         Component.onCompleted: settled = true
@@ -240,7 +288,7 @@ Column {
                     width: parent.width; height: 38
                     Node { first: true; dot: Theme.text3 }
                     NextboxText { x: 36; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("流量进入"); font.weight: Font.Bold }
-                    NextboxText { x: 100; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自上而下匹配，命中第一步后不再往下"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                    NextboxText { x: 100; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自上而下匹配，命中第一步后不再往下。按住左边的把手拖动可以调整顺序"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
                 }
 
                 // ---- what never reaches the rules: the ranges kept out of the TUN
@@ -284,6 +332,7 @@ Column {
                 }
 
                 Repeater {
+                    id: steps
                     model: root.rules
                     Item {
                         id: step
@@ -297,18 +346,53 @@ Column {
                         width: path.width
                         visible: shownStep
                         height: shownStep ? 54 : 0
+                        // dragged: with the pointer, over the others. The others step aside as it
+                        // passes: those between its old place and the new one move by one step.
+                        readonly property bool dragged: root.dragFrom === index
+                        readonly property real aside: dragged || root.dragFrom < 0 || !root.dragMoves ? 0
+                            : (root.dragFrom < index && index < root.dragTo) ? -root.stepHeight
+                            : (root.dragTo <= index && index < root.dragFrom) ? root.stepHeight : 0
+                        property real asideNow: aside
+                        Behavior on asideNow { enabled: root.dragFrom >= 0; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+                        z: dragged ? 10 : 0
+                        transform: Translate { y: step.dragged ? root.dragDy : step.asideNow }
                         Node { no: String(root.stepNo(step.index)); hit: step.hit; dot: !step.d.on ? Theme.text3 : step.d.target === "direct" ? Theme.good : step.d.target === "block" ? Theme.bad : Theme.accent }
                         HoverHandler { id: hover }
                         Rectangle {
                             x: 34; y: 4; width: parent.width - 34; height: 46
                             radius: Theme.radiusSm + 2
-                            color: step.hit ? Theme.accentSoft : hover.hovered ? Theme.fillHover : Theme.fill
+                            color: step.hit ? Theme.accentSoft : hover.hovered || root.dragFrom === step.index ? Theme.fillHover : Theme.fill
                             Behavior on color { ColorAnimation { duration: Motion.fast } }
-                            border.width: 1; border.color: step.hit ? Theme.accent : Theme.stroke
-                            opacity: step.d.on ? 1 : 0.6
+                            border.width: 1; border.color: step.hit || root.dragFrom === step.index ? Theme.accent : Theme.stroke
+                            opacity: root.dragFrom === step.index ? 1 : step.d.on ? 1 : 0.6
+                            scale: root.dragFrom === step.index ? 1.01 : 1
+                            Behavior on scale { NumberAnimation { duration: Motion.fast } }
+                            // the grip: the step is dragged by it to another place
+                            Item {
+                                id: grip
+                                x: 2; width: 24; height: parent.height
+                                visible: root.rules.length > 1
+                                Accessible.name: I18n.t("拖动调整顺序")
+                                NextboxIcon { anchors.centerIn: parent; name: "grip"; size: 16; stroke: 2.4; color: gripHover.hovered || root.dragFrom === step.index ? Theme.accent : Theme.text3 }
+                                HoverHandler { id: gripHover; cursorShape: Qt.SizeVerCursor }
+                                DragHandler {
+                                    target: null
+                                    xAxis.enabled: false
+                                    dragThreshold: 3
+                                    onActiveChanged: { if (active) { root.dragFrom = step.index; root.dragTo = step.index } else root.dropStep() }
+                                    onCentroidChanged: if (active) {
+                                        // within the list: not above the first step that can move, not below the last
+                                        var dy = centroid.scenePosition.y - centroid.scenePressPosition.y
+                                        var first = steps.itemAt(0), last = steps.itemAt(root.rules.length - 1)
+                                        if (first && last) dy = Math.max(first.y - step.y - 6, Math.min(last.y - step.y + 6, dy))
+                                        root.dragDy = dy
+                                        root.dragOver(step.y + dy + step.height / 2)
+                                    }
+                                }
+                            }
                             Column {
-                                x: 12; anchors.verticalCenter: parent.verticalCenter
-                                width: parent.width - 12 - controls.width - 16
+                                x: grip.visible ? 30 : 12; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - x - controls.width - 16
                                 spacing: 1
                                 NextboxText { width: parent.width; text: step.d.title; font.weight: Theme.semiBold }
                                 NextboxText { width: parent.width; text: step.d.sub; color: Theme.text3; font.pixelSize: Theme.fsFaint }
@@ -325,8 +409,16 @@ Column {
                                     Accessible.description: I18n.t("只让选中的服务走这个场景")
                                     onClicked: onlyDialog.ask(step.d.scene, step.d.title)
                                 }
-                                NextboxButton { visible: hover.hovered; kind: "ghost"; small: true; icon: "up"; enabled: step.index > 0; Accessible.name: I18n.t("上移"); onClicked: root.move(step.index, -1) }
-                                NextboxButton { visible: hover.hovered; kind: "ghost"; small: true; icon: "down"; enabled: step.index < root.rules.length - 1; Accessible.name: I18n.t("下移"); onClicked: root.move(step.index, 1) }
+                                // 屏蔽广告: which list it blocks by (the same choice as 规则数据 → 广告规则来源)
+                                NextboxSelect {
+                                    visible: step.d.kind === "ads" && step.d.on
+                                    small: true; width: 132
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    Accessible.name: I18n.t("广告规则来源")
+                                    value: Session.settings.adBlockSource || ""
+                                    options: root.adSources.map(s => ({ value: s.id, label: s.id ? s.name : I18n.t("内置规则") }))
+                                    onChosen: v => Session.patch({ adBlockSource: v })
+                                }
                                 NextboxButton {
                                     visible: hover.hovered && step.d.kind === "rule"
                                     kind: "ghost"; small: true; icon: "edit"; Accessible.name: I18n.t("编辑")
@@ -366,6 +458,7 @@ Column {
 
                 Item {
                     width: parent.width; height: 54
+                    // a step dragged below all the others lands above this one
                     Node { lastOne: true; no: String(root.stepCount); hit: !!root.match && root.match.source === "final"; dot: (Session.settings.finalTarget || "proxy") === "direct" ? Theme.good : Theme.accent }
                     Rectangle {
                         x: 34; y: 4; width: parent.width - 34; height: 46
@@ -418,19 +511,20 @@ Column {
     NextboxCard {
         title: I18n.t("规则数据")
         width: parent.width; height: implicitHeight
+        actions: NextboxButton { kind: "ghost"; small: true; icon: "refresh"; text: I18n.t("恢复默认分流规则"); onClicked: root.probe("reset") }
         Column {
             width: parent.width
             NextboxSettingRow {
                 shown: !!Session.settings.blockAds
                 label: I18n.t("广告规则来源")
-                hint: { var s = root.adSources.find(x => x.id === (Session.settings.adBlockSource || "")); return s && s.id ? I18n.t(s.note) : I18n.t("常见的广告和跟踪域名") }
-                NextboxSelect { width: 220; value: Session.settings.adBlockSource || ""; options: root.adSources.map(s => ({ value: s.id, label: s.id ? s.name : I18n.t("内置规则") })); onChosen: v => Session.patch({ adBlockSource: v }) }
+                hint: { var s = root.adSources.find(x => x.id === (Session.settings.adBlockSource || "")); return s && s.id && s.note ? I18n.t(s.note) : I18n.t("「屏蔽广告」这一步用哪份列表") }
+                NextboxSelect { width: Theme.controlWidth; value: Session.settings.adBlockSource || ""; options: root.adSources.map(s => ({ value: s.id, label: s.id ? s.name : I18n.t("内置规则") })); onChosen: v => Session.patch({ adBlockSource: v }) }
             }
             NextboxSettingRow {
                 label: I18n.t("绕过中国大陆的解析方式")
                 hint: { var c = root.resolveChoices.find(x => x.value === root.resolveMode); return c ? c.hint : "" }
                 NextboxSelect {
-                    width: 220
+                    width: Theme.controlWidth
                     value: root.resolveMode
                     options: root.resolveChoices.map(c => ({ value: c.value, label: c.label }))
                     onChosen: v => {
@@ -441,21 +535,38 @@ Column {
                 }
             }
             NextboxSettingRow {
-                label: I18n.t("规则集镜像"); hint: I18n.t("网站分类与 IP 归属地规则集的下载源")
+                label: I18n.t("规则集下载源"); hint: I18n.t("网站分类与 IP 归属地规则集从哪里下载")
                 NextboxSelect {
-                    width: 220
+                    width: Theme.controlWidth
                     value: Session.settings.ruleSetMirror || "local"
                     options: root.mirrors.concat(root.mirrors.some(m => m.value === (Session.settings.ruleSetMirror || "local")) ? [] : [{ value: Session.settings.ruleSetMirror, label: I18n.t("自定义") }])
                     onChosen: v => Session.patch({ ruleSetMirror: v })
                 }
             }
             NextboxSettingRow {
-                label: I18n.t("更新规则集"); hint: I18n.t("场景和网站分类使用的域名与 IP 列表")
-                NextboxButton { text: I18n.t("立即更新"); icon: "refresh"; onClicked: { Session.notice(I18n.t("正在更新规则集…"), "info"); Api.updateRuleSets().then(m => Session.notice(m, "success"), Session.fail) } }
-            }
-            NextboxSettingRow {
-                label: I18n.t("恢复默认分流规则"); hint: I18n.t("删除自己的规则，场景和顺序恢复成刚安装时的样子"); last: true
-                NextboxButton { kind: "danger"; text: I18n.t("恢复默认"); onClicked: root.probe("reset") }
+                id: setRow
+                property bool updating: false
+                label: I18n.t("规则集"); last: true
+                hint: {
+                    var st = root.setStatus
+                    if (!st) return I18n.t("场景和网站分类使用的域名与 IP 列表")
+                    if (st.needed === 0) return I18n.t("当前设置不需要规则集")
+                    var head = st.present >= st.needed ? I18n.tf("{0} 个规则集都已就绪", st.needed) : I18n.tf("需要 {0} 个规则集，还缺 {1} 个", st.needed, st.needed - st.present)
+                    return st.updatedAt > 0 ? head + " · " + I18n.tf("上次更新 {0}", root.when(st.updatedAt)) : head
+                }
+                Item {
+                    width: Theme.controlWidth; height: updateButton.height
+                    NextboxButton {
+                        id: updateButton
+                        anchors.right: parent.right
+                        icon: "refresh"; enabled: !setRow.updating
+                        text: setRow.updating ? I18n.t("正在更新…") : I18n.t("立即更新")
+                        onClicked: {
+                            setRow.updating = true
+                            Api.updateRuleSets().then(function (m) { setRow.updating = false; root.loadSetStatus(); Session.notice(m, "success") }, function (e) { setRow.updating = false; root.loadSetStatus(); Session.fail(e) })
+                        }
+                    }
+                }
             }
         }
     }

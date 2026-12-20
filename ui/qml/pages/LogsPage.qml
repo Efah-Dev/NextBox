@@ -9,13 +9,25 @@ Item {
     property bool entrance: true
     property string query: ""
     property string level: "all"         // all, warn (warnings and errors) or error
+    property string way: "all"           // all, or where the connection of a line went: proxy, direct, block
 
-    function isError(l) { return /\b(FATAL|ERROR|PANIC)\b/.test(l) }
+    // A line's level is the one the core wrote. NextBox's own lines have none:
+    // they count as errors when they report a failure.
+    function isError(l) { return /\b(FATAL|ERROR|PANIC)\b/.test(l) || (l.indexOf("[GUI]") >= 0 && /失败|错误|意外退出/.test(l)) }
     function isWarn(l) { return isError(l) || /\bWARN(ING)?\b/.test(l) }
+    // Where the connection a line is about went, from the outbound the core names
+    // ("outbound/vless[Tokyo 01]: …"); "" for lines that are not about a connection.
+    function wayOf(l) {
+        if (/outbound\/block|\breject(ed|ing)?\b/i.test(l)) return "block"
+        if (/outbound\/direct\b/.test(l)) return "direct"
+        if (/outbound\/[a-z0-9_-]+\[/.test(l)) return "proxy"
+        return ""
+    }
     readonly property var rows: {
         var q = query.trim().toLowerCase(), list = Session.logLines
         if (level === "warn") list = list.filter(isWarn)
         else if (level === "error") list = list.filter(isError)
+        if (way !== "all") list = list.filter(l => wayOf(l) === way)
         if (q) list = list.filter(l => l.toLowerCase().indexOf(q) >= 0)
         return list
     }
@@ -27,16 +39,30 @@ Item {
         Item {
             id: bar
             width: parent.width
-            height: Theme.control
+            height: Theme.control * 2 + 10
             Row {
-                anchors.verticalCenter: parent.verticalCenter
+                y: Theme.control + 10
+                height: Theme.control
                 spacing: 8
+                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("级别"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
                 NextboxSegmented {
                     width: 190
                     value: root.level
                     options: [{ value: "all", label: I18n.t("全部") }, { value: "warn", label: I18n.t("警告") }, { value: "error", label: I18n.t("错误") }]
                     onChosen: v => root.level = v
                 }
+                Item { width: 8; height: 1 }
+                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("去向"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                NextboxSegmented {
+                    width: 250
+                    value: root.way
+                    options: [{ value: "all", label: I18n.t("全部") }, { value: "proxy", label: I18n.t("代理") }, { value: "direct", label: I18n.t("直连") }, { value: "block", label: I18n.t("屏蔽") }]
+                    onChosen: v => root.way = v
+                }
+            }
+            Row {
+                height: Theme.control
+                spacing: 8
                 NextboxTextField { width: 200; placeholder: I18n.t("搜索日志"); onEdited: t => root.query = t }
                 NextboxText { anchors.verticalCenter: parent.verticalCenter; text: root.rows.length + I18n.t(" 行"); color: Theme.text3; font.pixelSize: Theme.fsSmall; leftPadding: 2 }
             }
@@ -83,23 +109,42 @@ Item {
                     onPressedChanged: if (!pressed) root.follow = list.atYEnd
                     contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 }
-                delegate: Text {
+                delegate: Item {
                     id: line
                     required property string modelData
-                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => { lineMenu.text = line.modelData; lineMenu.openAt(line, ev.position.x, ev.position.y) } }
+                    readonly property string way: root.wayOf(modelData)
                     width: list.width - 12
-                    text: modelData
-                    textFormat: Text.PlainText
-                    wrapMode: Text.WrapAnywhere
-                    color: /ERROR|FATAL|失败|错误/.test(modelData) ? Theme.bad : /WARN/.test(modelData) ? Theme.mid : modelData.indexOf("[GUI]") >= 0 ? Theme.text : Theme.text2
-                    font.family: Theme.mono
-                    font.pixelSize: Theme.fsSmall
-                    lineHeight: 1.35
+                    height: lineText.height
+                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => { lineMenu.text = line.modelData; lineMenu.openAt(line, ev.position.x, ev.position.y) } }
+                    Rectangle {
+                        visible: line.way !== ""
+                        y: 2; width: 34; height: 16; radius: 5
+                        readonly property color tone: line.way === "direct" ? Theme.good : line.way === "block" ? Theme.bad : Theme.accent
+                        color: Theme.fade(tone, 0.14)
+                        NextboxText {
+                            anchors.centerIn: parent
+                            text: line.way === "direct" ? I18n.t("直连") : line.way === "block" ? I18n.t("屏蔽") : I18n.t("代理")
+                            color: parent.tone; font.pixelSize: 10; font.weight: Font.Bold
+                        }
+                    }
+                    Text {
+                        id: lineText
+                        x: 42
+                        width: parent.width - 42
+                        text: line.modelData
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WrapAnywhere
+                        // the level decides the colour: warnings amber, errors red
+                        color: root.isError(line.modelData) ? Theme.bad : root.isWarn(line.modelData) ? Theme.mid : line.modelData.indexOf("[GUI]") >= 0 ? Theme.text : Theme.text2
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.fsSmall
+                        lineHeight: 1.35
+                    }
                 }
                 NextboxText {
                     visible: root.rows.length === 0
                     anchors.centerIn: parent
-                    text: root.query || root.level !== "all" ? I18n.t("没有符合条件的日志") : I18n.t("暂无日志")
+                    text: root.query || root.level !== "all" || root.way !== "all" ? I18n.t("没有符合条件的日志") : I18n.t("暂无日志")
                     color: Theme.text3
                 }
                 NextboxMenu {

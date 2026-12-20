@@ -127,8 +127,17 @@ func orDash(s string) string {
 // ExportDiagnostics writes the report and returns its path. note is what
 // the user says happened; it is redacted like everything else.
 func (a *App) ExportDiagnostics(note string) (string, error) {
+	return a.exportDiagnostics(note, nil)
+}
+
+// exportDiagnostics is ExportDiagnostics with more files to put in (already
+// free of what is private).
+func (a *App) exportDiagnostics(note string, extra map[string][]byte) (string, error) {
 	r := a.redactor()
 	files := map[string][]byte{}
+	for name, b := range extra {
+		files[name] = b
+	}
 
 	info := a.DiagnosticsSummary() + "\n\ncreated " + time.Now().Format(time.RFC3339) + "\n"
 	if strings.TrimSpace(note) != "" {

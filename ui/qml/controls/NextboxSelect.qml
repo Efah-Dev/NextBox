@@ -16,7 +16,7 @@ NextboxPressable {
     pressScale: 1
     Accessible.role: Accessible.ComboBox
     Accessible.name: current ? current.label : ""
-    onClicked: menu.openAt(root, 0, height + 4)
+    onClicked: menu.openUnder(root, 4)
 
     Rectangle {
         anchors.fill: parent

@@ -15,7 +15,7 @@ Item {
     // is blurred for it: six of these cost no more than six plain cards.
     property bool glass: false
     readonly property bool clear: glass && Theme.glassOn
-    readonly property real glassBase: Theme.hasBackground ? Theme.glass / 100 * 0.45 : 0.22
+    readonly property real glassBase: Theme.hasBackground ? Theme.glass / 100 * 0.45 : Theme.glassCard
     property alias actions: actionSlot.data
     default property alias content: body.data
     readonly property alias body: body

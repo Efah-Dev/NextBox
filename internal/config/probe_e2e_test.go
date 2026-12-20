@@ -69,6 +69,12 @@ func TestProbeGoesToTheNode(t *testing.T) {
 	if got := get(probeURL); got != "via node" {
 		t.Errorf("probe port: got %q, want the node", got)
 	}
+	// the direct account of the same port leaves directly: with the TUN up it is
+	// the only way a request of NextBox itself gets past the node
+	directURL := &url.URL{Scheme: "http", User: url.UserPassword(ProbeDirectUser, probe.Password), Host: probeURL.Host}
+	if got := get(directURL); got != "direct" {
+		t.Errorf("direct account: got %q, want direct", got)
+	}
 	// without the password the probe port refuses
 	c := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(&url.URL{Scheme: "http", Host: probeURL.Host})}}
 	if resp, err := c.Get(web.URL); err == nil {

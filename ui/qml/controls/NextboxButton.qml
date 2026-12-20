@@ -15,7 +15,12 @@ NextboxPressable {
     property real iconSize: small ? 13 : 16
 
     implicitHeight: small ? Theme.controlSm : Theme.control
-    implicitWidth: row.implicitWidth + (text ? (small ? 20 : 24) : 0) + (text ? 0 : implicitHeight - row.implicitWidth)
+    // what it needs: the label in full with its icons. Given less (two buttons
+    // sharing a narrow row, a longer label in another language), the label
+    // is cut with an ellipsis inside the button instead of running over its edge.
+    readonly property real pad: small ? 20 : 24
+    readonly property real beside: (icon ? iconSize + 6 : 0) + (iconAfter ? 18 : 0)
+    implicitWidth: text ? Math.ceil(label.implicitWidth) + beside + pad : implicitHeight
     Accessible.name: text
 
     Rectangle {
@@ -74,7 +79,9 @@ NextboxPressable {
         spacing: 6
         NextboxIcon { visible: root.icon; name: root.icon; size: root.iconSize; color: root.textColor; anchors.verticalCenter: parent.verticalCenter }
         NextboxText {
+            id: label
             visible: root.text
+            width: Math.min(Math.ceil(implicitWidth), Math.max(0, root.width - root.beside - root.pad))
             text: root.text
             color: root.textColor
             font.pixelSize: root.small ? Theme.fsSmall : Theme.fsBody

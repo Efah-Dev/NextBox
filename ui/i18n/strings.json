@@ -1,8 +1,4 @@
 {
- " · 呈现 ": {
-  "en": " · present ",
-  "zh-TW": " · 呈現 "
- },
  " · 已运行 ": {
   "en": " · up ",
   "zh-TW": " · 已執行 "
@@ -11,17 +7,9 @@
   "en": " · in effect: ",
   "zh-TW": " · 當前生效："
  },
- " · 最长 ": {
-  "en": " · longest ",
-  "zh-TW": " · 最長 "
- },
  " · 来自订阅": {
   "en": " · from a subscription",
   "zh-TW": " · 來自訂閱"
- },
- " · 绘制 ": {
-  "en": " · draw ",
-  "zh-TW": " · 繪製 "
  },
  " · 订阅自带": {
   "en": " · from the subscription",
@@ -75,33 +63,9 @@
   "en": " d ago",
   "zh-TW": " 天前"
  },
- " 导入": {
-  "en": "",
-  "zh-TW": " 匯入"
- },
  " 小时前": {
   "en": " h ago",
   "zh-TW": " 小時前"
- },
- " 帧\n": {
-  "en": " frames in all\n",
-  "zh-TW": " 幀\n"
- },
- " 帧/秒": {
-  "en": " fps",
-  "zh-TW": " 幀/秒"
- },
- " 帧（其中跳过两次刷新以上 ": {
-  "en": " frames (",
-  "zh-TW": " 幀（其中跳過兩次重新整理以上 "
- },
- " 帧） / 共 ": {
-  "en": " of them skipped two refreshes or more) / ",
-  "zh-TW": " 幀） / 共 "
- },
- " 更新而来。": {
-  "en": ".",
-  "zh-TW": " 更新而來。"
  },
  " 条": {
   "en": "",
@@ -155,6 +119,18 @@
   "en": "",
   "zh-TW": "### 修復\n- 示例條目一\n- 示例條目二"
  },
+ "%1 分 %2 秒": {
+  "en": "%1 min %2 s",
+  "zh-TW": "%1 分 %2 秒"
+ },
+ "%1 条一直没有收到数据": {
+  "en": "%1 have received nothing",
+  "zh-TW": "%1 條一直沒有收到資料"
+ },
+ "%1 秒": {
+  "en": "%1 s",
+  "zh-TW": "%1 秒"
+ },
  "0 表示一直保留": {
   "en": "0 keeps them forever",
   "zh-TW": "0 表示一直保留"
@@ -167,6 +143,10 @@
   "en": "10.0.0.53 or https://dns.example.com/dns-query",
   "zh-TW": "10.0.0.53 或 https://dns.example.com/dns-query"
  },
+ "100.64.0.0/10\n192.168.154.0/24 # VMware Network Adapter VMnet1\n2408:8352:5e03:d4cf::/64 # 以太网": {
+  "en": "",
+  "zh-TW": "100.64.0.0/10\n192.168.154.0/24 # VMware Network Adapter VMnet1\n2408:8352:5e03:d4cf::/64 # 乙太網路"
+ },
  "192.168.x.x、10.x.x.x、127.0.0.1 等": {
   "en": "192.168.x.x, 10.x.x.x, 127.0.0.1 and the like",
   "zh-TW": "192.168.x.x、10.x.x.x、127.0.0.1 等"
@@ -174,6 +154,10 @@
  "1–60 秒，默认 10 秒": {
   "en": "1–60 s, 10 by default",
   "zh-TW": "1–60 秒，預設 10 秒"
+ },
+ "6 位数字只在几分钟内有效，请只在可信的网络里使用。Windows 弹出防火墙提示时请点「允许」。": {
+  "en": "The 6 digits are good for a few minutes only; use this on networks you trust. When Windows shows a firewall prompt, choose Allow.",
+  "zh-TW": "6 位數字只在幾分鐘內有效，請只在可信的網路裡使用。Windows 彈出防火牆提示時請點「允許」。"
  },
  "AES-256 加密，和 Android 版的备份格式相同。忘记密码将无法恢复。": {
   "en": "AES-256, the same backup format as the Android version. A forgotten password cannot be recovered.",
@@ -235,6 +219,14 @@
   "en": "Host list",
   "zh-TW": "Host 列表"
  },
+ "M 月 d 日 HH:mm": {
+  "en": "MMM d HH:mm",
+  "zh-TW": "M 月 d 日 HH:mm"
+ },
+ "M 月 d 日 HH:mm:ss": {
+  "en": "MMM d HH:mm:ss",
+  "zh-TW": "M 月 d 日 HH:mm:ss"
+ },
  "MB，默认 50": {
   "en": "MB, 50 by default",
   "zh-TW": "MB，預設 50"
@@ -247,9 +239,21 @@
   "en": "Whether Netflix, ChatGPT and others work",
   "zh-TW": "Netflix、ChatGPT 等能不能用"
  },
+ "NextBox {0} 已下载好": {
+  "en": "NextBox {0} is downloaded",
+  "zh-TW": "NextBox {0} 已下載好"
+ },
+ "NextBox 上次运行时意外退出了。你的节点和设置没有丢，可以继续使用。": {
+  "en": "NextBox ended unexpectedly the last time it ran. Your nodes and settings are intact and you can go on.",
+  "zh-TW": "NextBox 上次執行時意外退出了。你的節點和設定沒有丟，可以繼續使用。"
+ },
  "NextBox 以 GPL-3.0-or-later 协议开源。所用第三方组件的许可证见程序目录里的 THIRD_PARTY_NOTICES.md。": {
   "en": "NextBox is open source under GPL-3.0-or-later. Licenses of the third-party components are in THIRD_PARTY_NOTICES.md next to the program.",
   "zh-TW": "NextBox 以 GPL-3.0-or-later 協議開源。所用第三方元件的許可證見程式目錄裡的 THIRD_PARTY_NOTICES.md。"
+ },
+ "NextBox 以 GPL-3.0-or-later 协议开源；用到的第三方组件见列表": {
+  "en": "NextBox is open source under GPL-3.0-or-later; the third-party components are in the list",
+  "zh-TW": "NextBox 以 GPL-3.0-or-later 協議開源；用到的第三方元件見列表"
  },
  "NextBox 会在每个节点名称前显示地区旗帜，并支持按地区搜索，例如搜“香港”。检测出结果之前，先根据节点名称推测。请选择以哪个 IP 为准：": {
   "en": "NextBox shows a region flag before every node name and lets you search by region, e.g. \"Hong Kong\". Until a result is detected it is guessed from the node name. Choose which IP decides:",
@@ -270,6 +274,10 @@
  "NextBox 服务已安装": {
   "en": "NextBox service installed",
   "zh-TW": "NextBox 服務已安裝"
+ },
+ "NextBox 服务已更新": {
+  "en": "The NextBox service is updated",
+  "zh-TW": "NextBox 服務已更新"
  },
  "NextBox 服务没有登记开机启动": {
   "en": "The NextBox service has no autostart entry",
@@ -327,9 +335,29 @@
   "en": "TUN mode on / off",
   "zh-TW": "TUN 模式開關"
  },
+ "TUN 模式用的系统服务": {
+  "en": "The system service TUN mode uses",
+  "zh-TW": "TUN 模式用的系統服務"
+ },
+ "TUN 模式由本程序直接运行": {
+  "en": "TUN mode is run by this program itself",
+  "zh-TW": "TUN 模式由本程式直接執行"
+ },
  "TUN 模式缺少权限": {
   "en": "TUN mode lacks the rights it needs",
   "zh-TW": "TUN 模式缺少許可權"
+ },
+ "TUN 模式通过 NextBox 服务运行": {
+  "en": "TUN mode runs through the NextBox service",
+  "zh-TW": "TUN 模式通過 NextBox 服務執行"
+ },
+ "TUN 模式通过它运行，NextBox 不需要管理员身份。": {
+  "en": "TUN mode runs through it; NextBox needs no administrator rights.",
+  "zh-TW": "TUN 模式通過它執行，NextBox 不需要管理員身份。"
+ },
+ "TUN 模式需要先安装 NextBox 服务，或以管理员身份运行": {
+  "en": "TUN mode needs the NextBox service installed, or NextBox run as administrator",
+  "zh-TW": "TUN 模式需要先安裝 NextBox 服務，或以管理員身份執行"
  },
  "TUN 模式需要管理员权限": {
   "en": "TUN mode requires administrator rights",
@@ -407,17 +435,13 @@
   "en": "WARP device private key",
   "zh-TW": "WARP 裝置私鑰"
  },
- "WebDAV 服务器": {
-  "en": "WebDAV server",
-  "zh-TW": "WebDAV 伺服器"
+ "WebDAV 云备份": {
+  "en": "WebDAV backup",
+  "zh-TW": "WebDAV 雲備份"
  },
  "WebDAV 设置已保存": {
   "en": "WebDAV settings saved",
   "zh-TW": "WebDAV 設定已儲存"
- },
- "Windows 账户": {
-  "en": "Windows account",
-  "zh-TW": "Windows 賬戶"
  },
  "Windows 路由": {
   "en": "Windows routing",
@@ -458,6 +482,10 @@
  "{0} 个未导入": {
   "en": "{0} not imported",
   "zh-TW": "{0} 個未匯入"
+ },
+ "{0} 个规则集都已就绪": {
+  "en": "All {0} rule-sets are ready",
+  "zh-TW": "{0} 個規則集都已就緒"
  },
  "{0} 个订阅、{1} 个节点": {
   "en": "{0} subscriptions, {1} nodes",
@@ -503,6 +531,10 @@
   "en": "\"{0}\" sets its own detour, which is ignored inside a chain.",
   "zh-TW": "“{0}”自己設定了 detour，在鏈路裡會被忽略。"
  },
+ "“示例.txt”不是 NextBox 能导入的文件": {
+  "en": "\"sample.txt\" is not a file NextBox can import",
+  "zh-TW": "“示例.txt”不是 NextBox 能匯入的檔案"
+ },
  "“示例订阅”更新完成：128 个节点": {
   "en": "",
   "zh-TW": "“示例訂閱”更新完成：128 個節點"
@@ -527,17 +559,13 @@
   "en": ". A routing rule can send traffic to a policy group too: different sites through different sets of nodes.",
   "zh-TW": "。分流規則的去向也可以選分組代理：不同的網站走不同的一組節點。"
  },
- "。可以在「设置 → 诊断」生成诊断包反馈这个问题。": {
-  "en": " was put back. You can create a report under Settings → Diagnostics to tell us about it.",
-  "zh-TW": "。可以在「設定 → 診斷」生成診斷包反饋這個問題。"
- },
  "「{0}」里已经有 {1}": {
   "en": "{1} is already in “{0}”",
   "zh-TW": "「{0}」裡已經有 {1}"
  },
- "「开始测试」会播放 5 秒连续动画并逐帧计时，结束后给出实测帧率。数字低于显示器刷新率时，把生成的文件发给开发者。": {
-  "en": "“Start test” plays five seconds of continuous animation and times every frame, then shows the measured frame rate. If it is below the screen's refresh rate, send the file it writes to the developer.",
-  "zh-TW": "「開始測試」會播放 5 秒連續動畫並逐幀計時，結束後給出實測幀率。數字低於顯示器重新整理率時，把生成的檔案發給開發者。"
+ "「屏蔽广告」这一步用哪份列表": {
+  "en": "The list the \"Block ads\" step uses",
+  "zh-TW": "「遮蔽廣告」這一步用哪份列表"
  },
  "「自动」在已连接时先走代理，失败后改为直连": {
   "en": "“Automatic” tries the proxy first while connected and connects directly if that fails",
@@ -554,6 +582,10 @@
  "」里": {
   "en": "”",
   "zh-TW": "」裡"
+ },
+ "一组节点可以代替单个节点用来连接，也可以当分流规则的去向。选一种开始：": {
+  "en": "A group of nodes can be used to connect in place of a single node, and as the target of routing rules. Pick one to start:",
+  "zh-TW": "一組節點可以代替單個節點用來連線，也可以當分流規則的去向。選一種開始："
  },
  "上传": {
   "en": "Upload",
@@ -574,6 +606,10 @@
  "上次开机": {
   "en": "Last boot",
   "zh-TW": "上次開機"
+ },
+ "上次更新 {0}": {
+  "en": "last updated {0}",
+  "zh-TW": "上次更新 {0}"
  },
  "上次更新有 {0} 个节点没有导入，点击查看原因": {
   "en": "The last update left {0} nodes out: click to see why",
@@ -611,10 +647,6 @@
   "en": "Download through",
   "zh-TW": "下載方式"
  },
- "下载方式、User-Agent": {
-  "en": "How subscriptions are downloaded, User-Agent",
-  "zh-TW": "下載方式、User-Agent"
- },
  "下载最快": {
   "en": "Fastest download",
   "zh-TW": "下載最快"
@@ -635,9 +667,9 @@
   "en": "No proxy",
   "zh-TW": "不使用代理"
  },
- "不加密": {
-  "en": "Not encrypted",
-  "zh-TW": "不加密"
+ "不依赖启动项，任务管理器里也关不掉": {
+  "en": "Does not depend on start entries and cannot be switched off in Task Manager",
+  "zh-TW": "不依賴啟動項，工作管理員裡也關不掉"
  },
  "不加密的备份里，节点密码和订阅链接都是明文，请勿发给别人或上传到网盘。": {
   "en": "An unencrypted backup holds node passwords and subscription URLs as plain text. Do not share it or upload it to cloud storage.",
@@ -659,6 +691,14 @@
   "en": "",
   "zh-TW": "不支援的 ss 外掛 xray-plugin"
  },
+ "不是有效的 IP 段或 IP": {
+  "en": "Not a valid IP range or address",
+  "zh-TW": "不是有效的 IP 段或 IP"
+ },
+ "不是有效的 IP 段或 IP，已忽略": {
+  "en": "Not a valid IP range or address; ignored",
+  "zh-TW": "不是有效的 IP 段或 IP，已忽略"
+ },
  "不检查": {
   "en": "Do not check",
   "zh-TW": "不檢查"
@@ -667,13 +707,33 @@
   "en": "None",
   "zh-TW": "不模糊"
  },
+ "不用密码，只有这台电脑的当前账户能打开。换电脑前先导出备份。": {
+  "en": "No password: only this account on this computer can open it. Export a backup before moving to another computer.",
+  "zh-TW": "不用密碼，只有這臺電腦的當前賬戶能開啟。換電腦前先匯出備份。"
+ },
  "不经过代理；规则与场景暂不生效": {
   "en": "Nothing goes through the proxy; rules and scenarios are not applied",
   "zh-TW": "不經過代理；規則與場景暫不生效"
  },
+ "不自动备份": {
+  "en": "no automatic backup",
+  "zh-TW": "不自動備份"
+ },
+ "不通": {
+  "en": "Failed",
+  "zh-TW": "不通"
+ },
+ "不需要管理员权限": {
+  "en": "Needs no administrator rights",
+  "zh-TW": "不需要管理員許可權"
+ },
  "专属远程 DNS（留空用全局的远程 DNS）": {
   "en": "Own remote DNS (empty: the global remote DNS)",
   "zh-TW": "專屬遠端 DNS（留空用全域性的遠端 DNS）"
+ },
+ "两台设备连同一个 Wi‑Fi 或热点，不经过任何服务器。手机上会显示 6 位数字，在电脑上输入即可。": {
+  "en": "Both devices on the same Wi‑Fi or hotspot; no server is involved. The phone shows 6 digits to type here.",
+  "zh-TW": "兩臺裝置連同一個 Wi‑Fi 或熱點，不經過任何伺服器。手機上會顯示 6 位數字，在電腦上輸入即可。"
  },
  "两次输入的密码不一致": {
   "en": "The passwords do not match",
@@ -695,9 +755,9 @@
   "en": "Primary screen / scale",
   "zh-TW": "主屏 / 縮放"
  },
- "主色": {
-  "en": "Main colour",
-  "zh-TW": "主色"
+ "主程序": {
+  "en": "The program",
+  "zh-TW": "主程式"
  },
  "主题": {
   "en": "Theme",
@@ -715,6 +775,10 @@
   "en": "Also looks up the server addresses of these nodes:",
   "zh-TW": "也用來解析這些節點的伺服器地址："
  },
+ "也能导入 NextBox for Android 的备份": {
+  "en": "Backups of NextBox for Android can be imported too",
+  "zh-TW": "也能匯入 NextBox for Android 的備份"
+ },
  "仅在窗口内有效，不可修改": {
   "en": "In the window only; cannot be changed",
   "zh-TW": "僅在視窗內有效，不可修改"
@@ -727,6 +791,10 @@
   "en": "Originals only",
   "zh-TW": "僅自制劇"
  },
+ "今天 ": {
+  "en": "Today ",
+  "zh-TW": "今天 "
+ },
  "今天 {0}": {
   "en": "Today {0}",
   "zh-TW": "今天 {0}"
@@ -735,9 +803,9 @@
   "en": "Use it anyway",
   "zh-TW": "仍然使用"
  },
- "从 ": {
-  "en": "Import from ",
-  "zh-TW": "從 "
+ "从 v{0} 更新到 v{1}。": {
+  "en": "Updated from v{0} to v{1}.",
+  "zh-TW": "從 v{0} 更新到 v{1}。"
  },
  "从剪贴板导入": {
   "en": "Import from clipboard",
@@ -755,13 +823,9 @@
   "en": "Connects through adapter {0}",
   "zh-TW": "從網絡卡 {0} 連線"
  },
- "从网卡添加": {
-  "en": "Add from an adapter",
-  "zh-TW": "從網絡卡新增"
- },
- "从这台设备导入": {
-  "en": "Import from this device",
-  "zh-TW": "從這臺裝置匯入"
+ "从网卡添加 · 点一下加入，再点一下移除": {
+  "en": "Add from an adapter · click to add, click again to remove",
+  "zh-TW": "從網絡卡新增 · 點一下加入，再點一下移除"
  },
  "从连接内容识别域名，按域名规则分流只有 IP 的连接": {
   "en": "Reads the domain from a connection, so that domain rules apply to connections that only have an IP",
@@ -778,6 +842,18 @@
  "代理内核": {
   "en": "Proxy core",
   "zh-TW": "代理核心"
+ },
+ "代理内核意外退出": {
+  "en": "The proxy core ended unexpectedly",
+  "zh-TW": "代理核心意外退出"
+ },
+ "代理内核意外退出，连接已经断开。你的节点和设置没有丢。": {
+  "en": "The proxy core ended unexpectedly and the connection is down. Your nodes and settings are intact.",
+  "zh-TW": "代理核心意外退出，連線已經斷開。你的節點和設定沒有丟。"
+ },
+ "代理内核，随 NextBox 一起更新": {
+  "en": "The proxy core, updated together with NextBox",
+  "zh-TW": "代理核心，隨 NextBox 一起更新"
  },
  "代理端口": {
   "en": "Proxy port",
@@ -804,8 +880,12 @@
   "zh-TW": "以後可以在「設定 → 訂閱與測試」裡更改。"
  },
  "以太网": {
-  "en": "",
+  "en": "Ethernet",
   "zh-TW": "乙太網路"
+ },
+ "以管理员身份启动": {
+  "en": "Starts as administrator",
+  "zh-TW": "以管理員身份啟動"
  },
  "以管理员身份重启": {
   "en": "Restart as administrator",
@@ -838,6 +918,10 @@
  "作为一个节点加入当前分组": {
   "en": "Add it to the current group as one node",
   "zh-TW": "作為一個節點加入當前分組"
+ },
+ "你的节点和设置没有变化。可以稍后再试，或者把诊断信息反馈给我们。": {
+  "en": "Your nodes and settings are unchanged. Try again later, or send us the diagnostics.",
+  "zh-TW": "你的節點和設定沒有變化。可以稍後再試，或者把診斷資訊反饋給我們。"
  },
  "使用 HTTP/3 (QUIC)": {
   "en": "Use HTTP/3 (QUIC)",
@@ -899,17 +983,13 @@
   "en": "Save",
   "zh-TW": "儲存"
  },
- "保存为一个 JSON 文件，NextBox for Android 也能导入": {
-  "en": "Saved as one JSON file; NextBox for Android can import it too",
-  "zh-TW": "儲存為一個 JSON 檔案，NextBox for Android 也能匯入"
+ "保存为一个 JSON 文件，可以在另一台电脑或手机上的 NextBox 里导入。": {
+  "en": "Saved as one JSON file that NextBox on another computer or phone can import.",
+  "zh-TW": "儲存為一個 JSON 檔案，可以在另一臺電腦或手機上的 NextBox 裡匯入。"
  },
  "保存到分组": {
   "en": "Save to group",
   "zh-TW": "儲存到分組"
- },
- "保存在数据目录里，用于误操作后找回": {
-  "en": "Kept in the data folder, to recover from a mistake",
-  "zh-TW": "儲存在資料目錄裡，用於誤操作後找回"
  },
  "保存密码": {
   "en": "Save password",
@@ -926,6 +1006,10 @@
  "保留天数": {
   "en": "Days to keep",
   "zh-TW": "保留天數"
+ },
+ "保留访问的域名": {
+  "en": "Keep the sites visited",
+  "zh-TW": "保留訪問的域名"
  },
  "信息": {
   "en": "Info",
@@ -950,10 +1034,6 @@
  "停止使用": {
   "en": "Stop using",
   "zh-TW": "停止使用"
- },
- "停止录制": {
-  "en": "Stop recording",
-  "zh-TW": "停止錄製"
  },
  "停止测试": {
   "en": "Stop test",
@@ -1071,6 +1151,10 @@
   "en": "About",
   "zh-TW": "關於"
  },
+ "关掉后只记录，不在主页出现卡片": {
+  "en": "Off: recorded only, no card on the home page",
+  "zh-TW": "關掉後只記錄，不在主頁出現卡片"
+ },
  "关闭": {
   "en": "Close",
   "zh-TW": "關閉"
@@ -1127,6 +1211,10 @@
   "en": "After a change",
   "zh-TW": "內容變化後"
  },
+ "内容变化后自动备份": {
+  "en": "backs up after changes",
+  "zh-TW": "內容變化後自動備份"
+ },
  "内容（多个用逗号或换行分隔）": {
   "en": "Values (separate several with commas or new lines)",
   "zh-TW": "內容（多個用逗號或換行分隔）"
@@ -1134,6 +1222,14 @@
  "内核": {
   "en": "Core",
   "zh-TW": "核心"
+ },
+ "内核 NextBox-core {0}（基于 sing-box {1}）": {
+  "en": "Core: NextBox-core {0} (based on sing-box {1})",
+  "zh-TW": "核心 NextBox-core {0}（基於 sing-box {1}）"
+ },
+ "内核 sing-box {0}": {
+  "en": "Core: sing-box {0}",
+  "zh-TW": "核心 sing-box {0}"
  },
  "内核不接受这个节点的配置": {
   "en": "The core does not accept this node's settings",
@@ -1166,10 +1262,6 @@
  "内核给出的提示和错误信息也使用这种语言": {
   "en": "Messages and errors from the core use this language too",
   "zh-TW": "核心給出的提示和錯誤資訊也使用這種語言"
- },
- "内核进程": {
-  "en": "Core process",
-  "zh-TW": "核心程序"
  },
  "内核进程没有响应": {
   "en": "The core process does not answer",
@@ -1259,6 +1351,10 @@
   "en": "just now",
   "zh-TW": "剛剛"
  },
+ "刚才断流了 %1": {
+  "en": "Stalled for %1 just now",
+  "zh-TW": "剛才斷流了 %1"
+ },
  "删除": {
   "en": "Delete",
   "zh-TW": "刪除"
@@ -1286,10 +1382,6 @@
  "删除失效节点": {
   "en": "Delete failed nodes",
   "zh-TW": "刪除失效節點"
- },
- "删除自己的规则，场景和顺序恢复成刚安装时的样子": {
-  "en": "Delete your rules and put the scenes and the order back as after installing",
-  "zh-TW": "刪除自己的規則，場景和順序恢復成剛安裝時的樣子"
  },
  "删除节点": {
   "en": "Delete node",
@@ -1323,10 +1415,6 @@
   "en": "The clipboard is empty",
   "zh-TW": "剪貼簿是空的"
  },
- "副色": {
-  "en": "Second colour",
-  "zh-TW": "副色"
- },
  "加入规则集": {
   "en": "Add to rule set",
   "zh-TW": "加入規則集"
@@ -1338,6 +1426,10 @@
  "加密 DNS": {
   "en": "Encrypted DNS",
   "zh-TW": "加密 DNS"
+ },
+ "加密保存节点和订阅": {
+  "en": "Encrypt nodes and subscriptions",
+  "zh-TW": "加密儲存節點和訂閱"
  },
  "加密导出": {
   "en": "Export encrypted",
@@ -1391,6 +1483,14 @@
   "en": "Data per node",
   "zh-TW": "單個節點流量上限"
  },
+ "单色": {
+  "en": "One colour",
+  "zh-TW": "單色"
+ },
+ "卡住的连接": {
+  "en": "Waiting connections",
+  "zh-TW": "卡住的連線"
+ },
  "卡片的不透明度": {
   "en": "Card opacity",
   "zh-TW": "卡片的不透明度"
@@ -1411,6 +1511,10 @@
   "en": "",
   "zh-TW": "原型暫未包含此頁"
  },
+ "原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。": {
+  "en": "A connection that was up comes back by itself; with the service installed, Windows asks once for administrator approval to update it.",
+  "zh-TW": "原來連著的會自動連回；裝了服務的會彈一次管理員確認來更新服務。"
+ },
  "原项目": {
   "en": "Original project",
   "zh-TW": "原專案"
@@ -1418,6 +1522,10 @@
  "去 GitHub 反馈": {
   "en": "Report on GitHub",
   "zh-TW": "去 GitHub 反饋"
+ },
+ "去反馈": {
+  "en": "Report",
+  "zh-TW": "去反饋"
  },
  "去向": {
   "en": "Target",
@@ -1431,29 +1539,25 @@
   "en": "Two colours",
   "zh-TW": "雙色"
  },
- "发现新版本 ": {
-  "en": "New version ",
-  "zh-TW": "發現新版本 "
+ "发现新版本 NextBox {0}": {
+  "en": "NextBox {0} is available",
+  "zh-TW": "發現新版本 NextBox {0}"
  },
  "发现新版本 {0}": {
   "en": "New version {0}",
   "zh-TW": "發現新版本 {0}"
  },
+ "发生了什么": {
+  "en": "What happened",
+  "zh-TW": "發生了什麼"
+ },
  "发送": {
   "en": "Send",
   "zh-TW": "傳送"
  },
- "发送到 ": {
-  "en": "Send to ",
-  "zh-TW": "傳送到 "
- },
  "发送到手机": {
   "en": "Send to phone",
   "zh-TW": "傳送到手機"
- },
- "发送到这台设备": {
-  "en": "Send to this device",
-  "zh-TW": "傳送到這臺裝置"
  },
  "取消": {
   "en": "Cancel",
@@ -1498,10 +1602,6 @@
  "只有版本、系统和开关状态，可以直接贴到群里或问题反馈里。": {
   "en": "Only versions, the system and switch states: safe to paste into a chat or an issue.",
   "zh-TW": "只有版本、系統和開關狀態，可以直接貼到群裡或問題反饋裡。"
- },
- "只有这台电脑上的这个 Windows 账户能读取，无需输入密码": {
-  "en": "Only this Windows account on this computer can read it; no password is asked",
-  "zh-TW": "只有這臺電腦上的這個 Windows 賬戶能讀取，無需輸入密碼"
  },
  "只用于这个订阅的节点": {
   "en": "Only for its nodes",
@@ -1611,9 +1711,25 @@
   "en": "Home",
   "zh-TW": "啟動"
  },
+ "启动后": {
+  "en": "After the start",
+  "zh-TW": "啟動後"
+ },
+ "启动后自动连接": {
+  "en": "Connect after the start",
+  "zh-TW": "啟動後自動連線"
+ },
  "启动密码": {
   "en": "Start-up password",
   "zh-TW": "啟動密碼"
+ },
+ "启动方式": {
+  "en": "Started by",
+  "zh-TW": "啟動方式"
+ },
+ "启动的程序": {
+  "en": "Program started",
+  "zh-TW": "啟動的程式"
  },
  "启动项指向别的位置": {
   "en": "The startup entry points elsewhere",
@@ -1654,6 +1770,10 @@
  "命名管道": {
   "en": "Named pipes",
   "zh-TW": "命名管道"
+ },
+ "啊哦，NextBox 遇到了严重错误": {
+  "en": "Oops, NextBox ran into a serious error",
+  "zh-TW": "啊哦，NextBox 遇到了嚴重錯誤"
  },
  "嗅探域名": {
   "en": "Sniff domains",
@@ -1719,9 +1839,17 @@
   "en": "It was switched off in Task Manager or Settings → Apps → Startup, so Windows skips NextBox at boot.",
   "zh-TW": "在工作管理員或“設定 → 應用 → 啟動”裡被關閉了，開機時會跳過 NextBox。"
  },
- "在手机上的 NextBox 里打开「分享到电脑」或「从电脑接收」，再点右上角查找。两台设备需要在同一个局域网。配对码只有 6 位，请只在可信的网络里使用。": {
-  "en": "In NextBox on the phone, open “Share to computer” or “Receive from computer”, then click Find at the top right. Both devices must be on the same local network. The pairing code has only 6 digits: use it on networks you trust.",
-  "zh-TW": "在手機上的 NextBox 裡開啟「分享到電腦」或「從電腦接收」，再點右上角查詢。兩臺裝置需要在同一個區域網。配對碼只有 6 位，請只在可信的網路裡使用。"
+ "在手机上打开「从电脑接收」": {
+  "en": "Open \"Receive from a computer\" on the phone",
+  "zh-TW": "在手機上開啟「從電腦接收」"
+ },
+ "在手机上打开「分享到电脑」": {
+  "en": "Open \"Share to a computer\" on the phone",
+  "zh-TW": "在手機上開啟「分享到電腦」"
+ },
+ "在电脑和手机之间传送": {
+  "en": "Between this computer and a phone",
+  "zh-TW": "在電腦和手機之間傳送"
  },
  "地区": {
   "en": "Region",
@@ -1775,25 +1903,17 @@
   "en": "Domains (comma separated)",
   "zh-TW": "域名（多個用逗號分隔）"
  },
- "基于 NekoBox for PC（nekoray）修改而来的代理客户端，内核采用 sing-box。": {
-  "en": "A proxy client based on NekoBox for PC (nekoray), with the sing-box core.",
-  "zh-TW": "基於 NekoBox for PC（nekoray）修改而來的代理客戶端，核心採用 sing-box。"
+ "基础": {
+  "en": "Basics",
+  "zh-TW": "基礎"
  },
  "填写后上传的备份会加密；备份里含有订阅地址，建议填写": {
   "en": "With a password the uploaded backups are encrypted; they hold subscription addresses, so one is recommended",
   "zh-TW": "填寫後上傳的備份會加密；備份裡含有訂閱地址，建議填寫"
  },
- "填写后备份文件会加密；节点里含有密码，建议填写": {
-  "en": "With a password the backup file is encrypted; nodes hold passwords, so one is recommended",
-  "zh-TW": "填寫後備份檔案會加密；節點裡含有密碼，建議填寫"
- },
  "备份与安全": {
   "en": "Backup & security",
   "zh-TW": "備份與安全"
- },
- "备份与恢复": {
-  "en": "Backup and restore",
-  "zh-TW": "備份與恢復"
  },
  "备份密码": {
   "en": "Backup password",
@@ -1802,6 +1922,10 @@
  "备份放在服务器上的这个文件夹里": {
   "en": "The backups go into this folder on the server",
   "zh-TW": "備份放在伺服器上的這個資料夾裡"
+ },
+ "备份文件": {
+  "en": "Backup files",
+  "zh-TW": "備份檔案"
  },
  "复制": {
   "en": "Copy",
@@ -1826,6 +1950,10 @@
  "复制域名": {
   "en": "Copy domain",
   "zh-TW": "複製域名"
+ },
+ "复制报告": {
+  "en": "Copy report",
+  "zh-TW": "複製報告"
  },
  "复制显示的全部日志": {
   "en": "Copy all lines shown",
@@ -1887,21 +2015,37 @@
   "en": "Always shown",
   "zh-TW": "始終顯示"
  },
+ "它不能运行这个版本的内核：更新后 TUN 模式才能通过服务使用。": {
+  "en": "It cannot run the core of this version: TUN mode can use the service once it is updated.",
+  "zh-TW": "它不能執行這個版本的核心：更新後 TUN 模式才能通過服務使用。"
+ },
  "它只在 {0} 登录时运行，用现在这个账户登录时不会启动 NextBox。": {
   "en": "It only runs when {0} signs in, not when this account does.",
   "zh-TW": "它只在 {0} 登入時執行，用現在這個賬戶登入時不會啟動 NextBox。"
  },
- "安装后 TUN 模式不再需要以管理员身份运行。安装和卸载各需要一次管理员授权。测试版使用自己的服务，与正式版的互不影响": {
-  "en": "Once installed, TUN mode no longer needs NextBox to run as administrator. Installing and removing each ask for administrator approval once. The Beta has a service of its own, separate from the stable version's",
-  "zh-TW": "安裝後 TUN 模式不再需要以管理員身份執行。安裝和解除安裝各需要一次管理員授權。測試版使用自己的服務，與正式版的互不影響"
+ "它由 NextBox 2.x 安装，不能运行这个版本的内核：更新后 TUN 模式才能通过服务使用。更新需要一次管理员授权。": {
+  "en": "NextBox 2.x installed it, and it cannot run the core of this version: TUN mode can use the service once it is updated. Updating asks for administrator approval once.",
+  "zh-TW": "它由 NextBox 2.x 安裝，不能執行這個版本的核心：更新後 TUN 模式才能通過服務使用。更新需要一次管理員授權。"
+ },
+ "安全": {
+  "en": "Security",
+  "zh-TW": "安全"
+ },
+ "安装位置": {
+  "en": "Installed in",
+  "zh-TW": "安裝位置"
+ },
+ "安装只需要授权一次。": {
+  "en": "Installing asks for approval once.",
+  "zh-TW": "安裝只需要授權一次。"
+ },
+ "安装后 TUN 模式不再需要以管理员身份运行。安装和卸载各需要一次管理员授权。": {
+  "en": "Once installed, TUN mode no longer needs NextBox to run as administrator. Installing and removing each ask for administrator approval once.",
+  "zh-TW": "安裝後 TUN 模式不再需要以管理員身份執行。安裝和解除安裝各需要一次管理員授權。"
  },
  "安装服务": {
   "en": "Install service",
   "zh-TW": "安裝服務"
- },
- "完成": {
-  "en": "Done",
-  "zh-TW": "完成"
  },
  "完整 JSON": {
   "en": "Full JSON",
@@ -1911,13 +2055,17 @@
   "en": "Website",
   "zh-TW": "官網"
  },
+ "定时测延迟，自动用最快的那个节点。": {
+  "en": "Tests the latency on a schedule and uses the fastest node.",
+  "zh-TW": "定時測延遲，自動用最快的那個節點。"
+ },
+ "实": {
+  "en": "Solid",
+  "zh-TW": "實"
+ },
  "实时速度": {
   "en": "Live speed",
   "zh-TW": "即時速度"
- },
- "客户端": {
-  "en": "Client",
-  "zh-TW": "客戶端"
  },
  "密码": {
   "en": "Password",
@@ -1931,17 +2079,13 @@
   "en": "The password needs at least 6 characters",
   "zh-TW": "密碼至少 6 位"
  },
- "对调主色和副色": {
-  "en": "Swap the two colours",
-  "zh-TW": "對調主色和副色"
- },
  "导入": {
   "en": "Import",
   "zh-TW": "匯入"
  },
- "导入…": {
-  "en": "Import…",
-  "zh-TW": "匯入…"
+ "导入备份…": {
+  "en": "Import a backup…",
+  "zh-TW": "匯入備份…"
  },
  "导入节点": {
   "en": "Import nodes",
@@ -1951,17 +2095,25 @@
   "en": "Import",
   "zh-TW": "匯入配置"
  },
- "导出": {
-  "en": "Export",
-  "zh-TW": "匯出"
- },
  "导出到文件": {
   "en": "Export to a file",
   "zh-TW": "匯出到檔案"
  },
- "导出的备份包含这些内容": {
-  "en": "What an exported backup holds",
-  "zh-TW": "匯出的備份包含這些內容"
+ "导出备份": {
+  "en": "Export a backup",
+  "zh-TW": "匯出備份"
+ },
+ "导出备份…": {
+  "en": "Export a backup…",
+  "zh-TW": "匯出備份…"
+ },
+ "导出诊断信息": {
+  "en": "Export diagnostics",
+  "zh-TW": "匯出診斷資訊"
+ },
+ "导出诊断包": {
+  "en": "Export diagnostics",
+  "zh-TW": "匯出診斷包"
  },
  "导出配置": {
   "en": "Export",
@@ -1970,10 +2122,6 @@
  "将删除 {0} 个最近测试失败的节点：{1}": {
   "en": "{0} nodes whose last test failed will be deleted: {1}",
   "zh-TW": "將刪除 {0} 個最近測試失敗的節點：{1}"
- },
- "尚未检查": {
-  "en": "Not checked yet",
-  "zh-TW": "尚未檢查"
  },
  "尚未检测": {
   "en": "Not checked yet",
@@ -1991,13 +2139,13 @@
   "en": "LAN / local address → direct",
   "zh-TW": "區域網 / 本機地址 → 直連"
  },
- "局域网分享": {
-  "en": "LAN sharing",
-  "zh-TW": "區域網分享"
- },
  "局域网和本机地址": {
   "en": "LAN and this computer",
   "zh-TW": "區域網和本機地址"
+ },
+ "屏蔽": {
+  "en": "Blocked",
+  "zh-TW": "遮蔽"
  },
  "屏蔽广告": {
   "en": "Block ads",
@@ -2030,10 +2178,6 @@
  "已删除的分组": {
   "en": "a deleted group",
   "zh-TW": "已刪除的分組"
- },
- "已加入 Windows 启动项": {
-  "en": "Starts with Windows",
-  "zh-TW": "已加入 Windows 啟動項"
  },
  "已加密": {
   "en": "Encrypted",
@@ -2095,9 +2239,9 @@
   "en": "Missing",
   "zh-TW": "已失效"
  },
- "已安装，可用于 TUN 模式": {
-  "en": "Installed, used for TUN mode",
-  "zh-TW": "已安裝，可用於 TUN 模式"
+ "已安装的是旧版本 NextBox 的服务": {
+  "en": "The service installed is the one of an older NextBox",
+  "zh-TW": "已安裝的是舊版本 NextBox 的服務"
  },
  "已安装，没有运行": {
   "en": "Installed, not running",
@@ -2115,6 +2259,10 @@
   "en": "Exported to ",
   "zh-TW": "已匯出到 "
  },
+ "已就绪": {
+  "en": "Ready",
+  "zh-TW": "已就緒"
+ },
  "已恢复默认分流规则": {
   "en": "Routing rules reset to the defaults",
   "zh-TW": "已恢復預設分流規則"
@@ -2122,6 +2270,10 @@
  "已把 {0} 加入「{1}」": {
   "en": "Added {0} to “{1}”",
   "zh-TW": "已把 {0} 加入「{1}」"
+ },
+ "已排除 {0} 个网段": {
+  "en": "{0} ranges excluded",
+  "zh-TW": "已排除 {0} 個網段"
  },
  "已改为不加密": {
   "en": "No longer encrypted",
@@ -2155,9 +2307,9 @@
   "en": "Up to date: ",
   "zh-TW": "已是最新版本 "
  },
- "已更新到 ": {
-  "en": "Updated to ",
-  "zh-TW": "已更新到 "
+ "已更新到 NextBox {0}": {
+  "en": "Updated to NextBox {0}",
+  "zh-TW": "已更新到 NextBox {0}"
  },
  "已有的订阅不会重复添加。": {
   "en": "Subscriptions you already have are not added twice.",
@@ -2167,10 +2319,6 @@
   "en": "Mark ",
   "zh-TW": "已標記 "
  },
- "已添加": {
-  "en": "Added",
-  "zh-TW": "已新增"
- },
  "已生成 WARP MASQUE 节点：{0} 及其 HTTP/2 版本": {
   "en": "WARP MASQUE nodes created: {0} and its HTTP/2 version",
   "zh-TW": "已生成 WARP MASQUE 節點：{0} 及其 HTTP/2 版本"
@@ -2178,6 +2326,10 @@
  "已生成 WARP 节点：{0}": {
   "en": "WARP node created: {0}",
   "zh-TW": "已生成 WARP 節點：{0}"
+ },
+ "已生效": {
+  "en": "In effect",
+  "zh-TW": "已生效"
  },
  "已用于「": {
   "en": "Already used for “",
@@ -2212,7 +2364,7 @@
   "zh-TW": "已連線"
  },
  "已连接 ": {
-  "en": "Connected ",
+  "en": "Connected for ",
   "zh-TW": "已連線 "
  },
  "已连接 · ": {
@@ -2231,6 +2383,10 @@
   "en": "Selected: ",
   "zh-TW": "已選擇："
  },
+ "已重新连接": {
+  "en": "Reconnected",
+  "zh-TW": "已重新連線"
+ },
  "已隐藏 {0} 个": {
   "en": "{0} hidden",
   "zh-TW": "已隱藏 {0} 個"
@@ -2238,14 +2394,6 @@
  "帧时间 p95 / 平均": {
   "en": "Frame time p95 / mean",
   "zh-TW": "幀時間 p95 / 平均"
- },
- "帧间隔 中位 ": {
-  "en": "Frame interval: median ",
-  "zh-TW": "幀間隔 中位 "
- },
- "常见的广告和跟踪域名": {
-  "en": "Common ad and tracking domains",
-  "zh-TW": "常見的廣告和跟蹤域名"
  },
  "常规": {
   "en": "General",
@@ -2263,6 +2411,10 @@
   "en": "Latency",
   "zh-TW": "延遲"
  },
+ "延迟最低": {
+  "en": "Lowest latency",
+  "zh-TW": "延遲最低"
+ },
  "延迟最低的前": {
   "en": "The fastest",
   "zh-TW": "延遲最低的前"
@@ -2275,17 +2427,9 @@
   "en": "On",
   "zh-TW": "開啟"
  },
- "开始录制。现在去操作觉得卡的地方，回来点「停止录制」，或按 Ctrl+Shift+R": {
-  "en": "Recording. Go and do what feels slow, then come back and click “Stop recording”, or press Ctrl+Shift+R",
-  "zh-TW": "開始錄製。現在去操作覺得卡的地方，回來點「停止錄製」，或按 Ctrl+Shift+R"
- },
  "开始测延迟": {
   "en": "Start test",
   "zh-TW": "開始測延遲"
- },
- "开始测试（5 秒）": {
-  "en": "Start test (5 s)",
-  "zh-TW": "開始測試（5 秒）"
  },
  "开机后 TUN 模式无法启动": {
   "en": "TUN mode cannot start at boot",
@@ -2298,6 +2442,10 @@
  "开机自启的记录": {
   "en": "The record of starts with Windows",
   "zh-TW": "開機自啟的記錄"
+ },
+ "开源许可": {
+  "en": "Open-source licences",
+  "zh-TW": "開源許可"
  },
  "当前": {
   "en": "In use",
@@ -2323,6 +2471,10 @@
   "en": "Current setting: {0} request",
   "zh-TW": "當前設定 {0} 請求"
  },
+ "当前设置不需要规则集": {
+  "en": "No rule-sets are needed with the current settings",
+  "zh-TW": "當前設定不需要規則集"
+ },
  "当前页": {
   "en": "Page",
   "zh-TW": "當前頁"
@@ -2330,6 +2482,10 @@
  "当前顺序": {
   "en": "Current order",
   "zh-TW": "當前順序"
+ },
+ "当时在做": {
+  "en": "Running as",
+  "zh-TW": "當時在做"
  },
  "录制已保存：": {
   "en": "Recording saved: ",
@@ -2371,6 +2527,14 @@
   "en": "Restore",
   "zh-TW": "恢復"
  },
+ "恢复…": {
+  "en": "Restore…",
+  "zh-TW": "恢復…"
+ },
+ "恢复后提示": {
+  "en": "Tell me afterwards",
+  "zh-TW": "恢復後提示"
+ },
  "恢复订阅中的原始顺序": {
   "en": "Back to the subscription's order",
   "zh-TW": "恢復訂閱中的原始順序"
@@ -2403,29 +2567,21 @@
   "en": "Enter a node by hand",
   "zh-TW": "手動填寫一個節點"
  },
- "手动录制": {
-  "en": "Record manually",
-  "zh-TW": "手動錄製"
- },
- "手动录制可以在任何页面用 Ctrl+Shift+R 开始和停止，Ctrl+Shift+M 打一个标记（比如「现在切页」）。录制中窗口右上角有红点。文件里只有计时和显示器、显卡信息。": {
-  "en": "A manual recording can be started and stopped on any page with Ctrl+Shift+R; Ctrl+Shift+M sets a mark (“switching pages now”). A red dot at the top right shows while recording. The file holds timings and the screen and graphics adapter details only.",
-  "zh-TW": "手動錄製可以在任何頁面用 Ctrl+Shift+R 開始和停止，Ctrl+Shift+M 打一個標記（比如「現在切頁」）。錄製中視窗右上角有紅點。檔案裡只有計時和顯示器、顯示卡資訊。"
- },
  "手动打开 NextBox 时连接上次的节点": {
   "en": "Connects to the last node when you open NextBox yourself",
   "zh-TW": "手動開啟 NextBox 時連線上次的節點"
  },
+ "手动指定": {
+  "en": "Chosen by hand",
+  "zh-TW": "手動指定"
+ },
  "手动添加": {
-  "en": "",
+  "en": "Added by hand",
   "zh-TW": "手動新增"
  },
  "手动设置": {
   "en": "Set by hand",
   "zh-TW": "手動設定"
- },
- "手动输入地址": {
-  "en": "Enter the address",
-  "zh-TW": "手動輸入地址"
  },
  "手动选定": {
   "en": "Chosen by hand",
@@ -2439,9 +2595,17 @@
   "en": "Pick by hand",
   "zh-TW": "手動選擇"
  },
- "手机上显示的地址，例如 192.168.1.8:47123": {
-  "en": "The address the phone shows, e.g. 192.168.1.8:47123",
-  "zh-TW": "手機上顯示的地址，例如 192.168.1.8:47123"
+ "手机上显示的地址，例如 192.168.1.8": {
+  "en": "The address the phone shows, e.g. 192.168.1.8",
+  "zh-TW": "手機上顯示的地址，例如 192.168.1.8"
+ },
+ "手机上的 NextBox → 节点 → 添加 → 从电脑接收。手机会显示 6 位数字。": {
+  "en": "NextBox on the phone → Nodes → Add → Receive from a computer. The phone shows 6 digits.",
+  "zh-TW": "手機上的 NextBox → 節點 → 新增 → 從電腦接收。手機會顯示 6 位數字。"
+ },
+ "手机上的 NextBox → 设置 → 备份与恢复 → 分享到电脑。手机会显示 6 位数字。": {
+  "en": "NextBox on the phone → Settings → Backup & restore → Share to a computer. The phone shows 6 digits.",
+  "zh-TW": "手機上的 NextBox → 設定 → 備份與恢復 → 分享到電腦。手機會顯示 6 位數字。"
  },
  "手选": {
   "en": "manual",
@@ -2450,6 +2614,10 @@
  "打开": {
   "en": "Open",
   "zh-TW": "開啟"
+ },
+ "打开位置": {
+  "en": "Open location",
+  "zh-TW": "開啟位置"
  },
  "打开内核目录": {
   "en": "Open core folder",
@@ -2462,10 +2630,6 @@
  "打开数据目录": {
   "en": "Open data folder",
   "zh-TW": "開啟資料目錄"
- },
- "打开文件夹": {
-  "en": "Open folder",
-  "zh-TW": "開啟資料夾"
  },
  "打开时自动连接": {
   "en": "Connect when opened",
@@ -2499,9 +2663,53 @@
   "en": "Found {0} duplicate nodes: server, port, password and the other connection settings are the same, only the names differ. One of each is kept, the others are deleted.",
   "zh-TW": "找到 {0} 個重複節點：伺服器、埠、密碼等連線引數完全一樣，只是名字不同。每組保留一個，其餘刪除。"
  },
+ "把下面的报告和诊断包一起发给我们，方便查出原因。": {
+  "en": "Send us the report below together with the diagnostics package: it helps to find the cause.",
+  "zh-TW": "把下面的報告和診斷包一起發給我們，方便查出原因。"
+ },
+ "把几个节点编成一组，让它自己挑": {
+  "en": "Put several nodes into a group and let it choose",
+  "zh-TW": "把幾個節點編成一組，讓它自己挑"
+ },
+ "把备份存到自己的 WebDAV 服务器上，例如坚果云、Nextcloud": {
+  "en": "Keep backups on a WebDAV server of your own, such as Nextcloud",
+  "zh-TW": "把備份存到自己的 WebDAV 伺服器上，例如堅果雲、Nextcloud"
+ },
+ "把常用节点收在一起，自己点选用哪个。": {
+  "en": "Keeps the nodes you use together; you pick which one.",
+  "zh-TW": "把常用節點收在一起，自己點選用哪個。"
+ },
+ "把手机上的节点、规则拿过来": {
+  "en": "Take the phone's nodes and rules",
+  "zh-TW": "把手機上的節點、規則拿過來"
+ },
+ "把这台电脑的节点、规则发过去": {
+  "en": "Send this computer's nodes and rules over",
+  "zh-TW": "把這臺電腦的節點、規則發過去"
+ },
+ "报告已复制": {
+  "en": "Report copied",
+  "zh-TW": "報告已複製"
+ },
+ "报告已复制，粘贴到打开的页面里就可以": {
+  "en": "Report copied: paste it into the page that opened",
+  "zh-TW": "報告已複製，貼上到開啟的頁面裡就可以"
+ },
+ "报告这个问题": {
+  "en": "Report this problem",
+  "zh-TW": "報告這個問題"
+ },
+ "报告里不含节点地址、密码和订阅链接，这些都会被遮住。报告不会自动发送，是否反馈由你决定。": {
+  "en": "The report has no server addresses, passwords or subscription links: they are masked. Nothing is sent by itself; reporting is up to you.",
+  "zh-TW": "報告裡不含節點地址、密碼和訂閱連結，這些都會被遮住。報告不會自動傳送，是否反饋由你決定。"
+ },
  "报告问题": {
   "en": "Report a problem",
   "zh-TW": "報告問題"
+ },
+ "拖动调整顺序": {
+  "en": "Drag to change the order",
+  "zh-TW": "拖動調整順序"
  },
  "拥塞控制": {
   "en": "Congestion control",
@@ -2615,9 +2823,17 @@
   "en": "In order",
   "zh-TW": "按順序"
  },
+ "按顺序用第一个能连上的，坏了自动换下一个。": {
+  "en": "Uses the first node in order that works, and moves on when it fails.",
+  "zh-TW": "按順序用第一個能連上的，壞了自動換下一個。"
+ },
  "挑选节点": {
   "en": "Pick nodes",
   "zh-TW": "挑選節點"
+ },
+ "换一个节点": {
+  "en": "Another node",
+  "zh-TW": "換一個節點"
  },
  "掉帧": {
   "en": "Missed frames",
@@ -2631,6 +2847,10 @@
   "en": "debug when looking into a problem, info or warn otherwise",
   "zh-TW": "排查問題時用 debug，平時用 info 或 warn"
  },
+ "接收": {
+  "en": "Receive",
+  "zh-TW": "接收"
+ },
  "接管 DNS 解析": {
   "en": "Remote DNS",
   "zh-TW": "接管 DNS 解析"
@@ -2638,6 +2858,10 @@
  "接管所有程序的流量，包括不遵循系统代理的程序。需要管理员权限或已安装的服务": {
   "en": "Takes over the traffic of all programs, including those that ignore the system proxy. Needs administrator rights or the installed service",
   "zh-TW": "接管所有程式的流量，包括不遵循系統代理的程式。需要管理員許可權或已安裝的服務"
+ },
+ "推荐": {
+  "en": "Recommended",
+  "zh-TW": "推薦"
  },
  "插件": {
   "en": "Plugin",
@@ -2675,10 +2899,6 @@
   "en": "Search settings",
   "zh-TW": "搜尋設定"
  },
- "操作": {
-  "en": "Actions",
-  "zh-TW": "操作"
- },
  "支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址": {
   "en": "Accepts 223.5.5.5, tcp://, tls://, quic://, https:// and h3:// addresses",
   "zh-TW": "支援 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址"
@@ -2686,6 +2906,10 @@
  "收起": {
   "en": "Hide",
   "zh-TW": "收起"
+ },
+ "改为从找到的手机里选": {
+  "en": "Choose from the phones found instead",
+  "zh-TW": "改為從找到的手機裡選"
  },
  "改为当前位置": {
   "en": "Use this location",
@@ -2747,9 +2971,21 @@
   "en": "Disconnect",
   "zh-TW": "斷開連線"
  },
+ "断流 %1": {
+  "en": "Stall of %1",
+  "zh-TW": "斷流 %1"
+ },
+ "断流监控": {
+  "en": "Stall monitor",
+  "zh-TW": "斷流監控"
+ },
  "新加坡 05": {
   "en": "",
   "zh-TW": "新加坡 05"
+ },
+ "新加坡 手选": {
+  "en": "",
+  "zh-TW": "新加坡 手選"
  },
  "新密码": {
   "en": "New password",
@@ -2791,9 +3027,9 @@
   "en": "New {0}",
   "zh-TW": "新版本 {0}"
  },
- "新版本没有能启动，已恢复到 ": {
-  "en": "The new version did not start; ",
-  "zh-TW": "新版本沒有能啟動，已恢復到 "
+ "新版本没能正常启动，已换回原来的 v{0}。": {
+  "en": "The new version did not start properly; v{0} is back in place.",
+  "zh-TW": "新版本沒能正常啟動，已換回原來的 v{0}。"
  },
  "无": {
   "en": "None",
@@ -2859,6 +3095,10 @@
   "en": "Duration",
   "zh-TW": "時長"
  },
+ "时间": {
+  "en": "Time",
+  "zh-TW": "時間"
+ },
  "时间写成 21:00 这样": {
   "en": "Write the time like 21:00",
   "zh-TW": "時間寫成 21:00 這樣"
@@ -2870,6 +3110,10 @@
  "明暗深浅": {
   "en": "Brightness",
   "zh-TW": "明暗深淺"
+ },
+ "昨天 ": {
+  "en": "Yesterday ",
+  "zh-TW": "昨天 "
  },
  "昨天 {0}": {
   "en": "Yesterday {0}",
@@ -2887,10 +3131,6 @@
   "en": "Show window",
   "zh-TW": "顯示主介面"
  },
- "显示器 ": {
-  "en": "Screen ",
-  "zh-TW": "顯示器 "
- },
  "显示密码和密钥": {
   "en": "Show passwords and keys",
   "zh-TW": "顯示密碼和金鑰"
@@ -2902,6 +3142,10 @@
  "显示延迟": {
   "en": "Show latency",
   "zh-TW": "顯示延遲"
+ },
+ "显示窗口": {
+  "en": "Show the window",
+  "zh-TW": "顯示視窗"
  },
  "显示网站实际看到的地区，中转节点也准确": {
   "en": "Shows the location websites see, right even for relayed nodes",
@@ -2967,6 +3211,10 @@
   "en": "Update all subscriptions",
   "zh-TW": "更新全部訂閱"
  },
+ "更新后服务和程序是同一个版本。": {
+  "en": "After the update the service and the program are the same version.",
+  "zh-TW": "更新後服務和程式是同一個版本。"
+ },
  "更新日志": {
   "en": "Release notes",
   "zh-TW": "更新日誌"
@@ -2978,10 +3226,6 @@
  "更新没有完成": {
   "en": "The update did not finish",
   "zh-TW": "更新沒有完成"
- },
- "更新规则集": {
-  "en": "Update rule-sets",
-  "zh-TW": "更新規則集"
  },
  "更新订阅": {
   "en": "Update subscription",
@@ -3039,6 +3283,10 @@
   "en": "Recent",
   "zh-TW": "最近使用"
  },
+ "最近的断流": {
+  "en": "Recent stalls",
+  "zh-TW": "最近的斷流"
+ },
  "最近调用": {
   "en": "Last call",
   "zh-TW": "最近呼叫"
@@ -3046,6 +3294,10 @@
  "有 {0} 个节点没有导入": {
   "en": "{0} nodes were not imported",
   "zh-TW": "有 {0} 個節點沒有匯入"
+ },
+ "有新版本 {0}": {
+  "en": "{0} is available",
+  "zh-TW": "有新版本 {0}"
  },
  "服务器": {
   "en": "Server",
@@ -3107,6 +3359,10 @@
   "en": "unknown",
   "zh-TW": "未知"
  },
+ "未能检查": {
+  "en": "Not checked",
+  "zh-TW": "未能檢查"
+ },
  "未能获取最新版本": {
   "en": "Could not get the latest version",
   "zh-TW": "未能獲取最新版本"
@@ -3119,21 +3375,25 @@
   "en": "Disconnected",
   "zh-TW": "未連線"
  },
+ "未连接代理": {
+  "en": "Not connected",
+  "zh-TW": "未連線代理"
+ },
  "未选择节点": {
   "en": "No node selected",
   "zh-TW": "未選擇節點"
  },
- "本地内置（绕过中国域名和 IP）": {
-  "en": "Local built-in (bypass China domains and IPs)",
-  "zh-TW": "本地內建（繞過中國域名和 IP）"
+ "本地内置": {
+  "en": "Built in",
+  "zh-TW": "本地內建"
  },
  "本机地址": {
   "en": "Local address",
   "zh-TW": "本機地址"
  },
- "本机的自动备份": {
-  "en": "Automatic backups on this computer",
-  "zh-TW": "本機的自動備份"
+ "本机自动备份": {
+  "en": "Daily local backup",
+  "zh-TW": "本機自動備份"
  },
  "本次会话": {
   "en": "This session",
@@ -3175,6 +3435,10 @@
   "en": "Material",
   "zh-TW": "材質"
  },
+ "来自": {
+  "en": "From",
+  "zh-TW": "來自"
+ },
  "来自 {0}": {
   "en": "From {0}",
   "zh-TW": "來自 {0}"
@@ -3195,21 +3459,17 @@
   "en": "Soft",
   "zh-TW": "柔和"
  },
- "查找设备": {
-  "en": "Find devices",
-  "zh-TW": "查詢裝置"
+ "查找手机时出错：{0}": {
+  "en": "Looking for the phone failed: {0}",
+  "zh-TW": "查詢手機時出錯：{0}"
  },
  "查看": {
   "en": "View",
   "zh-TW": "檢視"
  },
- "查看发布页": {
-  "en": "View the release page",
-  "zh-TW": "檢視釋出頁"
- },
- "查看服务器上的备份": {
-  "en": "Show the backups on the server",
-  "zh-TW": "檢視伺服器上的備份"
+ "查看和恢复…": {
+  "en": "View and restore…",
+  "zh-TW": "檢視和恢復…"
  },
  "查询路径": {
   "en": "Query path",
@@ -3219,17 +3479,9 @@
   "en": "Standard",
   "zh-TW": "標準"
  },
- "标题栏、主要按钮和选中状态的颜色": {
-  "en": "Colour of the title bar, main buttons and selected items",
-  "zh-TW": "標題欄、主要按鈕和選中狀態的顏色"
- },
- "标题栏和主要按钮从主色渐变到副色": {
-  "en": "The title bar and main buttons fade from the main colour to the second",
-  "zh-TW": "標題欄和主要按鈕從主色漸變到副色"
- },
- "标题栏和主要按钮从主题色渐变到第二种颜色": {
-  "en": "The title bar and main buttons fade from the accent colour to a second colour",
-  "zh-TW": "標題欄和主要按鈕從主題色漸變到第二種顏色"
+ "标题栏、主要按钮和选中状态的颜色；双色从第一色渐变到第二色": {
+  "en": "The colour of the title bar, the main buttons and what is selected; two colours run from the first to the second",
+  "zh-TW": "標題欄、主要按鈕和選中狀態的顏色；雙色從第一色漸變到第二色"
  },
  "根据文件内容自动识别类型": {
   "en": "The type is read from the content",
@@ -3279,6 +3531,10 @@
   "en": "Mock data",
   "zh-TW": "模擬資料"
  },
+ "正在下载 NextBox {0}": {
+  "en": "Downloading NextBox {0}",
+  "zh-TW": "正在下載 NextBox {0}"
+ },
  "正在使用": {
   "en": "In use",
   "zh-TW": "正在使用"
@@ -3291,10 +3547,6 @@
   "en": "Fixing…",
   "zh-TW": "正在修復…"
  },
- "正在分享 · ": {
-  "en": "Sharing · ",
-  "zh-TW": "正在分享 · "
- },
  "正在向 Cloudflare 注册 WARP 设备…": {
   "en": "Registering a WARP device with Cloudflare…",
   "zh-TW": "正在向 Cloudflare 註冊 WARP 裝置…"
@@ -3303,13 +3555,13 @@
   "en": "Starting the test core…",
   "zh-TW": "正在啟動測試核心…"
  },
+ "正在更新…": {
+  "en": "Updating…",
+  "zh-TW": "正在更新…"
+ },
  "正在更新全部订阅…": {
   "en": "Updating all subscriptions…",
   "zh-TW": "正在更新全部訂閱…"
- },
- "正在更新规则集…": {
-  "en": "Updating rule sets…",
-  "zh-TW": "正在更新規則集…"
  },
  "正在更新订阅「": {
   "en": "Updating subscription “",
@@ -3319,6 +3571,10 @@
   "en": "Searching…",
   "zh-TW": "正在查詢…"
  },
+ "正在查找同一个网络里的手机…": {
+  "en": "Looking for phones on the same network…",
+  "zh-TW": "正在查詢同一個網路裡的手機…"
+ },
  "正在查询…": {
   "en": "Asking…",
   "zh-TW": "正在查詢…"
@@ -3327,9 +3583,17 @@
   "en": "Checking…",
   "zh-TW": "正在檢查…"
  },
- "正在测试…": {
-  "en": "Testing…",
-  "zh-TW": "正在測試…"
+ "正在检查原因…": {
+  "en": "Looking for the cause…",
+  "zh-TW": "正在檢查原因…"
+ },
+ "正在测下载速度": {
+  "en": "Testing the download speed",
+  "zh-TW": "正在測下載速度"
+ },
+ "正在测延迟": {
+  "en": "Testing the latency",
+  "zh-TW": "正在測延遲"
  },
  "正在测试，请稍候": {
   "en": "A test is running, please wait",
@@ -3383,6 +3647,10 @@
   "en": "Every {0} h",
   "zh-TW": "每 {0} 小時"
  },
+ "每一格是一次探测": {
+  "en": "One bar per probe",
+  "zh-TW": "每一格是一次探測"
+ },
  "每个分组一行，点开后选择节点": {
   "en": "One line per group; open it to pick a node",
   "zh-TW": "每個分組一行，點開後選擇節點"
@@ -3415,21 +3683,21 @@
   "en": "Daily",
   "zh-TW": "每天定時"
  },
- "每天检查一次，有新版本时询问是否下载": {
-  "en": "Once a day; asks before downloading a new version",
-  "zh-TW": "每天檢查一次，有新版本時詢問是否下載"
+ "每天第一次运行时保存一份，保留最近 7 份，用于误操作后找回": {
+  "en": "One copy at the first run of each day, the last 7 are kept, to get things back after a mistake",
+  "zh-TW": "每天第一次執行時儲存一份，保留最近 7 份，用於誤操作後找回"
  },
- "每天自动备份": {
-  "en": "Daily automatic backup",
-  "zh-TW": "每天自動備份"
+ "每天自动备份一次": {
+  "en": "backs up once a day",
+  "zh-TW": "每天自動備份一次"
  },
- "每帧耗时 同步 ": {
-  "en": "Per frame: sync ",
-  "zh-TW": "每幀耗時 同步 "
+ "每天自动检查一次，有新版本时询问是否下载": {
+  "en": "Checked once a day; a new version is offered for download",
+  "zh-TW": "每天自動檢查一次，有新版本時詢問是否下載"
  },
- "每次启动 NextBox 时输入密码后才能读取节点": {
-  "en": "The password is asked each time NextBox starts, before the nodes can be read",
-  "zh-TW": "每次啟動 NextBox 時輸入密碼後才能讀取節點"
+ "每次打开 NextBox 都要输入；开机自启会停在解锁界面。忘记密码无法恢复。": {
+  "en": "Asked every time NextBox opens; a start with Windows stops at the unlock screen. A forgotten password cannot be recovered.",
+  "zh-TW": "每次開啟 NextBox 都要輸入；開機自啟會停在解鎖介面。忘記密碼無法恢復。"
  },
  "每次最多用 {0} MB 流量（{1} 个 × {2} MB，大小在「设置 → 测速」里改）": {
   "en": "At most {0} MB of traffic each time ({1} × {2} MB; set the size in Settings → Speed test)",
@@ -3439,10 +3707,6 @@
   "en": "Frames per second",
   "zh-TW": "每秒幀數"
  },
- "每行一个 IP 段或 IP，例如 Tailscale 的 100.64.0.0/10": {
-  "en": "One IP range or address per line, e.g. Tailscale's 100.64.0.0/10",
-  "zh-TW": "每行一個 IP 段或 IP，例如 Tailscale 的 100.64.0.0/10"
- },
  "每行一个，例如 X-Client: nextbox": {
   "en": "One per line, e.g. X-Client: nextbox",
   "zh-TW": "每行一個，例如 X-Client: nextbox"
@@ -3450,6 +3714,10 @@
  "毫秒": {
   "en": "ms",
   "zh-TW": "毫秒"
+ },
+ "没探测": {
+  "en": "None",
+  "zh-TW": "沒探測"
  },
  "没有加入 Windows 启动项": {
   "en": "Not in Windows startup",
@@ -3471,9 +3739,13 @@
   "en": "No rule matches → {0}",
   "zh-TW": "沒有命中任何規則 → {0}"
  },
- "没有找到。请确认手机已打开分享或「从电脑接收」，并且和电脑在同一个局域网": {
-  "en": "None found. Make sure the phone is sharing or on “Receive from computer”, and on the same local network",
-  "zh-TW": "沒有找到。請確認手機已開啟分享或「從電腦接收」，並且和電腦在同一個區域網"
+ "没有开启自动检查，可以手动检查更新": {
+  "en": "Automatic checks are off; you can check by hand",
+  "zh-TW": "沒有開啟自動檢查，可以手動檢查更新"
+ },
+ "没有找到代理内核": {
+  "en": "The proxy core was not found",
+  "zh-TW": "沒有找到代理核心"
  },
  "没有找到其他网卡": {
   "en": "No other network adapters found",
@@ -3483,6 +3755,10 @@
   "en": "No nodes or subscription found to import",
   "zh-TW": "沒有找到可以匯入的節點或訂閱"
  },
+ "没有找到正在分享的手机：请确认手机已打开「分享到电脑」，并且和电脑连着同一个 Wi‑Fi": {
+  "en": "No phone that is sharing was found: check that \"Share to a computer\" is open on the phone and that both are on the same Wi‑Fi",
+  "zh-TW": "沒有找到正在分享的手機：請確認手機已開啟「分享到電腦」，並且和電腦連著同一個 Wi‑Fi"
+ },
  "没有找到相关设置": {
   "en": "No matching settings",
   "zh-TW": "沒有找到相關設定"
@@ -3490,6 +3766,18 @@
  "没有找到程序": {
   "en": "No programs found",
   "zh-TW": "沒有找到程式"
+ },
+ "没有找到等待接收的手机：请确认手机已打开「从电脑接收」，并且和电脑连着同一个 Wi‑Fi": {
+  "en": "No phone waiting to receive was found: check that \"Receive from a computer\" is open on the phone and that both are on the same Wi‑Fi",
+  "zh-TW": "沒有找到等待接收的手機：請確認手機已開啟「從電腦接收」，並且和電腦連著同一個 Wi‑Fi"
+ },
+ "没有找到？输入手机上显示的地址": {
+  "en": "Not found? Type the address the phone shows",
+  "zh-TW": "沒有找到？輸入手機上顯示的地址"
+ },
+ "没有换节点、换网络或休眠": {
+  "en": "No other node, network change or sleep",
+  "zh-TW": "沒有換節點、換網路或休眠"
  },
  "没有测试失败的节点": {
   "en": "No node failed its last test",
@@ -3515,6 +3803,14 @@
   "en": "No overrides. An intranet domain can use an intranet DNS server, or a domain can be given fixed IPs.",
   "zh-TW": "沒有覆蓋。可以讓公司內網域名使用內網 DNS，或給某個域名指定固定的 IP。"
  },
+ "没有运行": {
+  "en": "Not running",
+  "zh-TW": "沒有執行"
+ },
+ "注册表启动项": {
+  "en": "Registry start entry",
+  "zh-TW": "登錄檔啟動項"
+ },
  "活动连接": {
   "en": "Active connections",
   "zh-TW": "活動連線"
@@ -3522,14 +3818,6 @@
  "流媒体": {
   "en": "Streaming",
   "zh-TW": "流媒體"
- },
- "流畅度": {
-  "en": "Smoothness",
-  "zh-TW": "流暢度"
- },
- "流畅度不对时，逐项换一种试：改一项，退出并重新打开 NextBox，再跑一次上面的测试。每次测试的文件里都记着当时用的是哪一套。": {
-  "en": "When it is not smooth, try another choice for one item at a time: change it, quit and open NextBox again, and run the test above once more. Every recording notes which choices were in effect.",
-  "zh-TW": "流暢度不對時，逐項換一種試：改一項，退出並重新開啟 NextBox，再跑一次上面的測試。每次測試的檔案裡都記著當時用的是哪一套。"
  },
  "流量": {
   "en": "Traffic",
@@ -3607,10 +3895,6 @@
   "en": "Test method",
   "zh-TW": "測試方式"
  },
- "测试时这里会有方块和竖线匀速移动，可以同时用眼睛看是否平滑": {
-  "en": "During the test a block and lines move here at an even pace: watch whether they look smooth",
-  "zh-TW": "測試時這裡會有方塊和豎線勻速移動，可以同時用眼睛看是否平滑"
- },
  "测试时间": {
   "en": "When to test",
   "zh-TW": "測試時間"
@@ -3626,6 +3910,10 @@
  "测试链路": {
   "en": "Test chain",
   "zh-TW": "測試鏈路"
+ },
+ "测这一组的延迟": {
+  "en": "Test the latency of this group",
+  "zh-TW": "測這一組的延遲"
  },
  "测选中的 {0} 个": {
   "en": "Test {0} selected",
@@ -3811,6 +4099,14 @@
   "en": "You are not connected: a download straight from GitHub may be slow or fail.",
   "zh-TW": "現在沒有連線代理，從 GitHub 直接下載可能很慢或失敗。"
  },
+ "现在节点和订阅地址以明文保存在数据目录，别人拿到文件就能读取": {
+  "en": "Nodes and subscription addresses are kept as plain text in the data folder now: whoever gets the file can read them",
+  "zh-TW": "現在節點和訂閱地址以明文儲存在資料目錄，別人拿到檔案就能讀取"
+ },
+ "现在走 ": {
+  "en": "Now through ",
+  "zh-TW": "現在走 "
+ },
  "现在重启": {
   "en": "Restart now",
   "zh-TW": "現在重啟"
@@ -3839,13 +4135,13 @@
   "en": "Create report",
   "zh-TW": "生成診斷包"
  },
- "用 Tailscale、ZeroTier 等组网软件时，把它们的网段加进来": {
-  "en": "Using Tailscale, ZeroTier or the like? Add their networks here",
-  "zh-TW": "用 Tailscale、ZeroTier 等組網軟體時，把它們的網段加進來"
- },
  "用一组节点连接，自动或手动选择其中的节点": {
   "en": "Connect through a group of nodes, picked automatically or by hand",
   "zh-TW": "用一組節點連線，自動或手動選擇其中的節點"
+ },
+ "用上面填写的地址和账户试着连一次": {
+  "en": "Try a connection with the address and account above",
+  "zh-TW": "用上面填寫的地址和賬戶試著連一次"
  },
  "用它连接": {
   "en": "Connect with it",
@@ -3855,21 +4151,37 @@
   "en": "Username",
   "zh-TW": "使用者名稱"
  },
- "由 NextBox 服务启动": {
-  "en": "Started by the NextBox service",
-  "zh-TW": "由 NextBox 服務啟動"
+ "用这个新建": {
+  "en": "Start with this",
+  "zh-TW": "用這個新建"
  },
  "由 Windows 启动时直接连接上次的节点": {
   "en": "Connects to the last node when started by Windows",
   "zh-TW": "由 Windows 啟動時直接連線上次的節點"
  },
+ "由 Windows 启动时窗口怎么出现": {
+  "en": "What the window does when Windows starts NextBox",
+  "zh-TW": "由 Windows 啟動時視窗怎麼出現"
+ },
  "由另一个 Windows 账户安装": {
   "en": "Installed by another Windows account",
   "zh-TW": "由另一個 Windows 賬戶安裝"
  },
+ "界面上次意外退出了。你的节点和设置没有丢，可以继续使用。": {
+  "en": "The interface ended unexpectedly last time. Your nodes and settings are intact and you can go on.",
+  "zh-TW": "介面上次意外退出了。你的節點和設定沒有丟，可以繼續使用。"
+ },
+ "界面不流畅时，逐项换一种试：改一项，退出并重新打开 NextBox 再看。按 Ctrl+Shift+R 可以录一段帧时间，文件里记着当时用的是哪一套。": {
+  "en": "When the interface is not smooth, try these one at a time: change one, quit and open NextBox again, and look. Ctrl+Shift+R records the frame times; the file says which set was in use.",
+  "zh-TW": "介面不流暢時，逐項換一種試：改一項，退出並重新開啟 NextBox 再看。按 Ctrl+Shift+R 可以錄一段幀時間，檔案裡記著當時用的是哪一套。"
+ },
  "界面和内核的连接断了。退出 NextBox 后重新打开。": {
   "en": "The connection between the window and the core was lost. Quit NextBox and open it again.",
   "zh-TW": "介面和核心的連線斷了。退出 NextBox 後重新開啟。"
+ },
+ "界面意外退出": {
+  "en": "The interface ended unexpectedly",
+  "zh-TW": "介面意外退出"
  },
  "界面框架": {
   "en": "Interface framework",
@@ -3887,6 +4199,10 @@
   "en": "Interface process private / working set",
   "zh-TW": "介面程序 私有 / 工作集"
  },
+ "留在托盘": {
+  "en": "Stay in the tray",
+  "zh-TW": "留在托盤"
+ },
  "留空使用 BBR": {
   "en": "Empty = BBR",
   "zh-TW": "留空使用 BBR"
@@ -3895,13 +4211,13 @@
   "en": "Empty: Cloudflare's test file, sized to the limit above",
   "zh-TW": "留空使用 Cloudflare 的測速檔案，大小按流量上限生成"
  },
- "登录 Windows 后在托盘里启动": {
-  "en": "Starts in the tray after you sign in to Windows",
-  "zh-TW": "登入 Windows 後在托盤裡啟動"
+ "留空恢复默认；单个订阅可在订阅设置里另填": {
+  "en": "Empty restores the default; a subscription can have its own in its settings",
+  "zh-TW": "留空恢復預設；單個訂閱可在訂閱設定裡另填"
  },
- "登录 Windows 时由 NextBox 服务启动，不依赖启动项，任务管理器里也关不掉": {
-  "en": "Started by the NextBox service when you log on: no startup entry needed, and Task Manager cannot switch it off",
-  "zh-TW": "登入 Windows 時由 NextBox 服務啟動，不依賴啟動項，工作管理員裡也關不掉"
+ "登录 Windows 后自动启动 NextBox": {
+  "en": "NextBox starts when you sign in to Windows",
+  "zh-TW": "登入 Windows 後自動啟動 NextBox"
  },
  "的节点": {
   "en": "",
@@ -3959,6 +4275,18 @@
   "en": "Delete \"{0}\"?",
   "zh-TW": "確定刪除“{0}”嗎？"
  },
+ "示例手机": {
+  "en": "",
+  "zh-TW": "示例手機"
+ },
+ "示例节点 新加坡 02": {
+  "en": "",
+  "zh-TW": "示例節點 新加坡 02"
+ },
+ "示例节点 新加坡 03": {
+  "en": "",
+  "zh-TW": "示例節點 新加坡 03"
+ },
  "示例订阅": {
   "en": "",
   "zh-TW": "示例訂閱"
@@ -3970,6 +4298,10 @@
  "移除": {
   "en": "Remove",
   "zh-TW": "移除"
+ },
+ "移除 {0}": {
+  "en": "Remove {0}",
+  "zh-TW": "移除 {0}"
  },
  "移除这一类": {
   "en": "Remove this kind",
@@ -4031,10 +4363,6 @@
   "en": "Rule step ",
   "zh-TW": "第 "
  },
- "第 {0} 行不是有效的 IP 段或 IP，已忽略": {
-  "en": "Line {0} is not an IP range or address and is ignored",
-  "zh-TW": "第 {0} 行不是有效的 IP 段或 IP，已忽略"
- },
  "第 {0} 跳 {1}（{2}）基于 UDP，但第 {3} 跳 {4} 是 {5} 代理，不能转发 UDP，这条链路会连不上。把它放到 {4} 前面，或换一个节点。": {
   "en": "Hop {0}, {1} ({2}), runs over UDP, but hop {3}, {4}, is a {5} proxy that cannot carry UDP, so this chain will not connect. Move it in front of {4}, or use another node.",
   "zh-TW": "第 {0} 跳 {1}（{2}）基於 UDP，但第 {3} 跳 {4} 是 {5} 代理，不能轉發 UDP，這條鏈路會連不上。把它放到 {4} 前面，或換一個節點。"
@@ -4047,13 +4375,17 @@
   "en": "The node of hop {0} no longer exists: replace or remove it",
   "zh-TW": "第 {0} 跳的節點已不存在，請替換或移除"
  },
+ "第一色": {
+  "en": "First",
+  "zh-TW": "第一色"
+ },
+ "第二色": {
+  "en": "Second",
+  "zh-TW": "第二色"
+ },
  "等待中": {
   "en": "Waiting",
   "zh-TW": "等待中"
- },
- "等待接收": {
-  "en": "Waiting to receive",
-  "zh-TW": "等待接收"
  },
  "等待输入启动密码": {
   "en": "Waiting for the start-up password",
@@ -4099,9 +4431,17 @@
   "en": "繁體中文",
   "zh-TW": "繁體中文"
  },
+ "级别": {
+  "en": "Level",
+  "zh-TW": "級別"
+ },
  "纯黑": {
   "en": "Black",
   "zh-TW": "純黑"
+ },
+ "组件": {
+  "en": "Components",
+  "zh-TW": "元件"
  },
  "组件与许可": {
   "en": "Components and licenses",
@@ -4130,6 +4470,10 @@
  "经代理用远程 DNS 解析，不会被污染": {
   "en": "Resolved with the remote DNS through the proxy; never tampered with",
   "zh-TW": "經代理用遠端 DNS 解析，不會被汙染"
+ },
+ "结束于": {
+  "en": "Ended by",
+  "zh-TW": "結束於"
  },
  "绕过中国大陆": {
   "en": "Bypass mainland China",
@@ -4183,9 +4527,9 @@
   "en": "Grid",
   "zh-TW": "網格"
  },
- "网站分类与 IP 归属地规则集的下载源": {
-  "en": "Where site categories and IP regions are downloaded from",
-  "zh-TW": "網站分類與 IP 歸屬地規則集的下載源"
+ "网站分类与 IP 归属地规则集从哪里下载": {
+  "en": "Where the site-category and IP-region rule-sets are downloaded from",
+  "zh-TW": "網站分類與 IP 歸屬地規則集從哪裡下載"
  },
  "网站看到的是落地节点的 IP。每多一跳，延迟会增加这一跳到下一跳的往返时间。": {
   "en": "Websites see the IP of the exit node. Every extra hop adds the round trip between it and the next one.",
@@ -4211,9 +4555,9 @@
   "en": "Recognises Chinese CDNs; blocked sites may be resolved wrongly",
   "zh-TW": "能認出國內 CDN，被封鎖的網站可能解析出錯"
  },
- "自上而下匹配，命中第一步后不再往下": {
-  "en": "Matched from top to bottom; the first step that matches ends the search",
-  "zh-TW": "自上而下匹配，命中第一步後不再往下"
+ "自上而下匹配，命中第一步后不再往下。按住左边的把手拖动可以调整顺序": {
+  "en": "Matched from the top; the first step that matches ends it. Drag a step by the grip at its left to move it",
+  "zh-TW": "自上而下匹配，命中第一步後不再往下。按住左邊的把手拖動可以調整順序"
  },
  "自动": {
   "en": "auto",
@@ -4267,17 +4611,9 @@
   "en": "Automatic (system default adapter)",
   "zh-TW": "自動（系統預設網絡卡）"
  },
- "自启后自动连接": {
-  "en": "Connect after starting with Windows",
-  "zh-TW": "自啟後自動連線"
- },
  "自定义": {
   "en": "Custom",
   "zh-TW": "自定義"
- },
- "自定义双色": {
-  "en": "Custom colour pair",
-  "zh-TW": "自定義雙色"
  },
  "自定义直连 DNS": {
   "en": "Custom direct DNS",
@@ -4295,6 +4631,14 @@
   "en": "Nodes",
   "zh-TW": "節點"
  },
+ "节点、规则和设置存成一个文件，可加密码": {
+  "en": "Nodes, rules and settings in one file, with a password if you like",
+  "zh-TW": "節點、規則和設定存成一個檔案，可加密碼"
+ },
+ "节点、设置和备份都保存在这里": {
+  "en": "Nodes, settings and backups are kept here",
+  "zh-TW": "節點、設定和備份都儲存在這裡"
+ },
  "节点与分组": {
   "en": "Nodes and groups",
   "zh-TW": "節點與分組"
@@ -4311,10 +4655,6 @@
   "en": "The node list is encrypted",
   "zh-TW": "節點列表已加密"
  },
- "节点列表的保存方式": {
-  "en": "How the node list is stored",
-  "zh-TW": "節點列表的儲存方式"
- },
  "节点前的地区旗帜是怎么来的": {
   "en": "Where the flags before the nodes come from",
   "zh-TW": "節點前的地區旗幟是怎麼來的"
@@ -4327,13 +4667,13 @@
   "en": "Names of nodes and groups",
   "zh-TW": "節點和分組的名稱"
  },
- "节点和订阅地址以明文保存在数据目录": {
-  "en": "Nodes and subscription addresses are stored as plain text in the data folder",
-  "zh-TW": "節點和訂閱地址以明文儲存在資料目錄"
- },
  "节点地区": {
   "en": "Node location",
   "zh-TW": "節點地區"
+ },
+ "节点地址、密码和订阅链接都已遮住，节点名不会写进报告。报告不会自动发送。": {
+  "en": "Node addresses, passwords and subscription links are hidden, and node names never go into a report. Nothing is sent by itself.",
+  "zh-TW": "節點地址、密碼和訂閱連結都已遮住，節點名不會寫進報告。報告不會自動傳送。"
  },
  "节点域名 {0}": {
   "en": "Nodes {0}",
@@ -4367,6 +4707,10 @@
   "en": "Server addresses, passwords, UUIDs and keys of nodes",
   "zh-TW": "節點的伺服器地址、密碼、UUID、金鑰"
  },
+ "节点类型 ": {
+  "en": "node type ",
+  "zh-TW": "節點型別 "
+ },
  "节点连不上": {
   "en": "Node unreachable",
   "zh-TW": "節點連不上"
@@ -4378,6 +4722,10 @@
  "落地": {
   "en": "Exit",
   "zh-TW": "落地"
+ },
+ "落地 ": {
+  "en": "exit ",
+  "zh-TW": "落地 "
  },
  "落地 IP": {
   "en": "Exit IP",
@@ -4435,13 +4783,13 @@
   "en": "Rule set · ",
   "zh-TW": "規則集 · "
  },
+ "规则集下载源": {
+  "en": "Rule-set download source",
+  "zh-TW": "規則集下載源"
+ },
  "规则集网址支持 sing-box 的 .srs、.json 规则集，以及 Clash 规则源（YAML 或文本，不支持 mrs）。连接时下载，「更新规则集」时重新下载。": {
   "en": "Rule-set URLs can be sing-box rule-sets (.srs, .json) or Clash rule providers (YAML or text, not mrs). Downloaded when connecting and again with “Update rule sets”.",
   "zh-TW": "規則集網址支援 sing-box 的 .srs、.json 規則集，以及 Clash 規則源（YAML 或文本，不支援 mrs）。連線時下載，「更新規則集」時重新下載。"
- },
- "规则集镜像": {
-  "en": "Rule-set mirror",
-  "zh-TW": "規則集映象"
  },
  "视图": {
   "en": "View",
@@ -4479,6 +4827,10 @@
   "en": "Warnings",
   "zh-TW": "警告"
  },
+ "计划任务": {
+  "en": "Scheduled task",
+  "zh-TW": "計劃任務"
+ },
  "计划任务属于另一个账户": {
   "en": "The scheduled task belongs to another account",
   "zh-TW": "計劃任務屬於另一個賬戶"
@@ -4486,6 +4838,10 @@
  "订阅": {
   "en": "Subscriptions",
   "zh-TW": "訂閱"
+ },
+ "订阅 User-Agent": {
+  "en": "Subscription User-Agent",
+  "zh-TW": "訂閱 User-Agent"
  },
  "订阅与测试": {
   "en": "Subscriptions & tests",
@@ -4567,6 +4923,10 @@
   "en": "Send traffic through several nodes in a row",
   "zh-TW": "讓流量依次經過多個節點"
  },
+ "记录只存在这台电脑上，保留最近 20 条、最多 7 天，不会自动发送。": {
+  "en": "Records stay on this computer: the last 20, for 7 days at most. Nothing is sent by itself.",
+  "zh-TW": "記錄只存在這臺電腦上，保留最近 20 條、最多 7 天，不會自動傳送。"
+ },
  "记录日志到文件": {
   "en": "Log to file",
   "zh-TW": "記錄日誌到檔案"
@@ -4582,6 +4942,10 @@
  "设置": {
   "en": "Settings",
   "zh-TW": "設定"
+ },
+ "设置…": {
+  "en": "Set up…",
+  "zh-TW": "設定…"
  },
  "设置启动密码": {
   "en": "Set a start-up password",
@@ -4600,7 +4964,7 @@
   "zh-TW": "診斷包"
  },
  "诊断包已生成": {
-  "en": "Diagnostics report created",
+  "en": "Diagnostics package written",
   "zh-TW": "診斷包已生成"
  },
  "试一试": {
@@ -4667,6 +5031,14 @@
   "en": "Lower shows more of the picture and makes text harder to read",
   "zh-TW": "越低越能看到圖片，文字也越難讀"
  },
+ "越往右越透明；文字看不清时往左拉": {
+  "en": "Clearer towards the right; pull it left when text gets hard to read",
+  "zh-TW": "越往右越透明；文字看不清時往左拉"
+ },
+ "跟随 Windows 账户": {
+  "en": "Tied to your Windows account",
+  "zh-TW": "跟隨 Windows 賬戶"
+ },
  "跟随系统": {
   "en": "System",
   "zh-TW": "跟隨系統"
@@ -4691,6 +5063,10 @@
   "en": "Light",
   "zh-TW": "輕度"
  },
+ "输入 IP 段或 IP，例如 100.64.0.0/10": {
+  "en": "An IP range or address, e.g. 100.64.0.0/10",
+  "zh-TW": "輸入 IP 段或 IP，例如 100.64.0.0/10"
+ },
  "输入启动密码后才能查看节点和连接。": {
   "en": "Enter the start-up password to see the nodes and to connect.",
   "zh-TW": "輸入啟動密碼後才能檢視節點和連線。"
@@ -4699,9 +5075,9 @@
   "en": "Connects once the password is entered",
   "zh-TW": "輸入密碼後才會連線"
  },
- "输入手机上显示的 6 位配对码。": {
-  "en": "Enter the 6-digit pairing code shown on the phone.",
-  "zh-TW": "輸入手機上顯示的 6 位配對碼。"
+ "输入手机上显示的 6 位数字": {
+  "en": "Type the 6 digits the phone shows",
+  "zh-TW": "輸入手機上顯示的 6 位數字"
  },
  "输入网址或 IP，例如 www.youtube.com；按现在的规则逐步匹配，不发出任何请求": {
   "en": "Enter a site or an IP, e.g. www.youtube.com. It is matched against the rules as they are now, step by step; no request is sent",
@@ -4714,6 +5090,10 @@
  "过滤主机、进程、规则": {
   "en": "Filter by host, process or rule",
   "zh-TW": "過濾主機、程序、規則"
+ },
+ "运行中": {
+  "en": "Running",
+  "zh-TW": "執行中"
  },
  "运行时长": {
   "en": "Uptime",
@@ -4731,9 +5111,13 @@
   "en": "{0} nodes were never tested; test them first.",
   "zh-TW": "還有 {0} 個節點沒測過，建議先測一遍。"
  },
- "还没有分组代理。\n分组代理把一批节点合在一起，按延迟、可用性或下载速度自动选用其中一个，也可以手动指定。它既能代替单个节点用于连接，也能作为分流规则的去向。": {
-  "en": "No policy groups yet.\nA policy group combines several nodes and picks one of them by latency, availability or download speed, or lets you pick. It can be used for the connection instead of a single node, and as the target of routing rules.",
-  "zh-TW": "還沒有分組代理。\n分組代理把一批節點合在一起，按延遲、可用性或下載速度自動選用其中一個，也可以手動指定。它既能代替單個節點用於連線，也能作為分流規則的去向。"
+ "还没有备份过": {
+  "en": "never backed up",
+  "zh-TW": "還沒有備份過"
+ },
+ "还没有排除任何网段": {
+  "en": "No range is excluded yet",
+  "zh-TW": "還沒有排除任何網段"
  },
  "还没有检测过": {
   "en": "Not checked yet",
@@ -4759,9 +5143,17 @@
   "en": "No rule sets yet",
   "zh-TW": "還沒有規則集"
  },
+ "还没有记录到断流": {
+  "en": "No stall recorded yet",
+  "zh-TW": "還沒有記錄到斷流"
+ },
  "还没有选择节点": {
   "en": "No node selected yet",
   "zh-TW": "還沒有選擇節點"
+ },
+ "还要约 {0} 秒": {
+  "en": "about {0} s left",
+  "zh-TW": "還要約 {0} 秒"
  },
  "这个分组还没有节点": {
   "en": "This group has no nodes yet",
@@ -4775,6 +5167,10 @@
   "en": "This backup is encrypted. Enter the password it was exported with.",
   "zh-TW": "這個備份已加密，請輸入匯出時設定的密碼。"
  },
+ "这个网段已经在列表里了": {
+  "en": "This range is in the list already",
+  "zh-TW": "這個網段已經在列表裡了"
+ },
  "这个订阅专用的 DNS（留空使用全局设置）": {
   "en": "DNS for this subscription only (empty: the global settings)",
   "zh-TW": "這個訂閱專用的 DNS（留空使用全域性設定）"
@@ -4787,13 +5183,17 @@
   "en": "These domains (and their subdomains) always get their real address, one per line. LAN names and Windows' connectivity check are covered already",
   "zh-TW": "這些域名（含子域名）始終得到真實地址，每行一個。區域網名稱和 Windows 的聯網檢測已經在內"
  },
- "这些网段绕过 TUN，走系统路由": {
-  "en": "These ranges bypass TUN and use the system routes",
-  "zh-TW": "這些網段繞過 TUN，走系統路由"
+ "这些网段不进 TUN，走系统自己的路由。用 Tailscale、ZeroTier 等组网软件时，把它们的网段加进来": {
+  "en": "These ranges stay out of the TUN and take the system's own routes. Add the ranges of Tailscale, ZeroTier and the like here",
+  "zh-TW": "這些網段不進 TUN，走系統自己的路由。用 Tailscale、ZeroTier 等組網軟體時，把它們的網段加進來"
  },
  "这些节点用到了内核不支持的协议或选项，其余节点已正常导入。": {
   "en": "These nodes use a protocol or an option the core does not support. The other nodes were imported.",
   "zh-TW": "這些節點用到了核心不支援的協議或選項，其餘節點已正常匯入。"
+ },
+ "这台电脑上的 NextBox 服务是旧版本的": {
+  "en": "The NextBox service on this computer is an old one",
+  "zh-TW": "這臺電腦上的 NextBox 服務是舊版本的"
  },
  "这是 Clash 订阅，要一起导入哪些？": {
   "en": "This is a Clash subscription. What else should be imported?",
@@ -4802,6 +5202,14 @@
  "这是订阅还是代理节点？": {
   "en": "A subscription or a proxy node?",
   "zh-TW": "這是訂閱還是代理節點？"
+ },
+ "这条记录带有内核当时的运行快照，在诊断包里。": {
+  "en": "This record comes with a snapshot of the core, in the diagnostics package. ",
+  "zh-TW": "這條記錄帶有核心當時的執行快照，在診斷包裡。"
+ },
+ "这段时间里的变动": {
+  "en": "Changes meanwhile",
+  "zh-TW": "這段時間裡的變動"
  },
  "这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。": {
   "en": "A sing-box outbound object (without its tag): any field sing-box supports can be used.",
@@ -4847,6 +5255,10 @@
   "en": "Could not connect",
   "zh-TW": "連線失敗"
  },
+ "连接好像断了 · 已经 %1": {
+  "en": "The connection seems down · %1 so far",
+  "zh-TW": "連線好像斷了 · 已經 %1"
+ },
  "连接成功": {
   "en": "Connected",
   "zh-TW": "連線成功"
@@ -4875,9 +5287,9 @@
   "en": "Status and power switch",
   "zh-TW": "連線狀態與開關"
  },
- "迟到 ": {
-  "en": "Late: ",
-  "zh-TW": "遲到 "
+ "连接着却不通的时候，记下当时的情况并判断原因。平时只看内核里的连接，不额外发请求": {
+  "en": "When the connection is up but passes nothing: records what happened and tells the cause. It only watches the core's connections and sends nothing while things work",
+  "zh-TW": "連線著卻不通的時候，記下當時的情況並判斷原因。平時只看核心裡的連線，不額外發請求"
  },
  "退出": {
   "en": "Exit",
@@ -4907,13 +5319,17 @@
   "en": "The {0} selected nodes connect through this adapter. Needed with TUN only: as a system proxy, connections already follow the system's routes.",
   "zh-TW": "選中的 {0} 個節點都從這塊網絡卡連線。只在開著 TUN 時需要：系統代理模式下，連線本來就按系統路由表選網絡卡。"
  },
- "选好文件后，先显示备份里有什么，再选择要导入的内容，合并或替换现有节点": {
-  "en": "After a file is chosen, what it holds is shown first; then choose what to take from it, merged with your nodes or in their place",
-  "zh-TW": "選好檔案後，先顯示備份裡有什麼，再選擇要匯入的內容，合併或替換現有節點"
+ "选中的文字": {
+  "en": "Selected text",
+  "zh-TW": "選中的文字"
  },
  "选择图片": {
   "en": "Choose picture",
   "zh-TW": "選擇圖片"
+ },
+ "选择手机": {
+  "en": "Choose the phone",
+  "zh-TW": "選擇手機"
  },
  "选择用哪个分组代理连接": {
   "en": "Choose a policy group to connect with",
@@ -4935,6 +5351,14 @@
   "en": "Choose by",
   "zh-TW": "選用方式"
  },
+ "透": {
+  "en": "Clear",
+  "zh-TW": "透"
+ },
+ "透明度": {
+  "en": "Clearness",
+  "zh-TW": "透明度"
+ },
  "透明玻璃": {
   "en": "Clear glass",
   "zh-TW": "透明玻璃"
@@ -4943,17 +5367,13 @@
   "en": "Translucent window",
   "zh-TW": "透明視窗"
  },
+ "通": {
+  "en": "Fine",
+  "zh-TW": "通"
+ },
  "通常是配置被内核拒绝。日志页有内核给出的原因。": {
   "en": "Usually the core rejected the configuration. The log page has the reason it gave.",
   "zh-TW": "通常是配置被核心拒絕。日誌頁有核心給出的原因。"
- },
- "通过注册表启动项启动": {
-  "en": "Started through the registry Run entry",
-  "zh-TW": "通過登錄檔啟動項啟動"
- },
- "通过计划任务以管理员身份启动": {
-  "en": "Started as administrator through a scheduled task",
-  "zh-TW": "通過計劃任務以管理員身份啟動"
  },
  "速度": {
   "en": "Speed",
@@ -4971,9 +5391,9 @@
   "en": "Restart NextBox",
   "zh-TW": "重啟 NextBox"
  },
- "重启 NextBox 即可完成更新。原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。": {
-  "en": "Restart NextBox to finish the update. A connection is restored; with the service installed, one administrator prompt updates it.",
-  "zh-TW": "重啟 NextBox 即可完成更新。原來連著的會自動連回；裝了服務的會彈一次管理員確認來更新服務。"
+ "重启 NextBox 即可完成更新。": {
+  "en": "Restart NextBox to finish the update.",
+  "zh-TW": "重啟 NextBox 即可完成更新。"
  },
  "重启后生效": {
   "en": "After a restart",
@@ -4999,6 +5419,10 @@
   "en": "Reinstall",
   "zh-TW": "重新安裝"
  },
+ "重新查找": {
+  "en": "Look again",
+  "zh-TW": "重新查詢"
+ },
  "重新检测": {
   "en": "Check again",
   "zh-TW": "重新檢測"
@@ -5014,6 +5438,14 @@
  "重新读取正在运行的程序": {
   "en": "Read the running programs again",
   "zh-TW": "重新讀取正在執行的程式"
+ },
+ "重新读取网卡": {
+  "en": "Read the adapters again",
+  "zh-TW": "重新讀取網絡卡"
+ },
+ "重新连接": {
+  "en": "Reconnect",
+  "zh-TW": "重新連線"
  },
  "重试": {
   "en": "Try again",
@@ -5043,6 +5475,10 @@
   "en": "Chain proxies have no share link",
   "zh-TW": "鏈式代理沒有分享連結"
  },
+ "链接": {
+  "en": "Links",
+  "zh-TW": "連結"
+ },
  "错误": {
   "en": "Errors",
   "zh-TW": "錯誤"
@@ -5050,6 +5486,10 @@
  "问题反馈": {
   "en": "Report a problem",
   "zh-TW": "問題反饋"
+ },
+ "防止别人直接读取数据目录里的节点和订阅地址": {
+  "en": "Keeps others from reading the nodes and subscription addresses in the data folder",
+  "zh-TW": "防止別人直接讀取資料目錄裡的節點和訂閱地址"
  },
  "阻止流量绕过 TUN，可避免 DNS 泄漏；个别程序可能受影响": {
   "en": "Keeps traffic from bypassing TUN, which avoids DNS leaks; a few programs may be affected",
@@ -5067,9 +5507,25 @@
   "en": "Hide steps that are off",
   "zh-TW": "隱藏未開啟的步驟"
  },
+ "需要 {0} 个规则集，还缺 {1} 个": {
+  "en": "{0} rule-sets are needed, {1} are missing",
+  "zh-TW": "需要 {0} 個規則集，還缺 {1} 個"
+ },
  "需要一个包含 type 字段的出站对象": {
   "en": "An outbound object with a type field is required",
   "zh-TW": "需要一個包含 type 欄位的出站物件"
+ },
+ "需要更新": {
+  "en": "Needs an update",
+  "zh-TW": "需要更新"
+ },
+ "预览": {
+  "en": "Preview",
+  "zh-TW": "預覽"
+ },
+ "预设": {
+  "en": "Presets",
+  "zh-TW": "預設"
  },
  "颜色偏浅，按钮上的白字会看不清": {
   "en": "Too light: white text on buttons will be hard to read",

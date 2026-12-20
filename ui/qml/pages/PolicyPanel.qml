@@ -38,10 +38,68 @@ Item {
     NextboxScroll {
         anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 12; bottom: parent.bottom }
         spacing: 10
-        NextboxText {
+        Item {
             visible: Session.policies.length === 0
-            width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; lineHeight: 1.5
-            text: I18n.t("还没有分组代理。\n分组代理把一批节点合在一起，按延迟、可用性或下载速度自动选用其中一个，也可以手动指定。它既能代替单个节点用于连接，也能作为分流规则的去向。")
+            width: parent.width
+            height: emptyBlock.height + 40
+            Column {
+                id: emptyBlock
+                y: 28
+                width: parent.width
+                spacing: 20
+                Column {
+                    width: parent.width
+                    spacing: 8
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 56; height: 56; radius: 16; color: Theme.accentSoft
+                        NextboxIcon { anchors.centerIn: parent; name: "layers"; size: 28; color: Theme.accent }
+                    }
+                    NextboxText { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.t("把几个节点编成一组，让它自己挑"); font.weight: Font.Bold; font.pixelSize: Theme.fsTitle }
+                    NextboxText {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: Math.min(parent.width, 460); horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: Theme.text3
+                        text: I18n.t("一组节点可以代替单个节点用来连接，也可以当分流规则的去向。选一种开始：")
+                    }
+                }
+                Row {
+                    id: starters
+                    width: parent.width
+                    spacing: 12
+                    Repeater {
+                        model: [
+                            { mode: "auto", icon: "zap", title: I18n.t("延迟最低"), text: I18n.t("定时测延迟，自动用最快的那个节点。") },
+                            { mode: "fallback", icon: "swap", title: I18n.t("故障转移"), text: I18n.t("按顺序用第一个能连上的，坏了自动换下一个。") },
+                            { mode: "select", icon: "check", title: I18n.t("手动指定"), text: I18n.t("把常用节点收在一起，自己点选用哪个。") }
+                        ]
+                        NextboxPressable {
+                            id: starter
+                            required property var modelData
+                            width: (starters.width - 24) / 3
+                            height: starterBody.height + 32
+                            Accessible.name: modelData.title
+                            onClicked: editor.edit(null, modelData.mode)
+                            Rectangle {
+                                anchors.fill: parent; radius: Theme.radius
+                                color: Theme.card; border.width: 1
+                                border.color: starter.hovered ? Theme.accent : Theme.cardBorder
+                                Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+                            }
+                            Column {
+                                id: starterBody
+                                x: 16; y: 16; width: parent.width - 32; spacing: 8
+                                Rectangle {
+                                    width: 40; height: 40; radius: 10; color: Theme.accentSoft
+                                    NextboxIcon { anchors.centerIn: parent; name: starter.modelData.icon; size: 20; color: Theme.accent }
+                                }
+                                NextboxText { text: starter.modelData.title; font.weight: Font.Bold }
+                                NextboxText { width: parent.width; height: 36; wrapMode: Text.Wrap; maximumLineCount: 2; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: starter.modelData.text }
+                                NextboxText { text: I18n.t("用这个新建") + " ›"; color: Theme.accent; font.weight: Font.Bold; font.pixelSize: Theme.fsSmall }
+                            }
+                        }
+                    }
+                }
+            }
         }
         Repeater {
             model: Session.policies
@@ -74,13 +132,19 @@ Item {
                             NextboxBadge { visible: card.used; text: I18n.t("连接正在使用"); anchors.verticalCenter: parent.verticalCenter }
                             NextboxBadge { visible: card.modelData.rules > 0; text: card.modelData.rules + I18n.t(" 条规则使用"); tone: "plain"; anchors.verticalCenter: parent.verticalCenter }
                         }
-                        NextboxText { width: parent.width; text: root.matchText(card.modelData) + " · " + card.modelData.nodes.length + I18n.t(" 个"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                        NextboxText {
+                            width: parent.width
+                            readonly property var nowNode: card.modelData.nodes.find(n => n.id === card.modelData.now || (card.modelData.mode === "select" && n.id === card.modelData.selected))
+                            text: (nowNode ? I18n.t("现在走 ") + Session.bareName(nowNode.name) + (nowNode.latency > 0 ? " · " + nowNode.latency + " ms" : "") + " · " : "") + root.matchText(card.modelData) + " · " + card.modelData.nodes.length + I18n.t(" 个")
+                            color: Theme.text3; font.pixelSize: Theme.fsSmall
+                        }
                     }
                     Row {
                         id: buttons
                         anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                         spacing: 6
                         NextboxButton { small: true; kind: card.used ? "normal" : "primary"; text: card.used ? I18n.t("停止使用") : I18n.t("用它连接"); enabled: card.modelData.nodes.length > 0; onClicked: Session.usePolicy(card.used ? 0 : card.modelData.id) }
+                        NextboxButton { small: true; icon: "zap"; enabled: card.modelData.nodes.length > 0 && !Session.testing; Accessible.name: I18n.t("测这一组的延迟"); onClicked: { card.open = true; Session.testNodes(card.modelData.nodes.map(n => n.id), false) } }
                         NextboxButton { small: true; icon: "edit"; Accessible.name: I18n.t("编辑"); onClicked: editor.edit(card.modelData) }
                         NextboxButton { small: true; icon: "trash"; kind: "danger"; Accessible.name: I18n.t("删除"); onClicked: { removeDialog.target = card.modelData; removeDialog.open() } }
                     }
@@ -144,6 +208,19 @@ Item {
         // every node of every group, to show which ones the group gets and to pick from
         property var all: null
         property int rev: 0
+        // the test started from here: which nodes it has no result for yet, and of how many
+        property var waiting: ({})
+        property int waitTotal: 0
+        property string waitKind: ""          // "latency" or "speed"
+        readonly property int waitLeft: Object.keys(waiting).length
+        readonly property bool waitingNow: waitKind === "latency" ? Session.testing : waitKind === "speed" ? Session.speedTesting : false
+        function startWait(kind, ids) { var w = {}; ids.forEach(function (i) { w[i] = true }); waiting = w; waitTotal = ids.length; waitKind = kind; sortKey = "" }
+        function got(kind, id) {
+            if (waitKind !== kind || !waiting[id]) return
+            var w = Object.assign({}, waiting); delete w[id]; waiting = w
+            // all in: the fastest first
+            if (Object.keys(w).length === 0) sortKey = kind
+        }
         property string search: ""
         property string sortKey: ""
         property string countryCode: ""
@@ -182,8 +259,10 @@ Item {
         Connections {
             target: Session
             enabled: editor.opened
-            function onNodeResult(id, latency) { var p = (editor.all || []).find(x => x.id === id); if (p) { p.latency = latency; editor.rev++ } }
-            function onNodeSpeed(id) { editor.rev++ }
+            function onNodeResult(id, latency) { var p = (editor.all || []).find(x => x.id === id); if (p) { p.latency = latency; editor.rev++ } editor.got("latency", id) }
+            function onNodeSpeed(id) { editor.rev++; editor.got("speed", id) }
+            function onTestingChanged() { if (!Session.testing && editor.waitKind === "latency") editor.waiting = ({}) }
+            function onSpeedTestingChanged() { if (!Session.speedTesting && editor.waitKind === "speed") editor.waiting = ({}) }
         }
         function loadAll() {
             if (AppInfo.mock) {
@@ -221,7 +300,7 @@ Item {
             if (times.indexOf(t) < 0) times = times.concat([t]).sort()
             return true
         }
-        function edit(p) {
+        function edit(p, startMode) {
             policy = p
             schedule = p && p.schedule === "daily" ? "daily" : ""
             interval = Math.max(p && p.mode === "speed" ? 30 : 1, p && p.interval ? p.interval : 10)
@@ -229,7 +308,8 @@ Item {
             speedTop = p && p.speedTop ? p.speedTop : 5
             name.text = p ? p.name : ""
             match = p ? p.match : "country"
-            mode = p ? p.mode : "auto"
+            mode = p ? p.mode : startMode || "auto"
+            if (!p && startMode === "select") match = "manual"
             scope = p && p.groupId ? p.groupId : 0
             country.text = p && p.country ? p.country : ""
             keyword.text = p && p.keyword ? p.keyword : ""
@@ -300,10 +380,24 @@ Item {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     NextboxTextField { visible: editor.match === "manual"; width: 130; small: true; placeholder: I18n.t("搜索"); onEdited: t => editor.search = t }
-                    NextboxButton { small: true; icon: "zap"; text: Session.testing ? I18n.t("停止测试") : I18n.t("测延迟"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的延迟"); onClicked: { if (Session.testing) Api.stopTest(); else Session.testNodes(editor.listed.map(p => p.id), false) } }
-                    NextboxButton { small: true; icon: "download"; text: Session.speedTesting ? I18n.t("停止测速") : I18n.t("测下载"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的下载速度"); onClicked: { if (Session.speedTesting) Api.stopTest(); else Api.testSpeed(editor.listed.map(p => p.id)).catch(Session.fail) } }
+                    NextboxButton { small: true; icon: "zap"; text: Session.testing ? I18n.t("停止测试") : I18n.t("测延迟"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的延迟"); onClicked: { if (Session.testing) Api.stopTest(); else { var ids = editor.listed.map(p => p.id); editor.startWait("latency", ids); Session.testNodes(ids, false) } } }
+                    NextboxButton { small: true; icon: "download"; text: Session.speedTesting ? I18n.t("停止测速") : I18n.t("测下载"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的下载速度"); onClicked: { if (Session.speedTesting) Api.stopTest(); else { var ids = editor.listed.map(p => p.id); editor.startWait("speed", ids); Api.testSpeed(ids).catch(Session.fail) } } }
                     NextboxButton { small: true; kind: editor.sortKey === "latency" ? "normal" : "ghost"; icon: editor.sortKey === "latency" ? "sort-asc" : "sort"; Accessible.name: I18n.t("按延迟排序"); onClicked: editor.sortKey = editor.sortKey === "latency" ? "" : "latency" }
                     NextboxButton { small: true; kind: editor.sortKey === "speed" ? "normal" : "ghost"; icon: editor.sortKey === "speed" ? "sort-desc" : "gauge"; Accessible.name: I18n.t("按下载排序"); onClicked: editor.sortKey = editor.sortKey === "speed" ? "" : "speed" }
+                }
+            }
+            // how far the test is
+            Item {
+                visible: editor.waitingNow && editor.waitTotal > 0
+                width: parent.width; height: 30
+                NextboxText { text: editor.waitKind === "speed" ? I18n.t("正在测下载速度") : I18n.t("正在测延迟"); font.weight: Font.Bold; font.pixelSize: Theme.fsSmall }
+                NextboxText { anchors.right: parent.right; text: (editor.waitTotal - editor.waitLeft) + " / " + editor.waitTotal; color: Theme.text3; font.pixelSize: Theme.fsSmall; tabular: true }
+                Rectangle {
+                    y: 22; width: parent.width; height: 5; radius: 2.5; color: Theme.line
+                    Rectangle {
+                        width: parent.width * (editor.waitTotal > 0 ? (editor.waitTotal - editor.waitLeft) / editor.waitTotal : 0); height: 5; radius: 2.5; color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: 200 * Motion.k } }
+                    }
                 }
             }
             Rectangle {
@@ -336,8 +430,21 @@ Item {
                         }
                         NextboxFlag { id: pickFlag; x: pick.manual ? 30 : 8; anchors.verticalCenter: parent.verticalCenter; code: pick.modelData.flag || ""; size: 14 }
                         NextboxText { anchors { left: pickFlag.right; leftMargin: 8; right: pickNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: pick.modelData.shown || pick.modelData.name }
+                        readonly property bool waits: editor.waitingNow && !!editor.waiting[modelData.id]
+                        Row {
+                            visible: pick.waits
+                            anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            spacing: 6
+                            NextboxIcon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "refresh"; size: 12; color: Theme.accent
+                                RotationAnimator on rotation { running: pick.waits; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                            }
+                            NextboxText { text: I18n.t("测试中"); color: Theme.accent; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+                        }
                         Row {
                             id: pickNote
+                            visible: !pick.waits
                             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             spacing: 10
                             NextboxText { visible: pick.speed !== 0; text: pick.speed > 0 ? "↓ " + Format.speed(pick.speed) : I18n.t("失败"); color: pick.speed > 0 ? Theme.text2 : Theme.bad; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint }

@@ -137,6 +137,12 @@ func (a *App) startLocked() error {
 		Settings: s, Node: node, Member: a.store.Profile, ClashAPI: api.Addr, Secret: api.Secret,
 		RuleSetDir: a.ruleSetDir(), SkipMissingRuleSets: true, GroupDNS: a.store.GroupDNS(),
 	}
+	// the stall monitor asks the core what its tasks are doing when it seems stuck
+	if !s.StallMonitorOff {
+		if debugPort, err := core.FreePort(); err == nil {
+			in.DebugListen = "127.0.0.1:" + strconv.Itoa(debugPort)
+		}
+	}
 	// the exit check gets its own port, straight to the node (see exit.go)
 	if probePort, err := core.FreePort(); err == nil {
 		in.Probe = &config.Probe{Port: probePort, User: "nextbox", Password: core.RandomSecret()}
@@ -242,6 +248,7 @@ func (a *App) startLocked() error {
 	}
 	a.routeRules = s.Rules
 	a.tunActive = s.TunEnabled
+	a.debugAddr = in.DebugListen
 	a.startedAt = time.Now()
 	a.liveUp, a.liveDown, a.sessionUp, a.sessionDown = 0, 0, 0, 0
 	groups := config.AutoTestGroups(in, cfg)
@@ -273,11 +280,14 @@ func (a *App) startLocked() error {
 		go a.networkLoop(trafficCtx)
 	}
 	go a.watch(proc)
+	// with everything direct there is no proxy to stall
+	a.stall.Connected(node != nil && s.RouteMode != "direct")
 	a.log(i18n.T("内核已启动，混合代理端口 ") + strconv.Itoa(s.MixedPort))
 	return nil
 }
 
 func (a *App) stopLocked() {
+	a.stall.Connected(false)
 	a.mu.Lock()
 	proc := a.proc
 	a.proc = nil
@@ -322,15 +332,19 @@ func (a *App) watch(proc *core.Process) {
 	if !unexpected {
 		return
 	}
+	a.stall.Connected(false)
 	a.applySystemProxy(store.Settings{}, false)
 	sys.FlushDNSCache()
 	msg := i18n.T("内核意外退出")
+	reason := ""
 	if err := proc.ExitErr(); err != nil {
-		msg += ": " + err.Error()
+		reason = err.Error()
+		msg += ": " + reason
 	}
 	a.log(msg)
 	a.emitState()
-	a.emit("error", msg)
+	// a report of its own, not a toast: what happened, and what to send along (crash.go)
+	a.coreCrashed(reason)
 }
 
 func (a *App) trafficLoop(ctx context.Context, proc *core.Process) {
@@ -435,6 +449,7 @@ func (a *App) switchNode(id int64) bool {
 	}
 	a.mu.Unlock()
 	a.log(i18n.T("已切换到节点: ") + p.Name)
+	a.stall.Calm(i18n.T("切换了节点"))
 	go a.checkExit()
 	return true
 }

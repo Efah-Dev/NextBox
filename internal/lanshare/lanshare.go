@@ -30,6 +30,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,7 +42,12 @@ import (
 const (
 	// DiscoveryPort is the UDP port sharers listen on for "who shares?".
 	DiscoveryPort = 47100
-	discoverMsg   = "NEXTBOX-DISCOVER-1"
+	// SharePort is the TCP port a share is served on when it is free (the
+	// same number as the discovery port). With a port that is known, the
+	// other device can look for shares by itself where broadcasts do not
+	// get through (see Discover), and an address can be typed without one.
+	SharePort   = 47100
+	discoverMsg = "NEXTBOX-DISCOVER-1"
 	// TTL is how long a share stays open.
 	TTL = 5 * time.Minute
 	// MaxTries is how many wrong codes end a share.
@@ -170,7 +176,12 @@ func start(mode string, data []byte, sum Summary, device, platform string, withS
 	if addrs == nil {
 		addrs = []string{}
 	}
-	ln, err := net.Listen("tcp", ":0")
+	// the known port when it is free, any other one otherwise (a second
+	// share on this device, or another program on the port)
+	ln, err := net.Listen("tcp", ":"+strconv.Itoa(SharePort))
+	if err != nil {
+		ln, err = net.Listen("tcp", ":0")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +356,118 @@ func (s *Share) answerDiscovery() {
 }
 
 // Discover asks the network who shares and collects the answers for wait.
+// Two ways at once: a broadcast, which every share answers, and asking each
+// address of this device's own networks on SharePort. The second one finds
+// a share where the broadcast or its answer is lost (access points that do
+// not pass broadcasts on, a firewall that drops the answer, a broadcast that
+// left through a virtual adapter).
 func Discover(ctx context.Context, wait time.Duration) ([]Meta, error) {
+	deadline := time.Now().Add(wait)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	probed := make(chan []Meta, 1)
+	go func() {
+		c, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		probed <- probe(c, probeTargets(localNets()))
+	}()
+	out, err := broadcast(deadline)
+	seen := map[string]bool{}
+	for _, m := range out {
+		seen[m.ID] = true
+	}
+	for _, m := range <-probed {
+		if !seen[m.ID] {
+			seen[m.ID] = true
+			out = append(out, m)
+		}
+	}
+	if len(out) > 0 {
+		err = nil
+	}
+	return out, err
+}
+
+// probeTargets lists the addresses to ask: the other hosts of each network
+// (at most a /24 around this device's address), the likely LAN first.
+func probeTargets(nets []*net.IPNet) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range nets {
+		ip := n.IP.To4()
+		if ip == nil {
+			continue
+		}
+		ones, bits := n.Mask.Size()
+		if bits != 32 || ones > 30 {
+			continue
+		}
+		base := net.IPv4(ip[0], ip[1], ip[2], 0).To4()
+		first, last := 1, 254
+		if ones > 24 {
+			size := 1 << (32 - ones)
+			start := int(ip[3]) &^ (size - 1)
+			first, last = start+1, start+size-2
+		}
+		for h := first; h <= last; h++ {
+			a := net.IPv4(base[0], base[1], base[2], byte(h)).String()
+			if a == ip.String() || seen[a] {
+				continue
+			}
+			seen[a] = true
+			out = append(out, a)
+		}
+		if len(out) > 254*6 {
+			break
+		}
+	}
+	return out
+}
+
+// probe asks each address for a share on SharePort, many at a time, until
+// ctx ends. An address that does not take the connection at once is left.
+func probe(ctx context.Context, addrs []string) []Meta {
+	var (
+		mu  sync.Mutex
+		out []Meta
+		wg  sync.WaitGroup
+	)
+	slots := make(chan struct{}, 96)
+	for _, a := range addrs {
+		if ctx.Err() != nil {
+			break
+		}
+		host := net.JoinHostPort(a, strconv.Itoa(SharePort))
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			d := net.Dialer{Timeout: 350 * time.Millisecond}
+			c, err := d.DialContext(ctx, "tcp4", host)
+			if err != nil {
+				return
+			}
+			c.Close()
+			ic, cancel := context.WithTimeout(ctx, 2*time.Second)
+			defer cancel()
+			if m, err := Inspect(ic, host); err == nil {
+				mu.Lock()
+				// a device with several addresses answers on each of them
+				if !slices.ContainsFunc(out, func(o Meta) bool { return o.ID == m.ID }) {
+					out = append(out, m)
+				}
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// broadcast asks by UDP broadcast and collects the answers until deadline.
+func broadcast(deadline time.Time) ([]Meta, error) {
 	pc, err := net.ListenPacket("udp4", ":0")
 	if err != nil {
 		return nil, err
@@ -354,10 +476,6 @@ func Discover(ctx context.Context, wait time.Duration) ([]Meta, error) {
 	targets := append([]string{"255.255.255.255"}, broadcastAddrs()...)
 	for _, t := range targets {
 		pc.WriteTo([]byte(discoverMsg), &net.UDPAddr{IP: net.ParseIP(t), Port: DiscoveryPort})
-	}
-	deadline := time.Now().Add(wait)
-	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
-		deadline = d
 	}
 	pc.SetReadDeadline(deadline)
 	seen := map[string]bool{}
@@ -644,6 +762,46 @@ func LocalAddrs() []string {
 				other = append(other, ip.String())
 			} else {
 				lan = append(lan, ip.String())
+			}
+		}
+	}
+	return append(lan, other...)
+}
+
+// localNets are the private IPv4 networks this device is in, the likely LAN
+// first (as LocalAddrs orders its addresses); the ranges of TUN adapters
+// are left out.
+func localNets() []*net.IPNet {
+	var lan, other []*net.IPNet
+	ifs, _ := net.Interfaces()
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		name := strings.ToLower(ifc.Name)
+		if strings.Contains(name, "tun") || strings.Contains(name, "nextbox") {
+			continue
+		}
+		virtual := strings.Contains(name, "vethernet") || strings.Contains(name, "virtual") || strings.Contains(name, "vmware") ||
+			strings.Contains(name, "vbox") || strings.Contains(name, "wsl")
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok {
+				continue
+			}
+			ip4 := n.IP.To4()
+			if ip4 == nil || !n.IP.IsPrivate() || ip4[0] == 172 && ip4[1] == 19 || ip4[0] == 198 && ip4[1] == 18 {
+				continue
+			}
+			c := &net.IPNet{IP: ip4, Mask: n.Mask}
+			if len(c.Mask) == 16 {
+				c.Mask = c.Mask[12:]
+			}
+			if virtual {
+				other = append(other, c)
+			} else {
+				lan = append(lan, c)
 			}
 		}
 	}

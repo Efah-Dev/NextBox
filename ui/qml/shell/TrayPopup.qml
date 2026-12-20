@@ -33,7 +33,7 @@ Window {
     readonly property color soft: Theme.mix(Theme.accent, Theme.card, Theme.dark ? 0.18 : 0.12)
     readonly property color soft2: Theme.mix(Theme.accent, Theme.card, Theme.dark ? 0.28 : 0.22)
     readonly property color offFill: Theme.fade(Theme.text3, 0.16)
-    readonly property color rule: Theme.dark ? "#2a3344" : "#e9edf4"
+    readonly property color rule: Theme.line
     readonly property list<real> move: [0.2, 0.8, 0.2, 1, 1, 1]
 
     // at the point of the click on the icon, in screen pixels (-1, -1: where the pointer is)
@@ -41,6 +41,7 @@ Window {
         openedAt = Date.now()
         openMs = -1
         view = "main"
+        if (!AppInfo.mock) Session.applyTheme()
         Session.loadTrayGroups()
         shown = false
         show()
@@ -67,8 +68,13 @@ Window {
     onFrameSwapped: if (openMs < 0 && openedAt > 0) openMs = Date.now() - openedAt
     Shortcut { sequence: "Esc"; onActivated: pop.view !== "main" ? pop.view = "main" : pop.close() }
 
-    // a click beside the card closes the menu
-    TapHandler { onTapped: pop.close() }
+    // a click beside the card closes the menu; one on the card never does
+    TapHandler {
+        onTapped: (point) => {
+            var p = point.position
+            if (p.x < card.x || p.x > card.x + card.width || p.y < card.y || p.y > card.y + card.height) pop.close()
+        }
+    }
 
     component MenuSwitch: Item {
         id: sw
@@ -163,8 +169,6 @@ Window {
             border.width: 1
             border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(17 / 255, 30 / 255, 52 / 255, 0.10)
         }
-        // clicks on the card do not close the menu
-        TapHandler {}
 
         // the card eases to the height of the page shown
         Item {
@@ -187,28 +191,56 @@ Window {
                 Behavior on opacity { NumberAnimation { duration: (mainView.here ? 220 : 120) * Motion.k } }
 
                 Item {
-                    width: parent.width; height: 46
+                    width: parent.width
+                    height: Math.max(56, headText.height + 14)
                     Rectangle {
                         id: paw
-                        x: 6; y: 6; width: 30; height: 30; radius: 9; color: Theme.white
-                        opacity: Session.running ? 1 : 0.55
-                        border.width: 1; border.color: Qt.rgba(0, 0, 0, 0.06)
-                        Image { anchors.centerIn: parent; width: 22; height: 22; sourceSize: Qt.size(44, 44); source: "qrc:/qt/qml/NextBox/assets/paw.svg" }
+                        x: 4; y: 6; width: 44; height: 44; radius: 14
+                        Accessible.role: Accessible.Button
+                        Accessible.name: Session.running ? I18n.t("断开连接") : I18n.t("连接")
+                        color: Session.running ? "transparent" : pop.offFill
+                        scale: pawTap.pressed ? 0.94 : 1
+                        Behavior on scale { NumberAnimation { duration: 120 * Motion.k } }
+                        Rectangle {
+                            anchors.fill: parent; radius: parent.radius
+                            opacity: Session.running ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Motion.base } }
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0; color: Theme.btnAccent }
+                                GradientStop { position: 1; color: Theme.btnAccent2 }
+                            }
+                        }
+                        Image { id: pawImage; anchors.centerIn: parent; width: 26; height: 26; sourceSize: Qt.size(52, 52); source: "qrc:/qt/qml/NextBox/assets/paw.svg"; visible: false }
+                        MultiEffect {
+                            anchors.fill: pawImage; source: pawImage
+                            colorization: 1
+                            colorizationColor: Session.running ? Theme.white : Theme.text3
+                            opacity: Session.busy ? 0.5 : 1
+                        }
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { id: pawTap; onTapped: Session.toggle() }
                     }
                     Column {
-                        anchors { left: paw.right; leftMargin: 10; right: power.left; rightMargin: 10; verticalCenter: paw.verticalCenter }
+                        id: headText
+                        anchors { left: paw.right; leftMargin: 10; right: parent.right; rightMargin: 6 }
+                        y: Math.max(7, (parent.height - height) / 2)
+                        spacing: 1
                         NextboxText { width: parent.width; text: Session.running ? I18n.t("已连接 · ") + Format.duration(Session.now - Session.startedAt) : I18n.t("未连接"); font.weight: Font.Bold; tabular: true }
+                        // the node's name in full: two lines when it needs them
                         NextboxText {
                             width: parent.width
-                            text: ({ rule: I18n.t("规则"), global: I18n.t("全局"), direct: I18n.t("直连") })[Session.routeMode] + " · " + (Session.hasNode ? Session.node.name : I18n.t("未选择节点")) + (Session.node.latency > 0 ? " · " + Session.node.latency + " ms" : "")
+                            readonly property var policy: Session.selectedPolicy !== 0 ? Session.policies.find(p => p.id === Session.selectedPolicy) : null
+                            text: policy ? policy.name : Session.hasNode ? Session.node.name : I18n.t("未选择节点")
+                            wrapMode: Text.Wrap; maximumLineCount: 2
+                            font.pixelSize: 12; font.weight: Theme.semiBold
+                        }
+                        NextboxText {
+                            visible: text !== ""
+                            width: parent.width
+                            text: !Session.hasNode ? "" : [Session.node.type, Session.node.latency > 0 ? Session.node.latency + " ms" : "", Session.running && Session.exit && Session.exit.place ? I18n.t("落地 ") + Session.exit.place : ""].filter(x => x).join(" · ")
                             color: Theme.text3; font.pixelSize: 11
                         }
-                    }
-                    MenuSwitch {
-                        id: power
-                        anchors { right: parent.right; rightMargin: 6; verticalCenter: paw.verticalCenter }
-                        on: Session.running
-                        TapHandler { onTapped: Session.toggle() }
                     }
                 }
 

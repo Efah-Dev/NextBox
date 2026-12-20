@@ -39,6 +39,50 @@ QtObject {
     property var updateState: ({ phase: "" })
     property var updated: null
     signal updateWanted()
+    // the stall monitor (internal/stall): { now, last }, a stall going on and the last one whose
+    // card is still up; stallRecord is the record shell/StallDialog.qml shows
+    property var stall: ({})
+    property var stallRecord: null
+    property bool stallKeepHosts: false
+    signal stallWanted()
+    function loadStall() { if (!mock) Api.stallState().then(function (s) { stall = s || {} }, function () {}) }
+    function openStall(id) {
+        stallKeepHosts = false
+        if (mock) { stallRecord = Mock.stallRecord; stallWanted(); return }
+        Api.stallRecord(id, false).then(function (r) { stallRecord = r; stallWanted() }, fail)
+    }
+    // the sites its log lines name, shown or hidden
+    function stallHosts(keep) {
+        stallKeepHosts = keep
+        if (!mock && stallRecord) Api.stallRecord(stallRecord.id, keep).then(function (r) { stallRecord = r }, fail)
+    }
+    function dismissStall() {
+        stall = Object.assign({}, stall, { last: null })
+        if (!mock) Api.dismissStall()
+    }
+    // the report into the clipboard, and the page where problems are told
+    function feedbackStall(id, keepHosts) {
+        var done = I18n.t("报告已复制，粘贴到打开的页面里就可以")
+        if (mock) { notice(done, "success"); return }
+        Api.stallReport(id, !!keepHosts).then(function (r) { AppInfo.setClipboardText(r.body); Api.openURL(r.url); notice(done, "success") }, fail)
+    }
+    function copyStall(id, keepHosts) {
+        if (mock) { notice(I18n.t("报告已复制"), "success"); return }
+        Api.stallReport(id, !!keepHosts).then(function (r) { AppInfo.setClipboardText(r.title + "\n\n" + r.body); notice(I18n.t("报告已复制"), "success") }, fail)
+    }
+    function reconnect() {
+        if (busy || mock) return
+        busy = true
+        Api.disconnect().then(function () { return Api.connect() }).then(function () { busy = false; connectError = null; notice(I18n.t("已重新连接"), "success") },
+            function (e) { busy = false; connectError = { code: e.code || "", message: String(e.message) } })
+    }
+    // a serious error to show, or an error the user reports: see shell/ReportDialog.qml
+    property var crash: null
+    signal reportWanted()
+    function report(what) {
+        if (mock) { crash = { kind: "error", what: what, time: Date.now() / 1000, version: "NextBox " + AppInfo.version, doing: "", detail: logLines.slice(-12).join("\n") }; reportWanted(); return }
+        Api.errorReport(what).then(function (r) { crash = r; reportWanted() }, fail)
+    }
     function checkUpdate(quiet) {
         if (mock) return
         Api.checkUpdate().then(function (u) {
@@ -64,7 +108,32 @@ QtObject {
     property double selectedPolicy: 0
     property var policies: []
     function trayShows(part) { var t = settings.trayItems; return !t || t.indexOf(part) >= 0 }
-    function loadPolicies() { if (!mock) Api.getPolicies().then(function (p) { policies = p || []; policyCount = policies.length }, function () {}) }
+    // the list is replaced only when something in it changed: the pages built from it keep what is open
+    property string policiesSeen: ""
+    function loadPolicies() {
+        if (mock) return
+        Api.getPolicies().then(function (p) {
+            p = p || []
+            var seen = JSON.stringify(p)
+            if (seen === policiesSeen) return
+            policiesSeen = seen; policies = p; policyCount = p.length
+        }, function () {})
+    }
+    // the policy group the connection uses instead of one node, and the member it uses now
+    // (the fixed one, the one the core picked, or the one chosen by hand)
+    readonly property var usedPolicy: selectedPolicy !== 0 ? (policies.find(function (p) { return p.id === selectedPolicy }) || null) : null
+    readonly property var usedMember: {
+        var p = usedPolicy
+        if (!p || !p.nodes) return null
+        var pinned = p.mode !== "select" && p.pinned && p.nodes.some(function (n) { return n.id === p.pinned })
+        var id = pinned ? p.pinned : (p.now || p.selected)
+        return p.nodes.find(function (n) { return n.id === id }) || (p.mode === "select" && p.nodes.length ? p.nodes[0] : null)
+    }
+    // the node the home page and the tray are about: that member, or the selected node
+    readonly property double shownNode: selectedPolicy !== 0 ? (usedMember ? usedMember.id : 0) : selectedNode
+    onShownNodeChanged: if (ready) loadNode()
+    // what the connection goes through, in a few words
+    readonly property string targetName: usedPolicy ? usedPolicy.name : hasNode ? node.name : ""
     function usePolicy(id) { if (!mock) Api.usePolicy(id).catch(fail) }
     property string dataDir: ""
     property string corePath: ""
@@ -296,6 +365,33 @@ QtObject {
         change[key === "tun" ? "tunEnabled" : key] = on
         patch(change)
     }
+    // The NextBox service on this computer is the one NextBox 2.x installed:
+    // it cannot run this version's core. The home page says so once, with
+    // the way to put this version's in its place.
+    property var oldService: null
+    property bool oldServiceBusy: false
+    function checkOldService() {
+        if (mock || !settings || settings.serviceTipShown) return
+        Api.getServiceInfo().then(function (i) { if (i && i.installed && i.older) oldService = i }, function () {})
+    }
+    function updateOldService() {
+        if (oldServiceBusy) return
+        oldServiceBusy = true
+        Api.installService().then(function (i) {
+            oldServiceBusy = false
+            if (i && i.older) return // the administrator prompt was turned down: the banner stays
+            oldService = null
+            patch({ serviceTipShown: true })
+            notice(I18n.t("NextBox 服务已更新"), "success")
+        }, function (e) {
+            oldServiceBusy = false
+            notice(String(e && e.message ? e.message : e), "error")
+        })
+    }
+    function dismissOldService() {
+        oldService = null
+        patch({ serviceTipShown: true })
+    }
     // the first switch to rule mode explains what it does out of the box
     property bool ruleTip: false
     function setRouteMode(mode) {
@@ -405,7 +501,24 @@ QtObject {
     readonly property string language: settings.language || "zh-CN"
 
     // the look the user chose (设置 → 外观)
+    // Main.qml sets this: it lays a picture of the window over it, calls what it is
+    // given, and lets the picture fade away, so that a change of the whole look
+    // (light / dark, one colour / two) comes in softly instead of all at once.
+    property var themeFade: null
+    property bool themeFading: false
     function applyTheme() {
+        var s = settings
+        var dark = s.theme === "dark" || (s.theme !== "light" && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
+        var duo = s.themeStyle === "duo" && !!s.accentColor2
+        if (themeFading) return          // the change under way takes the newest settings when it is applied
+        if (themeFade && ready && windowVisible && (dark !== Theme.dark || duo !== Theme.duo)) {
+            themeFading = true
+            themeFade(function () { themeFading = false; applyThemeNow() })
+            return
+        }
+        applyThemeNow()
+    }
+    function applyThemeNow() {
         var s = settings
         Theme.dark = s.theme === "dark" || (s.theme !== "light" && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
         if (s.accentColor) Theme.accent = s.accentColor
@@ -413,6 +526,7 @@ QtObject {
         if (s.accentColor2) Theme.accentSecond = s.accentColor2
         Theme.mica = !!s.mica
         Theme.glassOn = !s.solidUI
+        Theme.glassLevel = s.glassLevel || 0
         Theme.lightLevel = s.lightLevel === undefined ? 20 : s.lightLevel
         Theme.darkLevel = s.darkLevel === undefined ? 60 : s.darkLevel
         Theme.background = s.background && dataDir ? "file:///" + dataDir.replace(/\\/g, "/") + "/" + s.background : ""
@@ -478,6 +592,8 @@ QtObject {
         }
         if (!ready || wasGroup !== currentGroupId) loadProfiles()
         if (!ready || wasSelected !== selectedNode) loadNode()
+        // which member a group in use has picked changes with the connection
+        if (selectedPolicy !== 0) loadPolicies()
         if (running && !wasRunning) Api.getExitInfo().then(applyExit, function () {})
         ready = true
     }
@@ -494,8 +610,10 @@ QtObject {
     }
 
     function loadNode() {
-        if (!selectedNode) { hasNode = false; node = { id: 0, name: "", type: "", latency: 0, server: "", country: "" }; services = unlockOf(null); checkedAgo = ""; checkedShort = ""; return }
-        Api.getProfile(selectedNode).then(applyNode, function () { hasNode = false })
+        if (mock) return
+        var want = shownNode
+        if (!want) { hasNode = false; node = { id: 0, name: "", type: "", latency: 0, server: "", country: "" }; services = unlockOf(null); checkedAgo = ""; checkedShort = ""; return }
+        Api.getProfile(want).then(function (p) { if (want === shownNode) applyNode(p) }, function () { hasNode = false })
     }
     function applyNode(p) {
         hasNode = true
@@ -641,6 +759,9 @@ QtObject {
             break
         case "unlock-done": unlockBusy = false; unlockRunning = false; unlockIds = []; nodeUnlock(0); loadNode(); break
         case "error": notice(String(data), "error"); break
+        // a serious error: the proxy core ended by itself (ReportDialog)
+        case "crash": crash = data; reportWanted(); break
+        case "stall": stall = data || {}; break
         case "notice": notice(data.text, data.kind === "warn" ? "info" : data.kind); break
         case "window": windowWanted(!!data.show); break
         case "tray-menu": trayMenuWanted(data && data.x !== undefined ? data.x : -1, data && data.y !== undefined ? data.y : -1); break
@@ -658,9 +779,16 @@ QtObject {
     function start() {
         Api.unlockServices().then(function (list) { unlockServices = list || [] }, function () {}).then(function () {
             return Api.getState()
-        }).then(applyState, fail)
+        }).then(applyState, fail).then(checkOldService)
+        loadStall()
         loadPolicies()
         Api.takeUpdated().then(function (u) { if (u) { updated = u; updateWanted() } }, function () {})
+        // what a run that ended badly left: NextBox's own process, or the interface's
+        Api.takeCrash().then(function (c) {
+            if (c) { crash = c; reportWanted(); return }
+            var ui = AppInfo.takeCrash()
+            if (ui) { crash = { kind: "ui", what: I18n.t("界面意外退出"), time: Date.now() / 1000, version: "NextBox " + AppInfo.version, doing: "", detail: ui }; reportWanted() }
+        }, function () {})
         Api.getUpdateState().then(function (s) { updateState = s }, function () {})
         Api.getLogs().then(function (b) { logLines = b.lines.slice(-logLimit); logNext = b.next }, function () {})
         Api.uiReady()
@@ -696,6 +824,7 @@ QtObject {
         exit = Object.assign({ checking: false, error: "", place: Places.name(Mock.exit.country, "zh-CN") }, Mock.exit)
         services = Mock.services; checkedAgo = Mock.checkedAgo; checkedShort = Mock.checkedAgo
         routeProxy = Mock.routeProxy; routeDirect = Mock.routeDirect; steps = Mock.steps
+        if (logLines.length === 0) logLines = Mock.logs
         ready = true
     }
     Component.onCompleted: {

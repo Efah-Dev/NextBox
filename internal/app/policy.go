@@ -227,12 +227,14 @@ func (a *App) PinPolicyNode(id, node int64) error {
 	switch {
 	case node != 0 && wasSelector && nodeTag != "":
 		if proc.API.SelectProxy(a.ctx, tag, nodeTag) == nil {
+			go a.followPolicy() // the exit address and the tray follow at once
 			return nil
 		}
 	case node == 0 && p.Picked():
 		// back to NextBox's last pick; the next test picks again
 		if lastTag != "" {
 			proc.API.SelectProxy(a.ctx, tag, lastTag)
+			go a.followPolicy()
 		}
 		return nil
 	}
@@ -252,6 +254,9 @@ func (a *App) SelectPolicyNode(id, node int64) error {
 		return nil
 	}
 	if nodeTag != "" && proc.API.SelectProxy(a.ctx, tag, nodeTag) == nil {
+		// the group the connection uses: the exit address, the traffic and the
+		// tray follow at once instead of at the next look (policyPoll)
+		go a.followPolicy()
 		return nil
 	}
 	return a.restartQuietly()

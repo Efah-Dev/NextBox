@@ -100,6 +100,59 @@ protected:
     }
 };
 
+// ---- a note of a crash of the interface, for the report the next start shows
+// (config\crash\ui.log in NextBox's folder; AppInfo.takeCrash reads it). Written
+// with the Windows API alone: after a crash little else can be relied on.
+static wchar_t crashNotePath[1024];
+static void writeCrashNote(const char *text)
+{
+    if (!crashNotePath[0])
+        return;
+    HANDLE h = CreateFileW(crashNotePath, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    DWORD n = 0;
+    WriteFile(h, text, DWORD(strlen(text)), &n, nullptr);
+    CloseHandle(h);
+}
+static LONG WINAPI onUnhandledException(EXCEPTION_POINTERS *e)
+{
+    void *at = e->ExceptionRecord->ExceptionAddress;
+    HMODULE mod = nullptr;
+    char name[MAX_PATH] = "?";
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, LPCSTR(at), &mod) && mod)
+        GetModuleFileNameA(mod, name, sizeof name);
+    const char *base = strrchr(name, '\\');
+    char line[512];
+    snprintf(line, sizeof line, "NextBox " NEXTBOX_VERSION " interface\r\nexception 0x%08lX at %s+0x%llX\r\n",
+             e->ExceptionRecord->ExceptionCode, base ? base + 1 : name, (unsigned long long)((char *)at - (char *)mod));
+    writeCrashNote(line);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+static QtMessageHandler earlierMessageHandler = nullptr;
+static void onQtMessage(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    if (type == QtFatalMsg)
+        writeCrashNote(("NextBox " NEXTBOX_VERSION " interface\r\nfatal: " + message.toUtf8() + "\r\n").constData());
+    if (earlierMessageHandler)
+        earlierMessageHandler(type, context, message);
+}
+// Only in an installed NextBox (its config folder is beside runtime\): not in a development build.
+static void armCrashNote()
+{
+    const QDir config(QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(u"../config"_s));
+    if (!config.exists())
+        return;
+    config.mkpath(u"crash"_s);
+    const QString path = QDir::toNativeSeparators(QDir::cleanPath(config.absoluteFilePath(u"crash/ui.log"_s)));
+    if (path.size() >= 1000)
+        return;
+    crashNotePath[path.toWCharArray(crashNotePath)] = 0;
+    AppInfo::setCrashFile(path);
+    SetUnhandledExceptionFilter(onUnhandledException);
+    earlierMessageHandler = qInstallMessageHandler(onQtMessage);
+}
+
 int main(int argc, char *argv[])
 {
 
@@ -144,6 +197,7 @@ int main(int argc, char *argv[])
         qputenv("QSG_ATLAS_HEIGHT", "512");
     }
     QGuiApplication app(argc, argv);
+    armCrashNote();
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/NextBox/assets/icon.ico")));
     app.setApplicationName(u"NextBox"_s);
     app.setOrganizationName(u"NextBox"_s);
@@ -249,7 +303,7 @@ int main(int argc, char *argv[])
         {u"height"_s, size.height()},
     });
     app.installEventFilter(new HalfPixelGuard(&app));
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { writeCrashNote("the interface could not be loaded\r\n"); QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("NextBox", "Main");
     if (engine.rootObjects().isEmpty())

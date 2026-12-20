@@ -9,7 +9,74 @@ Column {
     property string summary
     property string lastPath
     property bool working: false
-    Component.onCompleted: if (!AppInfo.mock) Api.diagnosticsSummary().then(s => summary = s, function () {})
+    Component.onCompleted: { if (!AppInfo.mock) Api.diagnosticsSummary().then(s => summary = s, function () {}); loadStalls() }
+    // the stalls the monitor has kept (internal/stall), the newest first
+    property var stalls: []
+    function loadStalls() {
+        if (AppInfo.mock) { stalls = Mock.stalls; return }
+        Api.stallRecords().then(l => stalls = l || [], function () {})
+    }
+    function stallDay(unix) {
+        var d = new Date(unix * 1000), today = new Date(), day = 86400000
+        var days = Math.round((new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / day)
+        var time = Qt.formatDateTime(d, "HH:mm:ss")
+        return days === 0 ? I18n.t("今天 ") + time : days === 1 ? I18n.t("昨天 ") + time : Qt.formatDateTime(d, I18n.language === "en" ? "MMM d HH:mm" : "M 月 d 日 HH:mm")
+    }
+    Connections { target: Session; function onStallChanged() { root.loadStalls() } }
+
+    NextboxCard {
+        title: I18n.t("断流监控")
+        width: parent.width; height: implicitHeight
+        Column {
+            width: parent.width
+            NextboxSettingRow {
+                label: I18n.t("断流监控"); hint: I18n.t("连接着却不通的时候，记下当时的情况并判断原因。平时只看内核里的连接，不额外发请求")
+                NextboxSwitch { checked: !Session.settings.stallMonitorOff; onToggled: on => Session.patch({ stallMonitorOff: !on }) }
+            }
+            NextboxSettingRow {
+                label: I18n.t("恢复后提示"); hint: I18n.t("关掉后只记录，不在主页出现卡片"); last: true
+                shown: !Session.settings.stallMonitorOff
+                NextboxSwitch { checked: !Session.settings.stallQuiet; onToggled: on => Session.patch({ stallQuiet: !on }) }
+            }
+        }
+    }
+
+    NextboxCard {
+        title: I18n.t("最近的断流")
+        width: parent.width; height: implicitHeight
+        actions: NextboxButton {
+            visible: root.stalls.length > 0
+            kind: "ghost"; small: true; icon: "trash"; text: I18n.t("清空")
+            onClicked: { if (AppInfo.mock) root.stalls = []; else Api.clearStalls().then(root.loadStalls, Session.fail) }
+        }
+        Column {
+            width: parent.width
+            NextboxText { visible: root.stalls.length === 0; height: 40; verticalAlignment: Text.AlignVCenter; color: Theme.text3; text: I18n.t("还没有记录到断流") }
+            Repeater {
+                model: root.stalls
+                Item {
+                    id: stallRow
+                    required property var modelData
+                    required property int index
+                    width: parent.width; height: 44
+                    Rectangle { visible: stallRow.index > 0; width: parent.width; height: 1; color: Theme.line; opacity: 0.6 }
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; width: 150; text: root.stallDay(stallRow.modelData.start); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+                    NextboxText { x: 158; anchors.verticalCenter: parent.verticalCenter; width: 96; text: stallRow.modelData.dur; font.weight: Font.Bold }
+                    NextboxBadge {
+                        x: 262; anchors.verticalCenter: parent.verticalCenter
+                        readonly property string v: stallRow.modelData.verdict
+                        text: stallRow.modelData.label
+                        tone: v === "node" ? "mid" : v === "core" || v === "stuck" ? "bad" : v === "dns" || v === "tun" ? "accent" : "plain"
+                    }
+                    NextboxButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } kind: "ghost"; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallRow.modelData.id) }
+                }
+            }
+            NextboxText {
+                width: parent.width; wrapMode: Text.Wrap; topPadding: 8; color: Theme.text3; font.pixelSize: Theme.fsSmall
+                text: I18n.t("记录只存在这台电脑上，保留最近 20 条、最多 7 天，不会自动发送。")
+            }
+        }
+    }
 
     NextboxCard {
         title: I18n.t("环境摘要")
@@ -77,90 +144,6 @@ Column {
         }
     }
 
-    // 流畅度: a measured answer to "is it running at the screen's rate?", and a
-    // recording to send when it is not.
-    NextboxCard {
-        id: smoothCard
-        title: I18n.t("流畅度")
-        width: parent.width; height: implicitHeight
-        property bool testing: false
-        readonly property var sum: Perf.summary
-        function num(v, digits) { return v === undefined ? "—" : Number(v).toFixed(digits === undefined ? 1 : digits) }
-        Timer { id: testTimer; interval: 5000; onTriggered: { smoothCard.testing = false; Perf.stop() } }
-        Column {
-            width: parent.width
-            spacing: 10
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; lineHeight: 1.4
-                          text: I18n.t("「开始测试」会播放 5 秒连续动画并逐帧计时，结束后给出实测帧率。数字低于显示器刷新率时，把生成的文件发给开发者。") }
-            // what moves during the test: a block across the card, a ring turning, a bar fading
-            Rectangle {
-                width: parent.width; height: 64; radius: Theme.radiusSm; color: Theme.fill; clip: true
-                Rectangle {
-                    id: runner
-                    x: 12; y: 12; width: 40; height: 40; radius: 10
-                    gradient: Gradient { orientation: Gradient.Horizontal; GradientStop { position: 0; color: Theme.accent } GradientStop { position: 1; color: Theme.duo ? Theme.accentSecond : Theme.accent } }
-                    SequentialAnimation on x {
-                        running: smoothCard.testing
-                        loops: Animation.Infinite
-                        NumberAnimation { from: 12; to: runner.parent.width - 52; duration: 1100; easing.type: Easing.InOutSine }
-                        NumberAnimation { from: runner.parent.width - 52; to: 12; duration: 1100; easing.type: Easing.InOutSine }
-                    }
-                    RotationAnimation on rotation { running: smoothCard.testing; loops: Animation.Infinite; from: 0; to: 360; duration: 1600 }
-                }
-                // thin lines that pass quickly: a missed refresh shows as a jump
-                Repeater {
-                    model: 6
-                    Rectangle {
-                        required property int index
-                        width: 2; height: 64; color: Theme.fade(Theme.text3, 0.5)
-                        NumberAnimation on x { running: smoothCard.testing; loops: Animation.Infinite; from: -20 - index * 90; to: 1400 - index * 90; duration: 1800 }
-                    }
-                }
-                NextboxText { visible: !smoothCard.testing; anchors.centerIn: parent; text: I18n.t("测试时这里会有方块和竖线匀速移动，可以同时用眼睛看是否平滑"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
-            }
-            Row {
-                spacing: 8
-                NextboxButton {
-                    kind: "primary"; icon: "zap"
-                    text: smoothCard.testing ? I18n.t("正在测试…") : I18n.t("开始测试（5 秒）")
-                    enabled: !Perf.recording
-                    onClicked: { smoothCard.testing = true; Perf.start("smoothness test"); testTimer.restart() }
-                }
-                NextboxButton {
-                    icon: Perf.recording && !smoothCard.testing ? "close" : "logs"
-                    text: Perf.recording && !smoothCard.testing ? I18n.t("停止录制") : I18n.t("手动录制")
-                    enabled: !smoothCard.testing
-                    onClicked: { if (Perf.recording) Perf.stop(); else { Perf.start("manual"); Session.notice(I18n.t("开始录制。现在去操作觉得卡的地方，回来点「停止录制」，或按 Ctrl+Shift+R"), "info") } }
-                }
-                NextboxButton { icon: "folder"; text: I18n.t("打开文件夹"); onClicked: Perf.openFolder() }
-            }
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall
-                          text: I18n.t("手动录制可以在任何页面用 Ctrl+Shift+R 开始和停止，Ctrl+Shift+M 打一个标记（比如「现在切页」）。录制中窗口右上角有红点。文件里只有计时和显示器、显卡信息。") }
-
-            // the last result
-            Rectangle {
-                visible: smoothCard.sum.measured !== undefined && !Perf.recording
-                width: parent.width; height: result.height + 20
-                radius: Theme.radiusSm; color: Theme.fill
-                Column {
-                    id: result
-                    x: 12; y: 10; width: parent.width - 24; spacing: 4
-                    Row {
-                        spacing: 10
-                        NextboxText { text: smoothCard.num(smoothCard.sum.fps) + I18n.t(" 帧/秒"); font.pixelSize: 22; font.weight: Font.Bold
-                                      color: smoothCard.sum.fps === undefined ? Theme.text : smoothCard.sum.fps >= smoothCard.sum.refreshHz * 0.95 ? Theme.good : smoothCard.sum.fps >= smoothCard.sum.refreshHz * 0.75 ? Theme.mid : Theme.bad }
-                        NextboxText { anchors.baseline: parent.children[0].baseline; text: I18n.t("显示器 ") + smoothCard.num(smoothCard.sum.refreshHz, 0) + " Hz"; color: Theme.text2 }
-                    }
-                    NextboxText { width: parent.width; wrapMode: Text.Wrap; font.family: Theme.mono; font.pixelSize: Theme.fsSmall; color: Theme.text2; lineHeight: 1.4
-                                  text: I18n.t("帧间隔 中位 ") + smoothCard.num(smoothCard.sum.medianMs, 2) + " ms · p95 " + smoothCard.num(smoothCard.sum.p95Ms, 2) + " · p99 " + smoothCard.num(smoothCard.sum.p99Ms, 2) + I18n.t(" · 最长 ") + smoothCard.num(smoothCard.sum.worstMs, 1) + " ms\n"
-                                      + I18n.t("迟到 ") + (smoothCard.sum.late || 0) + I18n.t(" 帧（其中跳过两次刷新以上 ") + (smoothCard.sum.veryLate || 0) + I18n.t(" 帧） / 共 ") + (smoothCard.sum.measured || 0) + I18n.t(" 帧\n")
-                                      + I18n.t("每帧耗时 同步 ") + smoothCard.num(smoothCard.sum.syncMs, 2) + I18n.t(" · 绘制 ") + smoothCard.num(smoothCard.sum.renderMs, 2) + I18n.t(" · 呈现 ") + smoothCard.num(smoothCard.sum.presentMs, 2) + " ms" }
-                    NextboxText { width: parent.width; wrapMode: Text.WrapAnywhere; color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint; text: Perf.lastFile }
-                }
-            }
-        }
-    }
-
     // 渲染实验: other ways of drawing the interface, to find which one is smooth
     // on this computer. They take effect the next time NextBox starts.
     NextboxCard {
@@ -179,7 +162,7 @@ Column {
         Column {
             width: parent.width
             NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; bottomPadding: 6; lineHeight: 1.4
-                          text: I18n.t("流畅度不对时，逐项换一种试：改一项，退出并重新打开 NextBox，再跑一次上面的测试。每次测试的文件里都记着当时用的是哪一套。") }
+                          text: I18n.t("界面不流畅时，逐项换一种试：改一项，退出并重新打开 NextBox 再看。按 Ctrl+Shift+R 可以录一段帧时间，文件里记着当时用的是哪一套。") }
             Repeater {
                 model: lab.rows
                 NextboxSettingRow {

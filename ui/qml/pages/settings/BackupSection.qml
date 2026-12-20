@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import NextBox
 import "../../Format.js" as Format
 
@@ -86,168 +87,321 @@ Column {
     }
 
 
+    // One of the page's main actions: a wide button with an icon tile, what it
+    // does and a line about it. Two of them stand side by side.
+    component Big: NextboxPressable {
+        id: big
+        property string icon
+        property string title
+        property string sub
+        // what it needs; two side by side take the taller one's height
+        readonly property real wanted: Math.max(72, bigText.height + 24)
+        height: wanted
+        pressScale: 0.985
+        Accessible.name: title
+        Accessible.description: sub
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusSm + 2
+            color: big.pressed ? Theme.fillPress : big.hovered ? Theme.fillHover : Theme.cardSolid
+            border.width: 1
+            border.color: big.hovered ? Theme.accentLine : Theme.inputBorder
+            Behavior on color { ColorAnimation { duration: Motion.fast } }
+            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+        }
+        Rectangle {
+            id: bigTile
+            x: 14; anchors.verticalCenter: parent.verticalCenter
+            width: 40; height: 40; radius: 10
+            color: Theme.accentSoft
+            NextboxIcon { anchors.centerIn: parent; name: big.icon; size: 20; color: Theme.accent }
+        }
+        Column {
+            id: bigText
+            anchors { left: bigTile.right; leftMargin: 12; right: parent.right; rightMargin: 14; verticalCenter: parent.verticalCenter }
+            spacing: 2
+            NextboxText { width: parent.width; text: big.title; font.weight: Theme.semiBold; elide: Text.ElideRight }
+            NextboxText { width: parent.width; text: big.sub; color: Theme.text3; font.pixelSize: Theme.fsSmall; wrapMode: Text.Wrap; lineHeight: 1.2 }
+        }
+    }
+    // a numbered step of a dialog: what to do, and what belongs to it under that
+    component Step: Rectangle {
+        id: stepBox
+        property string no
+        property string title
+        property string note
+        default property alias content: stepBody.data
+        property alias side: stepSide.data
+        width: parent ? parent.width : 0
+        height: stepCol.height + 24
+        radius: Theme.radiusSm + 2
+        color: Theme.fill
+        Column {
+            id: stepCol
+            x: 14; y: 12
+            width: parent.width - 28
+            spacing: 8
+            Item {
+                width: parent.width
+                height: Math.max(22, stepSide.height)
+                Rectangle {
+                    id: stepNo
+                    width: 20; height: 20; radius: 10; anchors.verticalCenter: parent.verticalCenter
+                    color: Theme.accentSoft
+                    NextboxText { anchors.centerIn: parent; text: stepBox.no; color: Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold }
+                }
+                NextboxText { anchors { left: stepNo.right; leftMargin: 8; right: stepSide.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: stepBox.title; font.weight: Theme.semiBold; elide: Text.ElideRight }
+                Row { id: stepSide; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 6 }
+            }
+            NextboxText { visible: stepBox.note !== ""; x: 28; width: parent.width - 28; text: stepBox.note; color: Theme.text3; font.pixelSize: Theme.fsSmall; wrapMode: Text.Wrap; lineHeight: 1.25 }
+            Column { id: stepBody; width: parent.width; spacing: 8; visible: children.length > 0 }
+        }
+    }
+
     NextboxCard {
-        title: I18n.t("备份与恢复")
+        title: I18n.t("备份文件")
+        width: parent.width; height: implicitHeight
+        // WebDAV: its settings, its files and its state (the dialogs are its own; it takes no room here)
+        WebdavSection { id: dav; onRestored: (path, pwd) => root.importFrom(path, false, pwd) }
+        Column {
+            width: parent.width
+            Row {
+                width: parent.width
+                spacing: 12
+                bottomPadding: 12
+                Big { id: bigOut; width: (parent.width - 12) / 2; height: Math.max(wanted, bigIn.wanted); icon: "upload"; title: I18n.t("导出备份…"); sub: I18n.t("节点、规则和设置存成一个文件，可加密码"); onClicked: exportDialog.open() }
+                Big { id: bigIn; width: (parent.width - 12) / 2; height: Math.max(wanted, bigOut.wanted); icon: "download"; title: I18n.t("导入备份…"); sub: I18n.t("也能导入 NextBox for Android 的备份"); onClicked: root.importFromFile(false) }
+            }
+            Row { width: parent.width; clip: true; spacing: 4; Repeater { model: Math.max(0, Math.ceil(root.width / 8)); Rectangle { width: 4; height: 1; color: Theme.line } } }
+            NextboxSettingRow {
+                label: I18n.t("本机自动备份"); hint: I18n.t("每天第一次运行时保存一份，保留最近 7 份，用于误操作后找回")
+                NextboxButton { text: I18n.t("查看和恢复…"); onClicked: { root.refresh(); localDialog.open() } }
+                NextboxSwitch { anchors.verticalCenter: parent.verticalCenter; checked: !Session.settings.noLocalBackup; onToggled: on => Session.patch({ noLocalBackup: !on }) }
+            }
+            NextboxSettingRow {
+                label: I18n.t("WebDAV 云备份"); last: true
+                hint: dav.summary
+                NextboxButton { text: I18n.t("设置…"); onClicked: dav.openSettings() }
+                NextboxButton { visible: dav.ready; text: I18n.t("恢复…"); enabled: !dav.working; onClicked: dav.openFiles() }
+                NextboxButton { visible: dav.ready; icon: "cloud"; text: dav.working ? I18n.t("请稍候…") : I18n.t("立即备份"); enabled: !dav.working; onClicked: dav.backupNow() }
+            }
+        }
+    }
+
+    NextboxCard {
+        title: I18n.t("在电脑和手机之间传送")
         width: parent.width; height: implicitHeight
         Column {
             width: parent.width
-            NextboxSettingRow {
-                label: I18n.t("包含的内容"); hint: I18n.t("导出的备份包含这些内容")
-                Grid {
-                    id: parts
-                    // four in a line where the card is wide enough, two by two otherwise
-                    columns: root.width >= 4 * cell + 3 * spacing + 230 ? 4 : 2
-                    spacing: 8
-                    readonly property real cell: Math.max(pNodes.implicitWidth, pRules.implicitWidth, pLook.implicitWidth, pRest.implicitWidth) + 22
-                    Part { id: pNodes; width: parts.cell; icon: "nodes"; label: I18n.t("节点与分组"); checked: root.optNodes; onToggled: on => root.optNodes = on }
-                    Part { id: pRules; width: parts.cell; icon: "route"; label: I18n.t("分流规则"); checked: root.optRules; onToggled: on => root.optRules = on }
-                    Part { id: pLook; width: parts.cell; icon: "palette"; label: I18n.t("外观"); checked: root.optAppearance; onToggled: on => root.optAppearance = on }
-                    Part { id: pRest; width: parts.cell; icon: "settings"; label: I18n.t("其他设置"); checked: root.optSettings; onToggled: on => root.optSettings = on }
+            spacing: 10
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsSmall
+                          text: I18n.t("两台设备连同一个 Wi‑Fi 或热点，不经过任何服务器。手机上会显示 6 位数字，在电脑上输入即可。") }
+            Row {
+                width: parent.width
+                spacing: 12
+                Big { id: bigSend; width: (parent.width - 12) / 2; height: Math.max(wanted, bigTake.wanted); icon: "send"; title: I18n.t("发送到手机"); sub: I18n.t("把这台电脑的节点、规则发过去"); onClicked: lanDialog.start(true) }
+                Big { id: bigTake; width: (parent.width - 12) / 2; height: Math.max(wanted, bigSend.wanted); icon: "download"; title: I18n.t("从手机接收"); sub: I18n.t("把手机上的节点、规则拿过来"); onClicked: lanDialog.start(false) }
+            }
+        }
+    }
+
+    // ---- 导出备份: what goes in, and the password
+    NextboxDialog {
+        id: exportDialog
+        width: 520
+        title: I18n.t("导出备份")
+        confirmText: password.text !== "" ? I18n.t("加密导出") : I18n.t("导出到文件")
+        confirmEnabled: root.exportProblem === ""
+        onConfirmed: { if (root.exportToFile()) close() }
+        NextboxText { text: I18n.t("包含的内容"); font.weight: Theme.semiBold }
+        Grid {
+            id: parts
+            columns: 2
+            spacing: 8
+            readonly property real cell: (exportDialog.width - 40 - 8) / 2
+            Part { id: pNodes; width: parts.cell; icon: "nodes"; label: I18n.t("节点与分组"); checked: root.optNodes; onToggled: on => root.optNodes = on }
+            Part { id: pRules; width: parts.cell; icon: "route"; label: I18n.t("分流规则"); checked: root.optRules; onToggled: on => root.optRules = on }
+            Part { id: pLook; width: parts.cell; icon: "palette"; label: I18n.t("外观"); checked: root.optAppearance; onToggled: on => root.optAppearance = on }
+            Part { id: pRest; width: parts.cell; icon: "settings"; label: I18n.t("其他设置"); checked: root.optSettings; onToggled: on => root.optSettings = on }
+        }
+        NextboxText { text: I18n.t("备份密码"); font.weight: Theme.semiBold; topPadding: 6 }
+        Row {
+            spacing: 8
+            NextboxTextField { id: password; width: parts.cell; password: true; placeholder: I18n.t("可不填") }
+            NextboxTextField { id: password2; width: parts.cell; password: true; placeholder: I18n.t("再次输入"); enabled: password.text !== "" }
+        }
+        Row {
+            visible: password.text !== ""
+            spacing: 8
+            // how strong the password is, in four steps
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                Repeater {
+                    model: 4
+                    Rectangle {
+                        required property int index
+                        width: 18; height: 4; radius: 2
+                        color: index < root.strength ? (root.strength <= 1 ? Theme.bad : root.strength === 2 ? Theme.mid : Theme.good) : Theme.inputBorder
+                    }
                 }
             }
-            NextboxSettingRow {
-                label: I18n.t("备份密码"); hint: I18n.t("填写后备份文件会加密；节点里含有密码，建议填写")
-                NextboxTextField { id: password; width: Theme.controlWidth; password: true; placeholder: I18n.t("可不填") }
-            }
-            NextboxSettingRow {
-                shown: password.text !== ""
-                label: I18n.t("再次输入")
-                hint: I18n.t("AES-256 加密，和 Android 版的备份格式相同。忘记密码将无法恢复。")
-                // how strong the password is, in four steps
-                Row {
+            NextboxText { text: I18n.t("AES-256 加密，和 Android 版的备份格式相同。忘记密码将无法恢复。"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+        }
+        NextboxText {
+            width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; font.pixelSize: Theme.fsSmall
+            color: root.exportProblem !== "" ? Theme.bad : password.text === "" ? Theme.mid : Theme.text3
+            text: root.exportProblem !== "" ? root.exportProblem : password.text === "" ? I18n.t("不加密的备份里，节点密码和订阅链接都是明文，请勿发给别人或上传到网盘。") : I18n.t("保存为一个 JSON 文件，可以在另一台电脑或手机上的 NextBox 里导入。")
+        }
+    }
+
+    // ---- 本机自动备份: the copies of the last days
+    NextboxDialog {
+        id: localDialog
+        width: 480
+        title: I18n.t("本机自动备份")
+        confirmText: I18n.t("关闭")
+        cancelText: I18n.t("打开目录")
+        cancelCloses: false
+        onRejected: Api.openLocalBackupDir().catch(Session.fail)
+        onConfirmed: close()
+        NextboxText { visible: root.locals.length === 0; text: I18n.t("还没有自动备份"); color: Theme.text3 }
+        Repeater {
+            model: root.locals
+            Item {
+                id: lb
+                required property var modelData
+                required property int index
+                width: parent.width; height: 44
+                Rectangle { visible: lb.index > 0; width: parent.width; height: 1; color: Theme.line }
+                Column {
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 3
-                    Repeater {
-                        model: 4
-                        Rectangle {
-                            required property int index
-                            width: 14; height: 4; radius: 2
-                            color: index < root.strength ? (root.strength <= 1 ? Theme.bad : root.strength === 2 ? Theme.mid : Theme.good) : Theme.fill
-                        }
-                    }
+                    spacing: 1
+                    NextboxText { text: new Date(lb.modelData.time * 1000).toLocaleString(Qt.locale("zh_CN"), "yyyy-MM-dd HH:mm") }
+                    NextboxText { text: Format.bytes(lb.modelData.size); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                 }
-                NextboxTextField { id: password2; width: Theme.controlWidth; password: true }
-            }
-            NextboxSettingRow {
-                label: I18n.t("导出")
-                hint: root.exportProblem !== "" ? root.exportProblem : password.text === "" ? I18n.t("不加密的备份里，节点密码和订阅链接都是明文，请勿发给别人或上传到网盘。") : I18n.t("保存为一个 JSON 文件，NextBox for Android 也能导入")
-                NextboxButton { kind: "primary"; icon: password.text !== "" ? "lock" : "upload"; text: password.text !== "" ? I18n.t("加密导出") : I18n.t("导出到文件"); enabled: root.exportProblem === ""; onClicked: root.exportToFile() }
-            }
-            NextboxSettingRow {
-                label: I18n.t("导入"); hint: I18n.t("选好文件后，先显示备份里有什么，再选择要导入的内容，合并或替换现有节点"); last: true
-                NextboxButton { icon: "download"; text: I18n.t("导入…"); onClicked: root.importFromFile(false) }
+                Row {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    NextboxButton { small: true; text: I18n.t("恢复"); onClicked: Api.openLocalBackup(lb.modelData.name).then(function (p) { localDialog.close(); root.importFrom(p, false, "") }, Session.fail) }
+                    NextboxButton { small: true; kind: "ghost"; text: I18n.t("删除"); onClicked: Api.deleteLocalBackup(lb.modelData.name).then(root.refresh, Session.fail) }
+                }
             }
         }
     }
 
-    NextboxCard {
-        title: I18n.t("本机的自动备份")
-        width: parent.width; height: implicitHeight
-        actions: NextboxButton { kind: "ghost"; small: true; icon: "folder"; text: I18n.t("打开目录"); onClicked: Api.openLocalBackupDir().catch(Session.fail) }
-        Column {
-            width: parent.width
-            NextboxSettingRow {
-                label: I18n.t("每天自动备份"); hint: I18n.t("保存在数据目录里，用于误操作后找回")
-                NextboxSwitch { checked: !Session.settings.noLocalBackup; onToggled: on => Session.patch({ noLocalBackup: !on }) }
-            }
-            Repeater {
-                model: root.locals
-                NextboxSettingRow {
-                    required property var modelData
-                    required property int index
-                    label: new Date(modelData.time * 1000).toLocaleString(Qt.locale("zh_CN"), "yyyy-MM-dd HH:mm")
-                    hint: Format.bytes(modelData.size)
-                    last: index === root.locals.length - 1
-                    NextboxButton {
-                        small: true; text: I18n.t("恢复")
-                        onClicked: Api.openLocalBackup(modelData.name).then(p => root.importFrom(p, false, ""), Session.fail)
-                    }
-                    NextboxButton { small: true; kind: "ghost"; text: I18n.t("删除"); onClicked: Api.deleteLocalBackup(modelData.name).then(root.refresh, Session.fail) }
-                }
-            }
-            NextboxText { visible: root.locals.length === 0; text: I18n.t("还没有自动备份"); color: Theme.text3; topPadding: 10; bottomPadding: 4 }
-        }
-    }
-
-    // 局域网分享: a phone on the same network gives or takes the configuration,
-    // with the six-digit code it shows
-    NextboxCard {
-        id: lan
-        title: I18n.t("局域网分享")
-        width: parent.width; height: implicitHeight
+    // ---- 发送到手机 / 从手机接收: the phone shows six digits; this computer
+    // finds the phone, and the digits typed here open the transfer
+    NextboxDialog {
+        id: lanDialog
+        property bool sending: true
         property var found: []
         property bool searching: false
         property var device: null
-        function manual(mode) {
-            var addr = lanAddr.text.trim()
-            device = { host: addr, device: addr, mode: mode, addrs: [], port: 0, summary: { nodes: 0 } }
-            lanCode.text = ""
-            lanDialog.open()
-            lanCode.input.forceActiveFocus()
-        }
+        property bool manual: false
+        property string failure: ""
+        readonly property string want: sending ? "receive" : "share"
+        readonly property var shown: found.filter(d => d.mode === want)
+        readonly property string code: lanCode.text.replace(/\s/g, "")
         function hostsOf(m) { return [m.host].concat((m.addrs || []).map(a => a + ":" + m.port).filter(h => h !== m.host)) }
-        function search() {
-            searching = true
-            Api.findShares().then(function (l) { searching = false; found = l || []; if (!found.length) Session.notice(I18n.t("没有找到。请确认手机已打开分享或「从电脑接收」，并且和电脑在同一个局域网"), "info") },
-                                  function (e) { searching = false; Session.fail(e) })
+        function said(e) { return String(e && e.message ? e.message : e).split("\n")[0] }
+        function start(send) {
+            sending = send; found = []; device = null; manual = false; failure = ""
+            lanCode.text = ""; lanAddr.text = ""
+            open()
+            search()
         }
-        actions: NextboxButton { kind: "ghost"; small: true; icon: "search"; text: lan.searching ? I18n.t("正在查找…") : I18n.t("查找设备"); enabled: !lan.searching; onClicked: lan.search() }
-        Column {
-            width: parent.width
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall; bottomPadding: 6
-                          text: I18n.t("在手机上的 NextBox 里打开「分享到电脑」或「从电脑接收」，再点右上角查找。两台设备需要在同一个局域网。配对码只有 6 位，请只在可信的网络里使用。") }
-            // the address the phone shows, when it is not found by itself
-            NextboxSettingRow {
-                label: I18n.t("手动输入地址"); hint: I18n.t("手机上显示的地址，例如 192.168.1.8:47123")
-                last: lan.found.length === 0
-                NextboxTextField { id: lanAddr; width: Theme.controlWidth; mono: true; placeholder: "192.168.1.8:47123" }
-                NextboxButton { text: I18n.t("从手机接收"); enabled: lanAddr.text.trim() !== ""; onClicked: lan.manual("share") }
-                NextboxButton { text: I18n.t("发送到手机"); enabled: lanAddr.text.trim() !== ""; onClicked: lan.manual("receive") }
-            }
+        function search() {
+            failure = ""
+            if (AppInfo.mock) { found = [{ host: "192.168.1.37:47100", device: "示例手机", mode: want, addrs: ["192.168.1.37"], port: 47100, summary: { nodes: 56 } }]; device = found[0]; return }
+            searching = true
+            Api.findShares().then(function (l) {
+                lanDialog.searching = false
+                lanDialog.found = l || []
+                var s = lanDialog.shown
+                lanDialog.device = s.length ? s[0] : null
+                if (!s.length) lanDialog.failure = lanDialog.sending ? I18n.t("没有找到等待接收的手机：请确认手机已打开「从电脑接收」，并且和电脑连着同一个 Wi‑Fi") : I18n.t("没有找到正在分享的手机：请确认手机已打开「分享到电脑」，并且和电脑连着同一个 Wi‑Fi")
+            }, function (e) { lanDialog.searching = false; lanDialog.failure = I18n.tf("查找手机时出错：{0}", lanDialog.said(e)) })
+        }
+        width: 480
+        title: sending ? I18n.t("发送到手机") : I18n.t("从手机接收")
+        confirmText: sending ? I18n.t("发送") : I18n.t("接收")
+        confirmEnabled: code.length === 6 && (manual ? lanAddr.text.trim() !== "" : !!device)
+        onConfirmed: {
+            busy = true
+            failure = ""
+            var d = manual ? { host: lanAddr.text.trim(), addrs: [], port: 0 } : device
+            var hosts = hostsOf(d)
+            if (sending) Api.sendToPhone(d.host, hosts, code, lanAll.on).then(function (m) { lanDialog.busy = false; lanDialog.close(); Session.notice(m, "success") },
+                                                                             function (e) { lanDialog.busy = false; lanDialog.failure = lanDialog.said(e) })
+            // what the phone sent is looked at like any other backup before anything is taken from it
+            else Api.receiveShare(d.host, hosts, code).then(function (p) { lanDialog.busy = false; lanDialog.close(); root.importFrom(p, false, "") },
+                                                            function (e) { lanDialog.busy = false; lanDialog.failure = lanDialog.said(e) })
+        }
+        Step {
+            no: "1"
+            title: lanDialog.sending ? I18n.t("在手机上打开「从电脑接收」") : I18n.t("在手机上打开「分享到电脑」")
+            note: lanDialog.sending ? I18n.t("手机上的 NextBox → 节点 → 添加 → 从电脑接收。手机会显示 6 位数字。") : I18n.t("手机上的 NextBox → 设置 → 备份与恢复 → 分享到电脑。手机会显示 6 位数字。")
+        }
+        Step {
+            no: "2"
+            title: I18n.t("选择手机")
+            side: NextboxButton { small: true; kind: "ghost"; icon: "refresh"; text: lanDialog.searching ? I18n.t("正在查找…") : I18n.t("重新查找"); enabled: !lanDialog.searching && !lanDialog.busy; onClicked: lanDialog.search() }
+            NextboxText { visible: lanDialog.searching && lanDialog.shown.length === 0; x: 28; text: I18n.t("正在查找同一个网络里的手机…"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
             Repeater {
-                model: lan.found
-                NextboxSettingRow {
-                    id: dev
+                model: lanDialog.manual ? [] : lanDialog.shown
+                NextboxPressable {
+                    id: devRow
                     required property var modelData
-                    required property int index
-                    label: modelData.device || modelData.host
-                    hint: (modelData.mode === "receive" ? I18n.t("等待接收") : I18n.t("正在分享 · ") + modelData.summary.nodes + I18n.t(" 个节点")) + " · " + modelData.host
-                    last: index === lan.found.length - 1
-                    NextboxButton {
-                        kind: "primary"
-                        text: dev.modelData.mode === "receive" ? I18n.t("发送到这台设备") : I18n.t("从这台设备导入")
-                        onClicked: { lan.device = dev.modelData; lanCode.text = ""; lanDialog.open(); lanCode.input.forceActiveFocus() }
-                    }
+                    readonly property bool on: !!lanDialog.device && lanDialog.device.host === modelData.host
+                    width: parent.width; height: 40
+                    pressScale: 0.99
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: modelData.device || modelData.host
+                    Accessible.checked: on
+                    onClicked: lanDialog.device = modelData
+                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: devRow.on ? Theme.accentSoft : devRow.hovered ? Theme.fillHover : Theme.cardSolid; border.width: 1; border.color: devRow.on ? Theme.accentLine : Theme.line }
+                    NextboxIcon { id: devIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "phone"; size: 16; color: devRow.on ? Theme.accent : Theme.text2 }
+                    NextboxText { anchors { left: devIcon.right; leftMargin: 10; right: devHost.left; rightMargin: 10; verticalCenter: parent.verticalCenter } text: devRow.modelData.device || devRow.modelData.host; font.weight: Theme.semiBold; elide: Text.ElideRight }
+                    NextboxText { id: devHost; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: String(devRow.modelData.host).replace(/:\d+$/, ""); color: Theme.text2; font.pixelSize: Theme.fsSmall }
                 }
             }
+            NextboxTextField { id: lanAddr; visible: lanDialog.manual; width: parent.width; mono: true; placeholder: I18n.t("手机上显示的地址，例如 192.168.1.8") }
+            NextboxPressable {
+                width: manualText.width + 8; height: 24
+                Accessible.name: manualText.text
+                onClicked: lanDialog.manual = !lanDialog.manual
+                NextboxText { id: manualText; anchors.verticalCenter: parent.verticalCenter; text: lanDialog.manual ? I18n.t("改为从找到的手机里选") : I18n.t("没有找到？输入手机上显示的地址"); color: parent.hovered ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall }
+            }
         }
-        NextboxDialog {
-            id: lanDialog
-            readonly property bool sending: !!lan.device && lan.device.mode === "receive"
-            title: sending ? I18n.t("发送到 ") + (lan.device ? lan.device.device : "") : I18n.t("从 ") + (lan.device ? lan.device.device : "") + I18n.t(" 导入")
-            confirmText: sending ? I18n.t("发送") : I18n.t("导入")
-            confirmEnabled: lanCode.text.replace(/\s/g, "").length === 6
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; text: I18n.t("输入手机上显示的 6 位配对码。") }
-            NextboxTextField { id: lanCode; width: 160; mono: true; placeholder: "000000" }
+        Step {
+            no: "3"
+            title: I18n.t("输入手机上显示的 6 位数字")
+            NextboxTextField { id: lanCode; width: 180; mono: true; placeholder: "000000"; validator: RegularExpressionValidator { regularExpression: /[0-9 ]{0,7}/ } }
             Row {
                 visible: lanDialog.sending
                 spacing: 8
                 NextboxSwitch { id: lanAll; property bool on: true; checked: on; onToggled: v => on = v }
                 NextboxText { text: I18n.t("连同设置和规则一起发送"); anchors.verticalCenter: parent.verticalCenter }
             }
-            onConfirmed: {
-                busy = true
-                var hosts = lan.hostsOf(lan.device), code = lanCode.text.replace(/\s/g, "")
-                if (sending) Api.sendToPhone(lan.device.host, hosts, code, lanAll.on).then(function (m) { lanDialog.busy = false; lanDialog.close(); Session.notice(m, "success"); lan.found = [] }, function (e) { lanDialog.busy = false; Session.fail(e) })
-                // what the phone sent is looked at like any other backup before anything is taken from it
-                else Api.receiveShare(lan.device.host, hosts, code).then(function (p) { lanDialog.busy = false; lanDialog.close(); lan.found = []; root.importFrom(p, false, "") }, function (e) { lanDialog.busy = false; Session.fail(e) })
-            }
         }
+        // what went wrong, in the words of the step that failed
+        Row {
+            visible: lanDialog.failure !== ""
+            width: parent.width
+            spacing: 6
+            NextboxIcon { id: failIcon; y: 2; name: "warn"; size: 14; color: Theme.bad }
+            NextboxText { width: parent.width - 20; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: lanDialog.failure }
+        }
+        NextboxText { visible: lanDialog.failure === ""; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
+                      text: I18n.t("6 位数字只在几分钟内有效，请只在可信的网络里使用。Windows 弹出防火墙提示时请点「允许」。") }
     }
 
     function exportToFile() {
         var path = AppInfo.pickSave(I18n.t("导出配置"), "JSON (*.json)|*.json", I18n.t("NextBox-备份-") + Qt.formatDate(new Date(), "yyyy-MM-dd") + ".json", "json")
-        if (path) Api.exportBackupTo(path, root.options(password.text, false)).then(p => Session.notice(I18n.t("已导出到 ") + p, "success"), Session.fail)
+        if (!path) return false
+        Api.exportBackupTo(path, root.options(password.text, false)).then(p => Session.notice(I18n.t("已导出到 ") + p, "success"), Session.fail)
+        return true
     }
     function importFromFile(replace) {
         var files = AppInfo.pickFiles(I18n.t("导入配置"), "JSON (*.json)|*.json|" + I18n.t("所有文件") + " (*.*)|*.*", false)
@@ -267,6 +421,11 @@ Column {
     Connections { target: Session; function onBackupFileChanged() { root.takeOffered() } }
     Timer { interval: 400; running: true; onTriggered: root.takeOffered() }
     function probe(what) {
+        if (what === "export") { exportDialog.open(); return }
+        if (what === "lan") { lanDialog.start(true); return }
+        if (what === "lan-fail") { lanDialog.start(false); lanDialog.found = []; lanDialog.device = null; lanDialog.failure = I18n.t("没有找到正在分享的手机：请确认手机已打开「分享到电脑」，并且和电脑连着同一个 Wi‑Fi"); return }
+        if (what === "local") { root.locals = [{ name: "auto-2026-12-19.json", time: Date.now() / 1000 - 3600, size: 48211 }, { name: "auto-2026-12-18.json", time: Date.now() / 1000 - 90000, size: 47102 }]; localDialog.open(); return }
+        if (what === "webdav") { dav.openSettings(); return }
         if (what !== "import") return
         importDialog.path = "D:/NextBox-备份-2026-12-17.json"
         importDialog.info = { encrypted: true, needPassword: false, platform: "android", hasNodes: true, hasRules: true, hasSettings: true, hasAppearance: true, rules: 14, androidRules: 3, summary: { groups: 4, subscriptions: 2, nodes: 86, chains: 1, policies: 3 } }

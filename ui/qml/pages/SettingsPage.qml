@@ -77,7 +77,7 @@ Item {
     readonly property var moved: ({ webdav: "backup", security: "backup", diag: "logs", policy: "route" })
     function place(id) { return moved[id] || id }
     readonly property var groups: [
-        { label: "", items: [{ id: "general", label: I18n.t("常规"), icon: "settings" }, { id: "appearance", label: I18n.t("外观"), icon: "palette" },
+        { label: I18n.t("基础"), items: [{ id: "general", label: I18n.t("常规"), icon: "settings" }, { id: "appearance", label: I18n.t("外观"), icon: "palette" },
                              { id: "hotkeys", label: I18n.t("快捷键"), icon: "key" }, { id: "tray", label: I18n.t("托盘菜单"), icon: "tray" }] },
         { label: I18n.t("代理"), items: [{ id: "inbound", label: I18n.t("端口与系统代理"), icon: "inbound" }, { id: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
                                 { id: "route", label: I18n.t("分流规则"), icon: "route" }, { id: "dns", label: "DNS", icon: "dns" }] },
@@ -103,6 +103,8 @@ Item {
             width: parent.width - 22
             height: parent.height - 16
             spacing: 0
+          // the page's name, above the search (as 2.x had it)
+          NextboxText { x: 12; height: 30; verticalAlignment: Text.AlignVCenter; text: I18n.t("设置"); font.pixelSize: Theme.fsTitle; font.weight: Font.Bold }
           Item {
             width: parent.width - 6
             height: 44
@@ -190,7 +192,7 @@ Item {
                         required property var modelData
                         width: parent.width
                         topPadding: 4
-                        NextboxText { visible: grp.modelData.label; x: 12; text: grp.modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; topPadding: 8; bottomPadding: 6 }
+                        NextboxText { visible: grp.modelData.label !== ""; x: 12; text: grp.modelData.label; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold; topPadding: 8; bottomPadding: 6 }
                         Repeater {
                             model: grp.modelData.items
                             NextboxPressable {

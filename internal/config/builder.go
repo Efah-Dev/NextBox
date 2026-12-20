@@ -37,10 +37,14 @@ type Input struct {
 	Nodes []store.Profile
 	// Member looks up the member nodes of chain proxies; may be nil when no
 	// chain proxy is involved.
-	Member     func(id int64) (store.Profile, bool)
-	ClashAPI   string // "127.0.0.1:port"
-	Secret     string
-	RuleSetDir string
+	Member   func(id int64) (store.Profile, bool)
+	ClashAPI string // "127.0.0.1:port"
+	// DebugListen, when set, is where the core serves its debug pages
+	// ("127.0.0.1:port"): the stall monitor reads what the core's tasks are
+	// doing from there when the core seems stuck.
+	DebugListen string
+	Secret      string
+	RuleSetDir  string
 	// SkipMissingRuleSets leaves out the rules that need a rule-set file which
 	// is not on disk, instead of failing with *MissingRuleSetsError.
 	SkipMissingRuleSets bool
@@ -82,6 +86,12 @@ type Probe struct {
 	User     string
 	Password string
 }
+
+// ProbeDirectUser is a second account of the TagProbe inbound whose requests
+// leave directly, past the node and the rules. With the TUN up a request of
+// NextBox itself is taken by the TUN like any other and sent to the node;
+// a subscription that has to be downloaded directly goes in here instead.
+const ProbeDirectUser = "nextbox-direct"
 
 type PolicyInput struct {
 	Policy  store.Policy
@@ -454,7 +464,10 @@ func Build(in Input) (map[string]any, error) {
 	if in.Probe != nil {
 		inbounds = append(inbounds, map[string]any{
 			"type": "mixed", "tag": TagProbe, "listen": "127.0.0.1", "listen_port": in.Probe.Port,
-			"users": []any{map[string]any{"username": in.Probe.User, "password": in.Probe.Password}},
+			"users": []any{
+				map[string]any{"username": in.Probe.User, "password": in.Probe.Password},
+				map[string]any{"username": ProbeDirectUser, "password": in.Probe.Password},
+			},
 		})
 	}
 
@@ -467,7 +480,9 @@ func Build(in Input) (map[string]any, error) {
 		if s.RouteMode == "direct" || !hasProxy {
 			probeTo = TagDirect
 		}
-		routeRules = append(routeRules, map[string]any{"inbound": TagProbe, "outbound": probeTo})
+		routeRules = append(routeRules,
+			map[string]any{"inbound": TagProbe, "auth_user": []string{ProbeDirectUser}, "outbound": TagDirect},
+			map[string]any{"inbound": TagProbe, "outbound": probeTo})
 	}
 	if s.Sniff {
 		routeRules = append(routeRules, map[string]any{"action": "sniff"})
@@ -568,6 +583,9 @@ func Build(in Input) (map[string]any, error) {
 			},
 			"cache_file": cacheFile,
 		},
+	}
+	if in.DebugListen != "" {
+		cfg["experimental"].(map[string]any)["debug"] = map[string]any{"listen": in.DebugListen}
 	}
 	withBootstrap(cfg, s.DNSOverrides)
 	withEndpoints(cfg)

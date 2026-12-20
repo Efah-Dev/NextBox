@@ -77,7 +77,7 @@ NextboxCard {
                 x: 12
                 width: 24; height: 24
                 anchors.verticalCenter: parent.verticalCenter
-                NextboxFlag { id: flag; anchors.centerIn: parent; code: Session.running && Session.exit.country ? Session.exit.country : Session.node.country; size: 22; visible: code !== "" }
+                NextboxFlag { id: flag; anchors.centerIn: parent; code: Session.running && Session.exit.country ? Session.exit.country : Session.hasNode ? Session.node.country : ""; size: 22; visible: code !== "" }
                 NextboxIcon { anchors.centerIn: parent; visible: !flag.visible; name: "nodes"; size: 18; color: Theme.text3 }
                 // the status light, on the corner of the flag
                 Rectangle {
@@ -93,8 +93,9 @@ NextboxCard {
                 spacing: 1
                 NextboxText {
                     width: parent.width
-                    text: Session.hasNode ? Session.node.name : I18n.t("未选择节点")
-                    color: Session.hasNode ? Theme.text : Theme.text2
+                    text: Session.usedPolicy !== null ? (Session.hasNode ? Session.usedPolicy.name + " → " + Session.node.name : Session.usedPolicy.name)
+                        : Session.hasNode ? Session.node.name : I18n.t("未选择节点")
+                    color: Session.targetName !== "" ? Theme.text : Theme.text2
                     font.weight: Font.Bold
                 }
                 Row {

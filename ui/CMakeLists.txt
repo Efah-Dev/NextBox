@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NextBoxUi VERSION 3.0.0 LANGUAGES C CXX RC)
+project(NextBoxUi VERSION 3.0.1 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,12 +70,15 @@ qt_add_qml_module(NextBoxUi
         qml/controls/NextboxScrollBar.qml
         qml/controls/NextboxSlider.qml
         qml/controls/NextboxGlass.qml
+        qml/controls/NextboxTip.qml
         qml/shell/TitleBar.qml
         qml/shell/PageStack.qml
         qml/shell/DebugOverlay.qml
         qml/shell/TrayPopup.qml
         qml/shell/LockScreen.qml
         qml/shell/UpdateDialog.qml
+        qml/shell/ReportDialog.qml
+        qml/shell/StallDialog.qml
         qml/shell/SkippedDialog.qml
         qml/pages/HomePage.qml
         qml/pages/HomeSide.qml
@@ -108,6 +111,7 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/AppearanceSection.qml
         qml/pages/settings/InboundSection.qml
         qml/pages/settings/TunSection.qml
+        qml/pages/settings/TunExcludeBox.qml
         qml/pages/settings/RouteSection.qml
         qml/pages/settings/ProcessPicker.qml
         qml/pages/settings/PolicySection.qml
@@ -127,7 +131,7 @@ target_include_directories(NextBoxUi PRIVATE app)
 target_link_libraries(NextBoxUi PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg dwmapi psapi dxgi comdlg32)
 
 # one Controls style only: the others are not deployed
-target_compile_definitions(NextBoxUi PRIVATE NEXTBOX_VERSION="${PROJECT_VERSION}-beta.1")
+target_compile_definitions(NextBoxUi PRIVATE NEXTBOX_VERSION="${PROJECT_VERSION}")
 
 # Release builds carry no symbol table: the program is about a third the size
 if(CMAKE_BUILD_TYPE STREQUAL "Release")

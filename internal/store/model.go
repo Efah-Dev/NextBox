@@ -337,6 +337,10 @@ type Settings struct {
 	// SolidUI turns the glass of the Qt interface off: cards, menus and
 	// dialogs are opaque (they are clear glass unless this is set)
 	SolidUI bool `json:"solidUI,omitempty"`
+	// GlassLevel is how clear that glass is, 1 (nearly solid) to 100 (as
+	// clear as text over it stays readable); 0 = not chosen, the look it
+	// had before there was a choice (45)
+	GlassLevel int `json:"glassLevel,omitempty"`
 	// Background is the background picture, a copy in the data folder
 	// ("background-<unix>.<ext>", "" = none); BackgroundOpacity how solid the
 	// cards over it are (percent, 0 = DefaultBackgroundOpacity); BackgroundBlur
@@ -352,10 +356,10 @@ type Settings struct {
 	// SubFetch is how subscriptions are downloaded (v2.7): "" (auto: through
 	// the proxy while connected, direct if that fails), "direct" or "proxy"
 	// (while connected). SubUpdateByProxy of earlier versions means "proxy".
-	SubFetch string `json:"subFetch,omitempty"`
-	SubAutoUpdate    bool   `json:"subAutoUpdate"`   // refresh subscriptions in the background
-	SubUpdateHours   int    `json:"subUpdateHours"`  // ... once they are older than this
-	AutoCheckUpdate  bool   `json:"autoCheckUpdate"` // before 2.6.0; see UpdateMode
+	SubFetch        string `json:"subFetch,omitempty"`
+	SubAutoUpdate   bool   `json:"subAutoUpdate"`   // refresh subscriptions in the background
+	SubUpdateHours  int    `json:"subUpdateHours"`  // ... once they are older than this
+	AutoCheckUpdate bool   `json:"autoCheckUpdate"` // before 2.6.0; see UpdateMode
 	// UpdateMode: "" checks GitHub once a day and asks whether to download a
 	// new version (2.6.0, on for everyone); UpdateOff does not check.
 	UpdateMode string `json:"updateMode,omitempty"`
@@ -369,6 +373,13 @@ type Settings struct {
 	CountrySource      string `json:"countrySource"`      // CountryExit or CountryServer
 	CountryNoticeShown bool   `json:"countryNoticeShown"` // the choice was explained once
 	RuleTipShown       bool   `json:"ruleTipShown"`       // rule mode was explained on the home page
+	// ServiceTipShown: the home page told once that the NextBox service on
+	// this computer is the one of NextBox 2.x and has to be updated (Windows)
+	ServiceTipShown bool `json:"serviceTipShown,omitempty"`
+	// The stall monitor (3.0, package stall): it is on unless StallMonitorOff
+	// is set; StallQuiet keeps its records without a card on the home page.
+	StallMonitorOff bool `json:"stallMonitorOff,omitempty"`
+	StallQuiet      bool `json:"stallQuiet,omitempty"`
 
 	LogLevel       string `json:"logLevel"`
 	LogToFile      bool   `json:"logToFile"`    // also write the log to config/logs
@@ -379,8 +390,11 @@ type Settings struct {
 	AutoStart      bool   `json:"autoStart"`
 	// AutoStartConnect connects to the last node when started by Windows.
 	AutoStartConnect bool `json:"autoStartConnect"`
-	CloseToTray      bool `json:"closeToTray"` // the close button hides the window to the tray
-	FindProcess      bool `json:"findProcess"` // resolve the process of each connection (small overhead)
+	// AutoStartShow opens the window when Windows starts NextBox; without
+	// it a start by Windows stays in the tray.
+	AutoStartShow bool `json:"autoStartShow,omitempty"`
+	CloseToTray   bool `json:"closeToTray"` // the close button hides the window to the tray
+	FindProcess   bool `json:"findProcess"` // resolve the process of each connection (small overhead)
 }
 
 const (

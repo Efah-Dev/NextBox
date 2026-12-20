@@ -36,6 +36,10 @@ type ServiceInfo struct {
 	// CanInstall is false when NextBox's folder lacks the files to install
 	// from (core\NextBoxService.exe).
 	CanInstall bool `json:"canInstall"`
+	// Older: the installed service is the one of NextBox 2.x (an earlier
+	// service.Protocol). It cannot run this version's core; 更新服务 puts
+	// this version's in its place.
+	Older bool `json:"older,omitempty"`
 }
 
 func (a *App) GetServiceInfo() ServiceInfo {
@@ -72,6 +76,7 @@ func (a *App) GetServiceInfo() ServiceInfo {
 	}
 	info.Version = st.Version
 	info.Usable = st.Protocol == service.Protocol
+	info.Older = st.Protocol < service.Protocol
 	a.serviceOK.Store(info.Usable)
 	if !info.Usable || st.Version != Version || (st.CoreHash != "" && st.CoreHash != service.FileHash(a.corePath())) {
 		info.Problem = "outdated"
@@ -89,7 +94,7 @@ func (a *App) serviceUsable() error {
 	case !info.Installed:
 		return errors.New(i18n.T("TUN 模式需要管理员权限：请在「设置 → TUN 模式」安装 NextBox 服务（只需授权一次），或以管理员身份重启 NextBox"))
 	case info.Problem == "stopped":
-		return errors.New(i18n.T("NextBox 服务没有运行：请在「设置 → TUN 模式」重新安装服务，或在 Windows 的「服务」里启动 NextBox Beta Service"))
+		return errors.New(i18n.T("NextBox 服务没有运行：请在「设置 → TUN 模式」重新安装服务，或在 Windows 的「服务」里启动 NextBox Service"))
 	case info.Problem == "notAllowed":
 		return errors.New(i18n.T("NextBox 服务是另一个 Windows 账户安装的：请在「设置 → TUN 模式」点「安装服务」，允许当前账户使用"))
 	case info.Problem == "outdated":

@@ -60,7 +60,7 @@ Window {
         if (AppInfo.mock || Session.settings.closeToTray !== false) toTray()
         else Session.quit()
     }
-    Component.onCompleted: { for (var i = 0; i < Qt.application.arguments.length; i++) if (Qt.application.arguments[i].indexOf("--tray-menu=") === 0) startTrayMenu = Qt.application.arguments[i].slice(12); Theme.dark = startDark; win.applyMica(); if (Qt.application.arguments.indexOf("--x-solid") >= 0) Theme.glassOn = false; Qt.callLater(win.begin); if (Qt.application.arguments.indexOf("--mica") >= 0) Theme.mica = true; applyMica(); if (startOffline && AppInfo.mock) { Mock.running = false; Session.syncMock() } }
+    Component.onCompleted: { if (AppInfo.mock && Qt.application.arguments.indexOf("--en") >= 0) I18n.language = "en"; for (var i = 0; i < Qt.application.arguments.length; i++) if (Qt.application.arguments[i].indexOf("--tray-menu=") === 0) startTrayMenu = Qt.application.arguments[i].slice(12); if (startDark || AppInfo.mock) Theme.dark = startDark; win.applyMica(); if (Qt.application.arguments.indexOf("--x-solid") >= 0) Theme.glassOn = false; Qt.callLater(win.begin); if (Qt.application.arguments.indexOf("--mica") >= 0) Theme.mica = true; applyMica(); if (startOffline && AppInfo.mock) { Mock.running = false; Session.syncMock() } }
     // Closing to the tray keeps the process and lets everything else go: the
     // pages, and with them the scene graph and the graphics resources
     // (persistentSceneGraph and persistentGraphics are off, see main.cpp).
@@ -77,10 +77,19 @@ Window {
     function probeAct(what) {
         // film:<action>: the action five times slower, while the probe takes stills of it
         if (what.indexOf("film:") === 0) { Motion.scale = 5; probeAct(what.slice(5)); return }
+        // clear:<action>: with the glass at its clearest, where what is behind a pane shows most
+        if (what.indexOf("clear:") === 0) { Theme.glassLevel = 100; probeAct(what.slice(6)); return }
         if (what === "connect") Session.toggle()
         else if (what === "test") Session.testGroup()
         else if (what === "mode-rule") Session.setRouteMode("rule")
         else if (what === "mode-global") { Session.setRouteMode("global"); Session.settingsSection = "route"; win.page = "settings" }
+        else if (what === "policy-home") { Session.policies = [{ id: 7, name: "新加坡 手选", mode: "select", selected: 2, now: 0, pinned: 0, nodes: [{ id: 2, name: "示例节点 新加坡 02", latency: 61 }, { id: 3, name: "示例节点 新加坡 03", latency: 88 }] }]; Session.selectedPolicy = 7 }
+        else if (what === "stall-now") Session.stall = { now: { id: "20261220-211408", start: Session.now / 1000 - 18, end: 0, seconds: 18, dur: "", verdict: "", label: "", text: "" } }
+        else if (what === "stall-last") Session.stall = { last: Mock.stalls[1] }
+        else if (what === "stall-core") Session.stall = { last: Mock.stalls[0] }
+        else if (what === "stall") Session.openStall("20261220-211408")
+        else if (what === "report") Session.report(I18n.t("“示例.txt”不是 NextBox 能导入的文件"))
+        else if (what === "crash") { Session.crash = { kind: "core", what: I18n.t("代理内核意外退出") + "（exit status 2）", time: 1797800048, version: "NextBox 3.0.0 · NextBox-core 1.0.0（sing-box 1.15.0-beta.1）", doing: I18n.t("TUN 模式") + " · " + I18n.t("规则分流") + " · " + I18n.t("节点类型 ") + "hysteria2", detail: "panic: runtime error: invalid memory address or nil pointer dereference\ngoroutine 412 [running]:\nprotocol/hysteria2.(*Outbound).DialContext(...)\n\tprotocol/hysteria2/outbound.go:142 +0x1f4" }; Session.reportWanted() }
         else if (what === "update") { Session.updateInfo = { current: "3.0.0-beta.1", latest: "3.0.0-beta.2", url: "", notes: I18n.t("### 修复\n- 示例条目一\n- 示例条目二") }; updateDialog.open() }
         else if (what === "smooth") { Session.settingsSection = "diag"; win.page = "settings"; smoothProbe.restart() }
         else if (what === "ruletip") Session.ruleTip = true
@@ -229,7 +238,7 @@ Window {
     }
     NextboxToasts {
         id: toasts
-        onReport: { Session.settingsSection = "diag"; win.page = "settings" }
+        onReport: what => Session.report(what)
         anchors { right: parent.right; bottom: parent.bottom; margins: 16 }
         z: 90
     }
@@ -245,7 +254,32 @@ Window {
         function onUpdateWanted() { win.fromTray(); updateDialog.open() }
     }
 
+    // A change of the whole look fades: the window as it was lies over the new one for a moment.
+    Image {
+        id: lookShot
+        property var grab: null
+        anchors.fill: parent
+        z: 500
+        opacity: 0
+        visible: opacity > 0
+        NumberAnimation { id: lookFade; target: lookShot; property: "opacity"; from: 1; to: 0; duration: Motion.slow; easing.type: Easing.InOutQuad; onFinished: { lookShot.source = ""; lookShot.grab = null } }
+        Component.onCompleted: Session.themeFade = function (apply) {
+            var ok = win.visible && win.contentItem.grabToImage(function (r) {
+                lookShot.grab = r; lookShot.source = r.url; lookShot.opacity = 1
+                apply()
+                lookFade.restart()
+            })
+            if (!ok) apply()
+        }
+    }
     UpdateDialog { id: updateDialog }
+    ReportDialog { id: reportDialog; report: Session.crash; onClosed: Session.crash = null }
+    StallDialog { id: stallDialog; record: Session.stallRecord }
+    Connections {
+        target: Session
+        function onReportWanted() { win.fromTray(); reportDialog.open() }
+        function onStallWanted() { stallDialog.open() }
+    }
     SkippedDialog { id: skippedDialog }
     // Ctrl+V on 启动 or 节点 imports what the clipboard holds: a subscription address or node links (a text field keeps its own paste)
     Shortcut { sequences: [StandardKey.Paste]; enabled: (win.page === "home" || win.page === "nodes") && !AppInfo.mock && !Session.locked; onActivated: Session.importClipboard(AppInfo.clipboardText()) }

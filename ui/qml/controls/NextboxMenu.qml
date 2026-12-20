@@ -34,12 +34,28 @@ Popup {
         open()
     }
 
+    // For a box that shows a choice (NextboxSelect): the list opens under the
+    // box, as wide as it, and above it when there is no room below. It never
+    // lies over the box, whose value would show through the glass.
+    function openUnder(item, gap) {
+        if (passOver && item === opener) { passOver = false; return }
+        opener = item
+        var p = item.mapToItem(Overlay.overlay, 0, 0), h = implicitHeight > 0 ? implicitHeight : height
+        var below = p.y + item.height + gap, above = p.y - h - gap
+        var fits = below + h <= Overlay.overlay.height - 6
+        root.x = Math.max(6, Math.min(p.x, Overlay.overlay.width - width - 6))
+        root.y = fits || above < 6 ? Math.max(6, Math.min(below, Overlay.overlay.height - h - 6)) : above
+        root.transformOrigin = fits || above < 6 ? Popup.TopLeft : Popup.BottomLeft
+        open()
+    }
+
     parent: Overlay.overlay
     padding: 4
     transformOrigin: Popup.TopLeft
     width: Math.max(minWidth, column.widest + 8)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    background: NextboxGlass { radius: Theme.radiusSm + 2; shadowBlur: 24; shadowY: 8 }
+    // frosted: a menu lies over lists and cards, whose text would show through it
+    background: NextboxGlass { radius: Theme.radiusSm + 2; shadowBlur: 24; shadowY: 8; frosted: true }
     enter: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.fast; easing.type: Easing.OutCubic }
