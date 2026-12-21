@@ -1811,5 +1811,7 @@
   "；换备用地址再试：": "; tried the other file: ",
   "DNS 复写没有生效 · ": "A DNS override is not in effect · ",
   "有 %d 条 DNS 复写没有生效：%s": "%d DNS override(s) not in effect: %s",
-  "当前节点连不上远程 DNS，名单外的网站改由节点自己解析。如果经常出现，可以在「设置 → DNS」更换远程 DNS": "The node in use cannot reach the remote DNS: sites outside the lists are now resolved by the node itself. If this keeps happening, set another remote DNS in Settings → DNS"
+  "当前节点连不上远程 DNS，备用的也没有回答，部分网站可能打不开。可以换一个节点，或在「设置 → DNS」更换远程 DNS": "The node in use reaches neither the remote DNS nor its backup: some sites may not open. Use another node, or set another remote DNS in Settings → DNS",
+  "远程 DNS 没有回答，已改问备用远程 DNS": "The remote DNS gave no answer: its backup is asked instead",
+  "备用远程 DNS: %w": "Backup remote DNS: %w"
 }

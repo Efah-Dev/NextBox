@@ -908,5 +908,7 @@
  "先不改": "Not now",
  "现在应用": "Apply now",
  "选择程序": "Choose a program",
- "程序": "Programs"
+ "程序": "Programs",
+ "备用代理 DNS": "Backup proxy DNS",
+ "代理 DNS 没有回答时改问它，查询同样走代理。留空自动选择": "Asked when the proxy DNS gives no answer, through the proxy as well. Empty: chosen automatically"
 }

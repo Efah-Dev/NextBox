@@ -851,6 +851,10 @@
   "en": "Proxy DNS",
   "zh-TW": "代理 DNS"
  },
+ "代理 DNS 没有回答时改问它，查询同样走代理。留空自动选择": {
+  "en": "Asked when the proxy DNS gives no answer, through the proxy as well. Empty: chosen automatically",
+  "zh-TW": "代理 DNS 沒有回答時改問它，查詢同樣走代理。留空自動選擇"
+ },
  "代理内核": {
   "en": "Proxy core",
   "zh-TW": "代理核心"
@@ -1962,6 +1966,10 @@
  "备份文件": {
   "en": "Backup files",
   "zh-TW": "備份檔案"
+ },
+ "备用代理 DNS": {
+  "en": "Backup proxy DNS",
+  "zh-TW": "備用代理 DNS"
  },
  "复制": {
   "en": "Copy",

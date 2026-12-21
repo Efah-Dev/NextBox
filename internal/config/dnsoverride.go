@@ -194,20 +194,101 @@ func lenient(resolve map[string]any) map[string]any {
 	return resolve
 }
 
-// RemoteDNSDown reports whether a line of the core's log says that the remote
-// DNS did not answer the lookup before routing (NextBox-core's warning when
-// it starts leaving that server alone, see lenient): the node in use does
-// not get to it. The connections go on by their names.
-func RemoteDNSDown(line string) bool {
-	at := strings.Index(line, "DNS server ")
-	if at < 0 || !strings.Contains(line[at:], " did not answer") {
-		return false
+// TagDNSBackup is the DNS server asked when the remote one gives no answer.
+const TagDNSBackup = "dns-remote-backup"
+
+// BackupRemoteDNS is the address of that server: the one of the settings, or
+// when that is empty another public one than the remote DNS itself.
+func BackupRemoteDNS(s store.Settings) string {
+	if addr := strings.TrimSpace(s.RemoteDNSBackup); addr != "" {
+		return addr
 	}
-	rest := line[at+len("DNS server "):]
-	return strings.HasPrefix(rest, TagDNSRemote+" ") || strings.HasPrefix(rest, TagDNSRouting+" ")
+	return AutoBackupDNS(s.RemoteDNS)
 }
 
-// RemoteDNSDownText is what the apps tell the user then.
+// CheckBackupDNS tells why the backup address of the settings cannot be used
+// (nil when it can, or when it is empty). The apps ask when it is saved.
+func CheckBackupDNS(addr string) error {
+	if strings.TrimSpace(addr) == "" {
+		return nil
+	}
+	if _, err := parseDNS(addr, TagDNSBackup); err != nil {
+		return fmt.Errorf(i18n.T("备用远程 DNS: %w"), err)
+	}
+	return nil
+}
+
+// AutoBackupDNS is the backup NextBox picks for a remote DNS: Google's for
+// Cloudflare's, Cloudflare's for every other one. Both are named by address,
+// so that asking them needs no lookup of its own.
+func AutoBackupDNS(remote string) string {
+	const cloudflare, google = "https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"
+	switch dnsHost(remote) {
+	case "1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001",
+		"cloudflare-dns.com", "one.one.one.one", "1dot1dot1dot1.cloudflare-dns.com":
+		return google
+	}
+	return cloudflare
+}
+
+// dnsHost is the host of a DNS address in any of its forms, in lower case.
+func dnsHost(addr string) string {
+	addr = strings.ToLower(strings.TrimSpace(addr))
+	if at := strings.Index(addr, "://"); at >= 0 {
+		addr = addr[at+3:]
+	}
+	if at := strings.IndexAny(addr, "/?#"); at >= 0 {
+		addr = addr[:at]
+	}
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return strings.Trim(addr, "[]")
+}
+
+// sameDNS reports whether two addresses name the same server in the same way.
+func sameDNS(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+// remoteDNSLine is the part after the tag in NextBox-core's warning about a
+// DNS server that gave no answer, when it is one of the remote ones.
+func remoteDNSLine(line string) (string, bool) {
+	at := strings.Index(line, "DNS server ")
+	if at < 0 {
+		return "", false
+	}
+	rest := line[at+len("DNS server "):]
+	for _, tag := range []string{TagDNSRouting, TagDNSBackup, TagDNSRemote} {
+		if after, is := strings.CutPrefix(rest, tag+" did not answer"); is {
+			return after, true
+		}
+	}
+	return "", false
+}
+
+// RemoteDNSDown reports whether a line of the core's log says that the node
+// in use reaches no remote DNS at all: neither the remote one nor its backup
+// answered. Connections made by name go on by their names (see lenient); the
+// programs' own queries (a TUN without fake addresses) get no answer.
+func RemoteDNSDown(line string) bool {
+	rest, is := remoteDNSLine(line)
+	return is && !strings.Contains(rest, ": its backup ")
+}
+
+// RemoteDNSBackupUsed reports whether the line says that a remote DNS gave
+// no answer and its backup is asked instead.
+func RemoteDNSBackupUsed(line string) bool {
+	rest, is := remoteDNSLine(line)
+	return is && strings.Contains(rest, ": its backup ")
+}
+
+// RemoteDNSDownText is what the apps tell the user when RemoteDNSDown.
 func RemoteDNSDownText() string {
-	return i18n.T("当前节点连不上远程 DNS，名单外的网站改由节点自己解析。如果经常出现，可以在「设置 → DNS」更换远程 DNS")
+	return i18n.T("当前节点连不上远程 DNS，备用的也没有回答，部分网站可能打不开。可以换一个节点，或在「设置 → DNS」更换远程 DNS")
+}
+
+// RemoteDNSBackupText is the line for the log when RemoteDNSBackupUsed.
+func RemoteDNSBackupText() string {
+	return i18n.T("远程 DNS 没有回答，已改问备用远程 DNS")
 }

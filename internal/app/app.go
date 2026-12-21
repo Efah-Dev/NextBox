@@ -345,6 +345,11 @@ func (a *App) emitProfiles(groupID int64) {
 
 func (a *App) SaveSettings(s store.Settings) error {
 	old := a.store.Settings()
+	if s.RemoteDNSBackup != old.RemoteDNSBackup {
+		if err := config.CheckBackupDNS(s.RemoteDNSBackup); err != nil {
+			return err
+		}
+	}
 	if err := a.store.SaveSettings(s); err != nil {
 		return err
 	}
@@ -416,7 +421,7 @@ var coreSettingFields = []string{
 	"TunEnabled", "TunStack", "TunStrictRoute", "TunMTU", "TunFakeIP", "FakeIPExclude", "TunExclude",
 	"RouteMode", "BlockAds", "AdBlockSource", "Rules", "Scenes", "FinalTarget",
 	"DirectRules", "ProxyRules", "BlockRules", "RuleSetMirror",
-	"ResolveDNS", "RemoteDNS", "DirectDNS", "DNSOverrides", "EnableIPv6", "Sniff", "LogLevel", "FindProcess",
+	"ResolveDNS", "RemoteDNS", "RemoteDNSBackup", "DirectDNS", "DNSOverrides", "EnableIPv6", "Sniff", "LogLevel", "FindProcess",
 }
 
 // coreSettings keeps only the fields that end up in the sing-box config.

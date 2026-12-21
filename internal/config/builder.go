@@ -282,6 +282,7 @@ func Build(in Input) (map[string]any, error) {
 		return nil, fmt.Errorf(i18n.T("直连 DNS: %w"), err)
 	}
 	dnsServers := append([]any{directDNS}, nodes.dnsServers()...)
+	subRemote := false // the remote DNS is the subscription's own
 	dnsFinal := TagDNSDirect
 	routingDNS := TagDNSRemote // what the lookup before routing asks with ResolveRemote
 	if hasProxy && s.RouteMode != "direct" {
@@ -293,6 +294,7 @@ func Build(in Input) (map[string]any, error) {
 				return nil, fmt.Errorf(i18n.T("订阅专属 DNS: %w"), err)
 			}
 			dnsServers = append([]any{remote}, dnsServers...)
+			subRemote = true
 			// it answers the apps, but routing does not depend on it: an
 			// airport's DNS that does not know a name (NXDOMAIN) made the
 			// lookup before routing fail, and sing-box drops the connection
@@ -313,6 +315,39 @@ func Build(in Input) (map[string]any, error) {
 			dnsServers = append([]any{remote}, dnsServers...)
 		}
 		dnsFinal = TagDNSRemote
+	}
+	// The remote DNS is asked through the node, and a node whose server does
+	// not get to it left nobody to ask (NextBox-core's "backup"): the
+	// subscription's own DNS falls back on the one of the settings, and that
+	// one on the backup.
+	dnsBackups := map[string]string{}
+	if dnsFinal == TagDNSRemote {
+		last, lastAddr := TagDNSRemote, s.RemoteDNS
+		if subRemote {
+			if routingDNS != TagDNSRouting {
+				global, err := remoteServer(s.RemoteDNS, TagDNSRouting)
+				if err != nil {
+					return nil, fmt.Errorf(i18n.T("远程 DNS: %w"), err)
+				}
+				dnsServers = append(dnsServers, global)
+			}
+			dnsBackups[TagDNSRemote] = TagDNSRouting
+			last = TagDNSRouting
+		}
+		if addr := BackupRemoteDNS(s); !sameDNS(addr, lastAddr) {
+			backup, err := remoteServer(addr, TagDNSBackup)
+			if err != nil {
+				// an address that cannot be used (the settings check it when it is
+				// saved; this one came some other way) must not keep the core
+				// from starting: the backup is the one NextBox picks
+				addr = AutoBackupDNS(s.RemoteDNS)
+				backup, err = remoteServer(addr, TagDNSBackup)
+			}
+			if err == nil && !sameDNS(addr, lastAddr) {
+				dnsServers = append(dnsServers, backup)
+				dnsBackups[last] = TagDNSBackup
+			}
+		}
 	}
 	ov, err := dnsOverrides(s.DNSOverrides, hasProxy && s.RouteMode != "direct")
 	if err != nil {
@@ -433,6 +468,9 @@ func Build(in Input) (map[string]any, error) {
 		"rules":    append(ov.dnsRules, dnsRules...), // overrides first
 		"final":    finalDNS,
 		"strategy": strategy,
+	}
+	if len(dnsBackups) > 0 {
+		dns["backup"] = dnsBackups
 	}
 
 	// ---- inbounds ----

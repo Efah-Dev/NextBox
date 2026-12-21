@@ -293,6 +293,12 @@ type Settings struct {
 
 	RemoteDNS string `json:"remoteDns"`
 	DirectDNS string `json:"directDns"`
+
+	// RemoteDNSBackup is asked in place of RemoteDNS when that gives no
+	// answer (a node whose server does not get to it). Empty: chosen by
+	// NextBox, see config.BackupRemoteDNS.
+	RemoteDNSBackup string `json:"remoteDnsBackup,omitempty"`
+
 	// DNSScheme is the version of the default DNS servers the settings know
 	// (see migrateDNS).
 	DNSScheme int `json:"dnsScheme,omitempty"`

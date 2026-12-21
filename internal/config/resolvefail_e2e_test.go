@@ -16,7 +16,8 @@ import (
 )
 
 // A remote DNS that cannot be reached through the node (its server does not
-// get to 1.1.1.1, say) must not take the sites down with it. A name outside
+// get to 1.1.1.1, say), and a backup that cannot either, must not take the
+// sites down with them. A name outside
 // the lists is looked up before routing; when that fails the connection
 // goes on by its name and the node resolves it. Before NextBox-core 1.0.1
 // the core closed such a connection after its 10 s timeout, in the smart and
@@ -43,12 +44,18 @@ func TestRemoteDNSUnreachable(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer dead.Close()
+			dead2, err := net.ListenPacket("udp", "127.0.0.1:0") // the backup: never answers either
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer dead2.Close()
 			nodePort := tunnelNode(t)
 			s := store.DefaultSettings()
 			s.RouteMode = "rule"
 			s.MixedPort = freePort(t)
 			s.DirectDNS = "udp://" + direct.addr()
 			s.RemoteDNS = "udp://" + dead.LocalAddr().String()
+			s.RemoteDNSBackup = "udp://" + dead2.LocalAddr().String()
 			s.ResolveDNS = mode
 			p := &store.Profile{ID: 1, Name: "node", Type: "http", Outbound: map[string]any{"type": "http", "server": "127.0.0.1", "server_port": nodePort}}
 			cfg, err := Build(Input{Settings: s, Node: p, RuleSetDir: sets})
@@ -59,7 +66,7 @@ func TestRemoteDNSUnreachable(t *testing.T) {
 			coreLog := filepath.Join(t.TempDir(), "core.log")
 			cfg["log"] = map[string]any{"level": "warn", "output": coreLog}
 			for _, srv := range cfg["dns"].(map[string]any)["servers"].([]any) {
-				if m := srv.(map[string]any); m["tag"] == TagDNSRemote {
+				if m := srv.(map[string]any); m["tag"] == TagDNSRemote || m["tag"] == TagDNSBackup {
 					delete(m, "detour")
 				}
 			}
@@ -98,15 +105,18 @@ func TestRemoteDNSUnreachable(t *testing.T) {
 				}
 			}
 			// the core says so once, in words the apps know (RemoteDNSDown)
-			told := 0
+			told, backupTold := 0, 0
 			logged, _ := os.ReadFile(coreLog)
 			for _, line := range strings.Split(string(logged), "\n") {
 				if RemoteDNSDown(line) {
 					told++
 				}
+				if RemoteDNSBackupUsed(line) {
+					backupTold++
+				}
 			}
-			if told != 1 {
-				t.Errorf("the core's log names the remote DNS %d times, want once:\n%s", told, logged)
+			if told != 1 || backupTold != 1 {
+				t.Errorf("the core's log says %d times that nothing answers and %d times that the backup is asked, want once each:\n%s", told, backupTold, logged)
 			}
 			// with the smart mode a name the direct DNS places in mainland
 			// China still goes direct (to a closed port there: no answer, but

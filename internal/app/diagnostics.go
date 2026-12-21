@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
+	"nextbox/internal/config"
 	"nextbox/internal/diag"
 	"nextbox/internal/i18n"
 	"nextbox/internal/sys"
@@ -83,6 +84,7 @@ func (a *App) redactor() *diag.Redactor {
 		addDNS(r, o.Server)
 	}
 	addDNS(r, s.RemoteDNS)
+	addDNS(r, config.BackupRemoteDNS(s))
 	addDNS(r, s.DirectDNS)
 	return r
 }

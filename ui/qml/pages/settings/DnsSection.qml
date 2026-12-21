@@ -8,6 +8,8 @@ Column {
     property string pathError
     readonly property string defaultDirect: "https://223.5.5.5/dns-query"
     property bool customDns: false
+    // the backup NextBox picks for the proxy DNS: Google's for Cloudflare's, Cloudflare's for any other (as config.AutoBackupDNS)
+    readonly property string autoBackup: /^([a-z0-9]+:\/\/)?\[?(1\.1\.1\.1|1\.0\.0\.1|2606:4700:4700::1[01]{3}|cloudflare-dns\.com|one\.one\.one\.one|1dot1dot1dot1\.cloudflare-dns\.com)\]?(:\d+)?([\/?#]|$)/i.test((Session.settings.remoteDns || "").trim()) ? "https://8.8.8.8/dns-query" : "https://1.1.1.1/dns-query"
     readonly property string directMode: { var d = Session.settings.directDns || ""; return customDns ? "custom" : !d || d === defaultDirect ? "doh" : d === "local" ? "local" : "custom" }
     function probe(what) {
         if (what === "subdns") { subDns.sample = [{ id: 1, name: "机场 A", url: "x", suggestedDns: { resolver: "223.5.5.5", remote: "https://dns.example.com/dns-query" } }, { id: 2, name: "机场 B", url: "x", dns: { resolver: "10.0.0.53" } }, { id: 3, name: "机场 C", url: "x" }]; return }
@@ -30,6 +32,9 @@ Column {
         Column {
             width: parent.width
             NextboxSettingRow { label: I18n.t("代理 DNS"); hint: I18n.t("解析经过代理访问的域名，查询本身也走代理"); KeyField { key: "remoteDns"; width: 300; mono: true } }
+            // asked when the proxy DNS gives no answer (a node whose server does not get to it);
+            // empty: NextBox picks one, the placeholder shows which (config.AutoBackupDNS)
+            NextboxSettingRow { label: I18n.t("备用代理 DNS"); hint: I18n.t("代理 DNS 没有回答时改问它，查询同样走代理。留空自动选择"); KeyField { key: "remoteDnsBackup"; width: 300; mono: true; placeholder: dnsRoot.autoBackup } }
             NextboxSettingRow {
                 label: I18n.t("直连 DNS")
                 hint: dnsRoot.directMode === "doh" ? I18n.t("解析直连的域名和节点的服务器地址。加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询")

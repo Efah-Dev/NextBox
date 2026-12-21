@@ -49,6 +49,9 @@ func (a *App) watchLookups(in config.Input) {
 // coreLog takes a line of the core's log.
 func (a *App) coreLog(line string) {
 	a.logs.Append(line)
+	if config.RemoteDNSBackupUsed(line) {
+		a.log(config.RemoteDNSBackupText())
+	}
 	if config.RemoteDNSDown(line) {
 		// said once in a while, not at every pause of the core
 		now := time.Now().Unix()
