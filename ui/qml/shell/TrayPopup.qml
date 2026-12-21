@@ -27,6 +27,10 @@ Window {
     height: 620
     color: "transparent"
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.NoDropShadowWindowHint
+    // A window of its own, not one owned by the main window (which a Window declared
+    // inside another becomes): Windows keeps an owner right below the window it owns,
+    // so opening the menu brought the main window to the front of whatever covered it.
+    transientParent: null
 
     // ---- colours of the menu, from the tokens
     readonly property color hoverFill: Theme.dark ? Qt.rgba(1, 1, 1, 0.05) : Theme.fade(Theme.accent, 0.09)
