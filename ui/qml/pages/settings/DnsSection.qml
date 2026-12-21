@@ -8,7 +8,7 @@ Column {
     property string pathError
     readonly property string defaultDirect: "https://223.5.5.5/dns-query"
     property bool customDns: false
-    // the backup NextBox picks for the proxy DNS: Google's for Cloudflare's, Cloudflare's for any other (as config.AutoBackupDNS)
+    // the backup NextBox picks for the remote DNS: Google's for Cloudflare's, Cloudflare's for any other (as config.AutoBackupDNS)
     readonly property string autoBackup: /^([a-z0-9]+:\/\/)?\[?(1\.1\.1\.1|1\.0\.0\.1|2606:4700:4700::1[01]{3}|cloudflare-dns\.com|one\.one\.one\.one|1dot1dot1dot1\.cloudflare-dns\.com)\]?(:\d+)?([\/?#]|$)/i.test((Session.settings.remoteDns || "").trim()) ? "https://8.8.8.8/dns-query" : "https://1.1.1.1/dns-query"
     readonly property string directMode: { var d = Session.settings.directDns || ""; return customDns ? "custom" : !d || d === defaultDirect ? "doh" : d === "local" ? "local" : "custom" }
     function probe(what) {
@@ -21,7 +21,7 @@ Column {
     Component.onCompleted: loadPath()
     Connections { target: Session; function onSettingsChanged() { dnsRoot.loadPath() } }
     function stepText(s) {
-        var who = ({ direct: I18n.t("直连 DNS"), remote: I18n.t("代理 DNS"), fakeip: "FakeIP", block: I18n.t("拦截"), hosts: I18n.t("固定地址"), override: I18n.t("指定的 DNS"), smart: I18n.t("先问直连 DNS，是大陆地址就用它，否则继续") })[s.server] || s.server
+        var who = ({ direct: I18n.t("直连 DNS"), remote: I18n.t("远程 DNS"), fakeip: "FakeIP", block: I18n.t("拦截"), hosts: I18n.t("固定地址"), override: I18n.t("指定的 DNS"), smart: I18n.t("先问直连 DNS，是大陆地址就用它，否则继续") })[s.server] || s.server
         var what = ({ hosts: I18n.t("域名覆盖里有固定地址的域名"), override: I18n.t("域名覆盖：") + (s.values || []).slice(0, 3).join(", "), "fakeip-exclude": I18n.t("不使用 FakeIP 的域名"), smart: I18n.t("其余域名"), fakeip: I18n.t("其余域名的地址查询"), final: I18n.t("其余查询"), node: I18n.t("节点的服务器地址") })[s.kind]
         if (s.kind === "entry") what = s.source === "ads" ? I18n.t("屏蔽广告") : s.source === "scene" ? I18n.t("场景：") + (({ cn: I18n.t("绕过中国大陆"), ai: I18n.t("AI 服务"), media: I18n.t("流媒体"), games: I18n.t("游戏下载直连") })[s.scene] || s.scene) : I18n.t("第 ") + (s.index + 1) + I18n.t(" 步规则")
         return { what: what || s.kind, who: who + (s.addr ? " " + s.addr : "") + (s.proxy ? I18n.t("（经代理）") : "") + (s.sub ? I18n.t(" · 订阅自带") : "") }
@@ -31,10 +31,10 @@ Column {
         width: parent.width; height: implicitHeight
         Column {
             width: parent.width
-            NextboxSettingRow { label: I18n.t("代理 DNS"); hint: I18n.t("解析经过代理访问的域名，查询本身也走代理"); KeyField { key: "remoteDns"; width: 300; mono: true } }
-            // asked when the proxy DNS gives no answer (a node whose server does not get to it);
+            NextboxSettingRow { label: I18n.t("远程 DNS"); hint: I18n.t("解析经过代理访问的域名，查询本身也走代理"); KeyField { key: "remoteDns"; width: 300; mono: true } }
+            // asked when the remote DNS gives no answer (a node whose server does not get to it);
             // empty: NextBox picks one, the placeholder shows which (config.AutoBackupDNS)
-            NextboxSettingRow { label: I18n.t("备用代理 DNS"); hint: I18n.t("代理 DNS 没有回答时改问它，查询同样走代理。留空自动选择"); KeyField { key: "remoteDnsBackup"; width: 300; mono: true; placeholder: dnsRoot.autoBackup } }
+            NextboxSettingRow { label: I18n.t("备用远程 DNS"); hint: I18n.t("远程 DNS 没有回答时改问它，查询同样走代理。留空自动选择"); KeyField { key: "remoteDnsBackup"; width: 300; mono: true; placeholder: dnsRoot.autoBackup } }
             NextboxSettingRow {
                 label: I18n.t("直连 DNS")
                 hint: dnsRoot.directMode === "doh" ? I18n.t("解析直连的域名和节点的服务器地址。加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询")

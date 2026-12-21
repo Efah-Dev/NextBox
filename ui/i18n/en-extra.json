@@ -203,7 +203,6 @@
  "调试浮层": "Debug overlay",
  "显示帧时间、内存、渲染方式和最近一次内核调用。快捷键 Ctrl+Shift+D": "Shows frame time, memory, the renderer and the last call to the core. Shortcut Ctrl+Shift+D",
  "显示 / 隐藏": "Show / hide",
- "代理 DNS": "Proxy DNS",
  "指定的 DNS": "The given DNS",
  "先问直连 DNS，是大陆地址就用它，否则继续": "Ask the direct DNS first: a mainland China address is used, otherwise go on",
  "域名覆盖里有固定地址的域名": "Domains with fixed addresses in the overrides",
@@ -909,6 +908,7 @@
  "现在应用": "Apply now",
  "选择程序": "Choose a program",
  "程序": "Programs",
- "备用代理 DNS": "Backup proxy DNS",
- "代理 DNS 没有回答时改问它，查询同样走代理。留空自动选择": "Asked when the proxy DNS gives no answer, through the proxy as well. Empty: chosen automatically"
+ "远程 DNS": "Remote DNS",
+ "备用远程 DNS": "Backup remote DNS",
+ "远程 DNS 没有回答时改问它，查询同样走代理。留空自动选择": "Asked when the remote DNS gives no answer, through the proxy as well. Empty: chosen automatically"
 }

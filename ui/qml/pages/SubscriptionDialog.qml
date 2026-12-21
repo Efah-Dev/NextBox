@@ -95,7 +95,7 @@ NextboxDialog {
     Row {
         width: parent.width; spacing: 10
         Column { width: (parent.width - 10) / 2; spacing: 3
-            NextboxText { text: I18n.t("代理 DNS"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+            NextboxText { text: I18n.t("远程 DNS"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
             NextboxTextField { id: remote; width: parent.width; mono: true } }
         Column { width: (parent.width - 10) / 2; spacing: 3
             NextboxText { text: I18n.t("解析节点地址的 DNS"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
