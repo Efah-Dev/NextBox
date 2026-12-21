@@ -22,6 +22,8 @@ Item {
         else if (what === "import") { importText.text = "vless://…"; importDialog.open() }
         else if (what === "policies") { view = "policies"; Session.loadPolicies() }
         else if (what === "policyedit") { view = "policies"; policyPanel.probe("edit") }
+        else if (what === "policycards") { view = "policies"; policyPanel.probe("cards") }
+        else if (what === "policytest") { view = "policies"; Session.loadPolicies(); policyPanel.probe("test") }
         else if (what === "edit" && Session.profiles.length) editNode(Session.profiles[0].id)
         else if (what === "chain") chainEditor.create(AppInfo.mock ? [4, 2, 5] : Session.profiles.slice(0, 2).map(p => p.id))
         else if (what === "chainpick") chainEditor.create([])
@@ -398,7 +400,7 @@ Item {
     function flipSort() { if (!AppInfo.mock && group && sortBy) Api.sortGroup(group.id, sortBy, sortDir === "asc" ? "desc" : "asc").catch(Session.fail) }
     function headerSort(key) { if (sortBy === key) flipSort(); else chooseSort(key) }
     // ---- tests
-    function testAll() { if (AppInfo.mock) nodes.retest(); else Session.testNodes(root.shownProfiles().filter(p => !p.info).map(p => p.id), true) }
+    function testAll() { if (AppInfo.mock) nodes.retest(); else Session.testNodes(root.shownProfiles().filter(p => !p.info).map(p => p.id), root.terms.length === 0) }   // what a search shows is not the whole group
     function testSpeed(ids) { if (ids.length) Api.testSpeed(ids).catch(Session.fail) }
     function speedTestable(list) { return list.filter(p => !p.info && p.special !== 3).map(p => p.id) }
     function chosen() { return nodes.checkedIds() }

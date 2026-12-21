@@ -11,6 +11,10 @@
   "en": " · from a subscription",
   "zh-TW": " · 來自訂閱"
  },
+ " · 测试照常进行，但不自动切换": {
+  "en": " · tests go on, it does not switch",
+  "zh-TW": " · 測試照常進行，但不自動切換"
+ },
  " · 订阅自带": {
   "en": " · from the subscription",
   "zh-TW": " · 訂閱自帶"
@@ -202,6 +206,10 @@
  "HEX 颜色值": {
   "en": "HEX colour",
   "zh-TW": "HEX 顏色值"
+ },
+ "HK 移动优化 05": {
+  "en": "",
+  "zh-TW": "HK 移動最佳化 05"
  },
  "HTTP 代理节点": {
   "en": "HTTP proxy node",
@@ -730,6 +738,10 @@
  "专属远程 DNS（留空用全局的远程 DNS）": {
   "en": "Own remote DNS (empty: the global remote DNS)",
   "zh-TW": "專屬遠端 DNS（留空用全域性的遠端 DNS）"
+ },
+ "东京 家宽 04": {
+  "en": "",
+  "zh-TW": "東京 家寬 04"
  },
  "两台设备连同一个 Wi‑Fi 或热点，不经过任何服务器。手机上会显示 6 位数字，在电脑上输入即可。": {
   "en": "Both devices on the same Wi‑Fi or hotspot; no server is involved. The phone shows 6 digits to type here.",
@@ -1371,6 +1383,10 @@
   "en": "Delete group “",
   "zh-TW": "刪除分組「"
  },
+ "删除分组代理": {
+  "en": "Delete policy group",
+  "zh-TW": "刪除分組代理"
+ },
  "删除分组代理「": {
   "en": "Delete policy group “",
   "zh-TW": "刪除分組代理「"
@@ -1571,9 +1587,9 @@
   "en": "Select none",
   "zh-TW": "取消全選"
  },
- "取消固定": {
-  "en": "Unpin",
-  "zh-TW": "取消固定"
+ "另一个测试正在进行": {
+  "en": "Another test is running",
+  "zh-TW": "另一個測試正在進行"
  },
  "另一个程序（或另一个 NextBox）正在使用这个端口。关闭它，或在「设置 → 代理端口」换一个端口。": {
   "en": "Another program (or another NextBox) is using this port. Close it, or choose another port under Settings → Proxy port.",
@@ -1594,6 +1610,10 @@
  "只影响这个订阅的节点地址怎么解析": {
   "en": "Only affects how this subscription's node addresses are resolved",
   "zh-TW": "隻影響這個訂閱的節點地址怎麼解析"
+ },
+ "只改变这张卡片里的显示顺序": {
+  "en": "Only changes the order shown on this card",
+  "zh-TW": "只改變這張卡片裡的顯示順序"
  },
  "只有 {0}": {
   "en": "Only {0}",
@@ -1654,6 +1674,10 @@
  "台湾 02": {
   "en": "",
   "zh-TW": "臺灣 02"
+ },
+ "台湾 家宽 01": {
+  "en": "",
+  "zh-TW": "臺灣 家寬 01"
  },
  "各项设置的开关和选项": {
   "en": "The switches and choices of the settings",
@@ -1787,6 +1811,10 @@
   "en": "Fixed IP",
   "zh-TW": "固定 IP"
  },
+ "固定使用这个节点（测试照常进行，但不自动切换）": {
+  "en": "Hold the group at this node (tests go on, it does not switch)",
+  "zh-TW": "固定使用這個節點（測試照常進行，但不自動切換）"
+ },
  "固定在第一步": {
   "en": "Always the first step",
   "zh-TW": "固定在第一步"
@@ -1798,10 +1826,6 @@
  "固定地址 ": {
   "en": "Fixed addresses ",
   "zh-TW": "固定地址 "
- },
- "固定用它": {
-  "en": "Pin",
-  "zh-TW": "固定用它"
  },
  "国内网站和国内 IP": {
   "en": "Websites and IP addresses in mainland China",
@@ -1998,6 +2022,10 @@
  "多选节点": {
   "en": "Select nodes",
   "zh-TW": "多選節點"
+ },
+ "大阪 03": {
+  "en": "",
+  "zh-TW": "大阪 03"
  },
  "天": {
   "en": "days",
@@ -2207,6 +2235,14 @@
   "en": "Fixed",
   "zh-TW": "已固定"
  },
+ "已固定 ": {
+  "en": "Held at ",
+  "zh-TW": "已固定 "
+ },
+ "已固定，点一下恢复自动选择": {
+  "en": "Held at this node: click to choose automatically again",
+  "zh-TW": "已固定，點一下恢復自動選擇"
+ },
  "已在规则里": {
   "en": "Already in the rule",
   "zh-TW": "已在規則裡"
@@ -2411,6 +2447,10 @@
   "en": "Frame time p95 / mean",
   "zh-TW": "幀時間 p95 / 平均"
  },
+ "常用 手选": {
+  "en": "",
+  "zh-TW": "常用 手選"
+ },
  "常规": {
   "en": "General",
   "zh-TW": "常規"
@@ -2446,6 +2486,10 @@
  "开始测延迟": {
   "en": "Start test",
   "zh-TW": "開始測延遲"
+ },
+ "开始测试": {
+  "en": "Start",
+  "zh-TW": "開始測試"
  },
  "开机后 TUN 模式无法启动": {
   "en": "TUN mode cannot start at boot",
@@ -2550,6 +2594,10 @@
  "恢复后提示": {
   "en": "Tell me afterwards",
   "zh-TW": "恢復後提示"
+ },
+ "恢复自动": {
+  "en": "Back to automatic",
+  "zh-TW": "恢復自動"
  },
  "恢复订阅中的原始顺序": {
   "en": "Back to the subscription's order",
@@ -2770,6 +2818,10 @@
  "按下组合键…": {
   "en": "Press the keys…",
   "zh-TW": "按下組合鍵…"
+ },
+ "按下载": {
+  "en": "By download",
+  "zh-TW": "按下載"
  },
  "按下载排序": {
   "en": "Sort by download",
@@ -3122,6 +3174,14 @@
  "日本 03": {
   "en": "",
   "zh-TW": "日本 03"
+ },
+ "日本 IEPL": {
+  "en": "",
+  "zh-TW": "日本 IEPL"
+ },
+ "日本 东京 02": {
+  "en": "",
+  "zh-TW": "日本 東京 02"
  },
  "时长": {
   "en": "Duration",
@@ -3579,6 +3639,10 @@
   "en": "The node in use is never deleted. Policy groups and chain proxies that used a deleted node use the kept one instead.",
   "zh-TW": "正在使用的節點不會被刪除；分組代理和鏈式代理裡用到被刪節點的，會自動改用保留的那個。"
  },
+ "正在使用这个节点": {
+  "en": "This node is in use",
+  "zh-TW": "正在使用這個節點"
+ },
  "正在修复…": {
   "en": "Fixing…",
   "zh-TW": "正在修復…"
@@ -3879,6 +3943,10 @@
   "en": "Brightness of the light theme",
   "zh-TW": "淺色主題的亮度"
  },
+ "测 {0} 个节点的下载速度，最多用 {1} MB 流量": {
+  "en": "Testing the download speed of {0} nodes, {1} MB at most",
+  "zh-TW": "測 {0} 個節點的下載速度，最多用 {1} MB 流量"
+ },
  "测下载": {
   "en": "Speed",
   "zh-TW": "測下載"
@@ -3887,13 +3955,13 @@
   "en": "Test download speed",
   "zh-TW": "測下載速度"
  },
- "测列出节点的下载速度": {
-  "en": "Test the download speed of the listed nodes",
-  "zh-TW": "測列出節點的下載速度"
+ "测已选的下载": {
+  "en": "Test the ticked: download",
+  "zh-TW": "測已選的下載"
  },
- "测列出节点的延迟": {
-  "en": "Test the latency of the listed nodes",
-  "zh-TW": "測列出節點的延遲"
+ "测已选的延迟": {
+  "en": "Test the ticked: latency",
+  "zh-TW": "測已選的延遲"
  },
  "测延迟": {
   "en": "Test latency",
@@ -3951,9 +4019,21 @@
   "en": "Test chain",
   "zh-TW": "測試鏈路"
  },
- "测这一组的延迟": {
+ "测这一组节点的下载速度": {
+  "en": "Test the download speed of this group",
+  "zh-TW": "測這一組節點的下載速度"
+ },
+ "测这一组节点的延迟": {
   "en": "Test the latency of this group",
-  "zh-TW": "測這一組的延遲"
+  "zh-TW": "測這一組節點的延遲"
+ },
+ "测这个分组包含的节点的下载速度": {
+  "en": "Test the download speed of the nodes this group has",
+  "zh-TW": "測這個分組包含的節點的下載速度"
+ },
+ "测这个分组包含的节点的延迟": {
+  "en": "Test the latency of the nodes this group has",
+  "zh-TW": "測這個分組包含的節點的延遲"
  },
  "测选中的 {0} 个": {
   "en": "Test {0} selected",
@@ -4791,6 +4871,10 @@
   "en": "Delete the {0} selected nodes?",
   "zh-TW": "要刪除選中的 {0} 個節點嗎？"
  },
+ "要测 {0} 个节点，最多会用 {1} 流量（每个节点最多 {2} MB，大小在「设置 → 订阅与测试」里改）。": {
+  "en": "{0} nodes will be tested, using {1} at most ({2} MB per node at most; change it in Settings → Subscriptions & tests).",
+  "zh-TW": "要測 {0} 個節點，最多會用 {1} 流量（每個節點最多 {2} MB，大小在「設定 → 訂閱與測試」裡改）。"
+ },
  "见上游仓库": {
   "en": "See upstream",
   "zh-TW": "見上游倉庫"
@@ -5399,10 +5483,6 @@
   "en": "Choose a background picture",
   "zh-TW": "選擇背景圖片"
  },
- "选用": {
-  "en": "Use",
-  "zh-TW": "選用"
- },
  "选用方式": {
   "en": "Choose by",
   "zh-TW": "選用方式"
@@ -5627,6 +5707,14 @@
   "en": "",
   "zh-TW": "香港 02 mKCP"
  },
+ "香港 IEPL 06": {
+  "en": "",
+  "zh-TW": "香港 IEPL 06"
+ },
+ "香港 下载最快": {
+  "en": "",
+  "zh-TW": "香港 下載最快"
+ },
  "高级": {
   "en": "Advanced",
   "zh-TW": "高階"
@@ -5686,6 +5774,10 @@
  "，%d 个未导入": {
   "en": ", %d not imported",
   "zh-TW": "，%d 個未匯入"
+ },
+ "，显示前 {0} 个": {
+  "en": ", the first {0} shown",
+  "zh-TW": "，顯示前 {0} 個"
  },
  "；全部勾选即整个分类。": {
   "en": "; all of them ticked means the whole category.",

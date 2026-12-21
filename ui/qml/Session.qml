@@ -439,7 +439,12 @@ QtObject {
     function testNodes(ids, whole) {
         if (mock || !ids.length) return
         if (whole && ids.length > 1 && !settings.sortAfterTest) { sortAsk(ids); return }
-        var by = settings.sortAfterTest || "default"
+        // The order after a test (测延迟后的排序) is for a whole group tested as one.
+        // Some of its nodes (the chosen ones, what a search shows, the members of a
+        // policy group) are tested without it: the test asked for the order of every
+        // group these nodes are in, which threw away an order dragged by hand, or
+        // sorted a group by results that only a few of its nodes had.
+        var by = whole ? settings.sortAfterTest || "default" : ""
         Api.testLatency(ids, settings.testMode || "url", ids.length < 2 || by === "none" ? "" : by).catch(fail)
     }
     // Pasted or dropped text is looked at first: node links go into the open

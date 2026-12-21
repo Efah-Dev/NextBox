@@ -9,7 +9,23 @@ import "../Places.js" as Places
 // the connection instead of a single node, or be the target of routing rules.
 Item {
     id: root
-    function probe(what) { if (what === "edit") { editor.edit(null); editor.setMode("speed") } }
+    function probe(what) {
+        if (what === "edit") { editor.edit(null); editor.setMode("speed") }
+        else if (what === "test") probeLater.start()
+        else if (what === "cards") {
+            var n = (id, name, country, latency) => ({ id: id, name: name, country: country, latency: latency, type: "vless" })
+            Session.policies = [
+                { id: 1, name: "日本 IEPL", mode: "auto", match: "country", country: "JP", groupId: 0, interval: 10, now: 11, selected: 0, pinned: 0, rules: 2, nodes: [n(11, "Tokyo 01 IEPL", "JP", 62), n(12, "日本 东京 02", "JP", 71), n(13, "大阪 03", "JP", 80), n(14, "东京 家宽 04", "JP", -1)] },
+                { id: 2, name: "香港 下载最快", mode: "speed", match: "country", country: "HK", groupId: 0, now: 0, selected: 0, pinned: 21, rules: 0, nodes: [n(21, "HK 移动优化 05", "HK", 41), n(22, "香港 IEPL 06", "HK", 48)] },
+                { id: 3, name: "常用 手选", mode: "select", match: "manual", groupId: 0, now: 0, selected: 0, pinned: 0, rules: 0, nodes: [n(31, "Los Angeles 01", "US", 160), n(32, "SG-Premium 03", "SG", 58)] }]
+            Session.selectedPolicy = 1
+            Session.speeds = { 11: { id: 11, speed: 12582912 }, 12: { id: 12, speed: 8808038 }, 13: { id: 13, speed: 0, error: "HTTP 403", reason: "http:403" }, 21: { id: 21, speed: 22334668 }, 22: { id: 22, speed: 18874368 } }
+            Session.speedRev++
+            setOpen(2, true); setOpen(3, true); setSort(1, "latency")
+            Session.testTotal = 6; Session.testDone = 4; Session.testing = true
+            owner = 1; ownerKind = "latency"
+        }
+    }
     readonly property var modes: [
         { value: "select", label: I18n.t("手动选择") }, { value: "auto", label: I18n.t("自动选延迟最低") },
         { value: "fallback", label: I18n.t("故障转移") }, { value: "speed", label: I18n.t("自动选下载最快") }
@@ -20,6 +36,65 @@ Item {
         if (p.match === "country") return scope + I18n.t("位于") + Places.name(p.country, Session.language) + I18n.t("的节点")
         if (p.match === "keyword") return scope + I18n.t("名称包含「") + p.keyword + I18n.t("」的节点")
         return I18n.t("手动选定的节点")
+    }
+
+    Timer { id: probeLater; interval: 1500; onTriggered: if (Session.policies.length) root.testLatency(Session.policies[0]) }
+    // ---- what a card remembers. The list of groups is replaced whenever one of them
+    // changes (a test result, a member picked, the connection), and the cards with it:
+    // what a card knew by itself (open or closed) was lost each time.
+    property var opened: ({})           // group id → open or closed, once it was changed by hand
+    function isOpen(id, used) { var v = opened[id]; return v === undefined ? used : v }   // the group in use starts open
+    function setOpen(id, on) { var m = Object.assign({}, opened); m[id] = on; opened = m }
+    property var sorts: ({})            // group id → "latency" | "speed": the order its members are shown in
+    function setSort(id, by) { var m = Object.assign({}, sorts); m[id] = by; sorts = m }
+    readonly property int most: 60      // the most members a card lists
+    readonly property int perNode: Session.settings.speedTestMb || 100
+
+    // results as they come in: the list itself is only read again when the test is over
+    property var lat: ({})
+    property int rev: 0
+    function latencyOf(n) { rev; var v = lat[n.id]; return v === undefined ? n.latency : v }
+    function speedOf(id) { Session.speedRev; var r = Session.speeds[id]; return r ? (r.speed > 0 ? r.speed : -1) : 0 }
+    function ordered(nodes, by) {
+        rev; Session.speedRev
+        if (!by) return nodes
+        var l = nodes.slice()
+        if (by === "latency") l.sort((x, y) => (latencyOf(x) > 0 ? latencyOf(x) : 1e9) - (latencyOf(y) > 0 ? latencyOf(y) : 1e9))
+        else l.sort((x, y) => Math.max(0, speedOf(y.id)) - Math.max(0, speedOf(x.id)))
+        return l
+    }
+    // one test at a time, whoever started it; owner is the card that did (0: somewhere else)
+    readonly property bool busy: Session.testing || Session.speedTesting
+    property double owner: 0
+    property string ownerKind: ""
+    onBusyChanged: if (!busy) { owner = 0; ownerKind = ""; Session.loadPolicies() }
+    Connections {
+        target: Session
+        function onNodeResult(id, latency) { root.lat[id] = latency; root.rev++ }
+        function onPoliciesChanged() { root.lat = ({}); root.rev++ }
+    }
+    function testLatency(p) {
+        if (busy || !p.nodes.length) return
+        owner = p.id; ownerKind = "latency"; setOpen(p.id, true)
+        // (not as a whole group: the order of the subscriptions these nodes are in stays as it is)
+        Session.testNodes(p.nodes.map(n => n.id), false)
+    }
+    function testSpeed(p) {
+        if (busy || !p.nodes.length) return
+        askSpeed(p.nodes.map(n => n.id), function (ids) { root.owner = p.id; root.ownerKind = "speed"; root.setOpen(p.id, true); Api.testSpeed(ids).catch(Session.fail) })
+    }
+    // a download test of ids: started at once with a word on the traffic, asked first above 1 GB
+    function askSpeed(ids, go) {
+        if (!ids.length) return
+        var mb = ids.length * perNode
+        if (mb > 1024) { speedAsk.ids = ids; speedAsk.go = go; speedAsk.mb = mb; speedAsk.open(); return }
+        Session.notice(I18n.tf("测 {0} 个节点的下载速度，最多用 {1} MB 流量", ids.length, mb), "info")
+        go(ids)
+    }
+    // a click on a member: use it (a hand-picked group), or hold the group at it and let go again
+    function pick(p, id, pinned) {
+        var done = p.mode === "select" ? Api.selectPolicyNode(p.id, id) : Api.pinPolicyNode(p.id, pinned ? 0 : id)
+        done.then(Session.loadPolicies, Session.fail)
     }
 
     Item {
@@ -106,10 +181,26 @@ Item {
             Rectangle {
                 id: card
                 required property var modelData
-                readonly property bool used: Session.selectedPolicy === modelData.id
-                property bool open: false
+                readonly property double pid: modelData.id
+                readonly property bool used: Session.selectedPolicy === pid
+                readonly property bool open: root.isOpen(pid, used)
+                readonly property bool auto: modelData.mode !== "select"
+                // an automatic group held at one member (固定): its tests go on, it does not switch
+                readonly property bool hasPin: auto && !!modelData.pinned && modelData.nodes.some(n => n.id === modelData.pinned)
+                // the member in use: the fixed one, the one the core has picked, the one chosen by
+                // hand; a hand-picked group nobody chose in yet uses its first member
+                readonly property double nowId: {
+                    var id = hasPin ? modelData.pinned : (modelData.now || (auto ? 0 : modelData.selected))
+                    if (!id && !auto && modelData.nodes.length) id = modelData.nodes[0].id
+                    return id || 0
+                }
+                readonly property var nowNode: modelData.nodes.find(n => n.id === nowId) || null
+                // this card started the test that runs
+                readonly property bool mine: root.owner === pid && root.busy
+                readonly property string sortBy: root.sorts[pid] || ""
+                readonly property var shown: root.ordered(modelData.nodes, sortBy).slice(0, root.most)
                 width: parent.width
-                height: head.height + (open ? members.height + 8 : 0)
+                height: head.height + (open ? body.height + 8 : 0)
                 radius: Theme.radius
                 color: Theme.card
                 border.width: 1
@@ -120,7 +211,7 @@ Item {
                 Item {
                     id: head
                     width: parent.width; height: 62
-                    TapHandler { onTapped: card.open = !card.open }
+                    TapHandler { onTapped: root.setOpen(card.pid, !card.open) }
                     NextboxIcon { id: twist; x: 14; anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 13; color: Theme.text3; rotation: card.open ? 90 : 0; Behavior on rotation { NumberAnimation { duration: Motion.base } } }
                     Column {
                         anchors { left: twist.right; leftMargin: 10; right: buttons.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
@@ -134,8 +225,9 @@ Item {
                         }
                         NextboxText {
                             width: parent.width
-                            readonly property var nowNode: card.modelData.nodes.find(n => n.id === card.modelData.now || (card.modelData.mode === "select" && n.id === card.modelData.selected))
-                            text: (nowNode ? I18n.t("现在走 ") + Session.bareName(nowNode.name) + (nowNode.latency > 0 ? " · " + nowNode.latency + " ms" : "") + " · " : "") + root.matchText(card.modelData) + " · " + card.modelData.nodes.length + I18n.t(" 个")
+                            readonly property int nowLatency: card.nowNode ? root.latencyOf(card.nowNode) : 0
+                            text: (card.hasPin && card.nowNode ? I18n.t("已固定 ") + Session.bareName(card.nowNode.name) + I18n.t(" · 测试照常进行，但不自动切换")
+                                   : (card.nowNode ? I18n.t("现在走 ") + Session.bareName(card.nowNode.name) + (nowLatency > 0 ? " · " + nowLatency + " ms" : "") + " · " : "") + root.matchText(card.modelData))
                             color: Theme.text3; font.pixelSize: Theme.fsSmall
                         }
                     }
@@ -143,42 +235,107 @@ Item {
                         id: buttons
                         anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                         spacing: 6
-                        NextboxButton { small: true; kind: card.used ? "normal" : "primary"; text: card.used ? I18n.t("停止使用") : I18n.t("用它连接"); enabled: card.modelData.nodes.length > 0; onClicked: Session.usePolicy(card.used ? 0 : card.modelData.id) }
-                        NextboxButton { small: true; icon: "zap"; enabled: card.modelData.nodes.length > 0 && !Session.testing; Accessible.name: I18n.t("测这一组的延迟"); onClicked: { card.open = true; Session.testNodes(card.modelData.nodes.map(n => n.id), false) } }
+                        // back to choosing by itself, here and not only on the member's row
+                        NextboxButton { visible: card.hasPin; small: true; text: I18n.t("恢复自动"); onClicked: Api.pinPolicyNode(card.pid, 0).then(Session.loadPolicies, Session.fail) }
+                        NextboxButton { small: true; kind: card.used ? "normal" : "primary"; text: card.used ? I18n.t("停止使用") : I18n.t("用它连接"); enabled: card.modelData.nodes.length > 0; onClicked: Session.usePolicy(card.used ? 0 : card.pid) }
                         NextboxButton { small: true; icon: "edit"; Accessible.name: I18n.t("编辑"); onClicked: editor.edit(card.modelData) }
-                        NextboxButton { small: true; icon: "trash"; kind: "danger"; Accessible.name: I18n.t("删除"); onClicked: { removeDialog.target = card.modelData; removeDialog.open() } }
+                        NextboxButton { id: moreButton; small: true; icon: "more"; Accessible.name: I18n.t("更多"); onClicked: { cardMenu.target = card.modelData; cardMenu.openAt(moreButton, moreButton.width - cardMenu.width, moreButton.height + 4) } }
                     }
                 }
                 Column {
-                    id: members
+                    id: body
                     y: head.height
                     x: 12; width: parent.width - 24
                     Rectangle { width: parent.width; height: 1; color: Theme.line }
+                    // the tests of this group and the order its members are shown in
+                    Item {
+                        visible: card.open
+                        width: parent.width; height: 44
+                        NextboxText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: card.modelData.nodes.length + I18n.t(" 个节点") + (card.modelData.nodes.length > root.most ? I18n.tf("，显示前 {0} 个", root.most) : "")
+                            color: Theme.text3; font.pixelSize: Theme.fsSmall
+                        }
+                        Row {
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 6
+                            NextboxButton {
+                                readonly property bool running: card.mine && root.ownerKind === "latency"
+                                small: true; kind: running ? "primary" : "normal"; icon: running ? "close" : "zap"
+                                text: running ? I18n.t("停止") + " · " + Session.testDone + " / " + Session.testTotal : I18n.t("测延迟")
+                                enabled: running || (!root.busy && card.modelData.nodes.length > 0)
+                                Accessible.description: root.busy && !running ? I18n.t("另一个测试正在进行") : I18n.t("测这一组节点的延迟")
+                                onClicked: running ? Api.stopTest() : root.testLatency(card.modelData)
+                            }
+                            NextboxButton {
+                                readonly property bool running: card.mine && root.ownerKind === "speed"
+                                small: true; kind: running ? "primary" : "normal"; icon: running ? "close" : "download"
+                                text: running ? I18n.t("停止") + " · " + Session.speedDone + " / " + Session.speedTotal : I18n.t("测下载")
+                                enabled: running || (!root.busy && card.modelData.nodes.length > 0)
+                                Accessible.description: root.busy && !running ? I18n.t("另一个测试正在进行") : I18n.t("测这一组节点的下载速度")
+                                onClicked: running ? Api.stopTest() : root.testSpeed(card.modelData)
+                            }
+                            NextboxButton { small: true; kind: card.sortBy === "latency" ? "normal" : "ghost"; icon: card.sortBy === "latency" ? "sort-asc" : "sort"; text: I18n.t("按延迟"); Accessible.description: I18n.t("只改变这张卡片里的显示顺序"); onClicked: root.setSort(card.pid, card.sortBy === "latency" ? "" : "latency") }
+                            NextboxButton { small: true; kind: card.sortBy === "speed" ? "normal" : "ghost"; icon: card.sortBy === "speed" ? "sort-desc" : "gauge"; text: I18n.t("按下载"); Accessible.description: I18n.t("只改变这张卡片里的显示顺序"); onClicked: root.setSort(card.pid, card.sortBy === "speed" ? "" : "speed") }
+                        }
+                    }
+                    // how far this card's test is
+                    Rectangle {
+                        visible: card.open && card.mine
+                        width: parent.width; height: 3; radius: 1.5; color: Theme.line
+                        Rectangle {
+                            readonly property real part: root.ownerKind === "speed" ? (Session.speedTotal ? Session.speedDone / Session.speedTotal : 0) : (Session.testTotal ? Session.testDone / Session.testTotal : 0)
+                            width: parent.width * part; height: 3; radius: 1.5; color: Theme.accent
+                            Behavior on width { NumberAnimation { duration: 200 * Motion.k } }
+                        }
+                    }
+                    Item { visible: card.open; width: 1; height: 4 }
                     Repeater {
-                        model: card.open ? card.modelData.nodes : []
+                        model: card.open ? card.shown : []
                         Item {
                             id: member
                             required property var modelData
-                            readonly property bool now: card.modelData.now === modelData.id || (card.modelData.mode === "select" && card.modelData.selected === modelData.id)
-                            readonly property bool pinned: card.modelData.pinned === modelData.id
-                            width: members.width; height: 34
-                            HoverHandler { id: mh }
+                            readonly property bool now: card.nowId === modelData.id
+                            readonly property bool pinned: card.hasPin && card.modelData.pinned === modelData.id
+                            readonly property int latency: root.latencyOf(modelData)
+                            readonly property double speed: root.speedOf(modelData.id)
+                            width: body.width; height: 34
+                            Accessible.role: Accessible.Button
+                            Accessible.name: Session.bareName(modelData.name)
+                            // the whole row: use this member (a hand-picked group), or hold the group at it and let go again
+                            HoverHandler { id: mh; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: root.pick(card.modelData, member.modelData.id, member.pinned) }
+                            NextboxTip {
+                                visible: mh.hovered
+                                text: !card.auto ? (member.now ? I18n.t("正在使用这个节点") : I18n.t("使用这个节点"))
+                                    : member.pinned ? I18n.t("已固定，点一下恢复自动选择") : I18n.t("固定使用这个节点（测试照常进行，但不自动切换）")
+                            }
                             Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: member.now ? Theme.accentSoft : mh.hovered ? Theme.hover : "transparent" }
-                            NextboxFlag { id: mf; x: 8; code: member.modelData.country || Places.guess(member.modelData.name); size: 14; anchors.verticalCenter: parent.verticalCenter }
-                            NextboxText { anchors { left: mf.right; leftMargin: 8; right: mright.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: Session.bareName(member.modelData.name); font.weight: member.now ? Font.Bold : Font.Medium }
+                            NextboxIcon { visible: member.pinned; x: 8; anchors.verticalCenter: parent.verticalCenter; name: "pin"; size: 14; color: Theme.accent }
+                            NextboxFlag { id: mf; visible: !member.pinned; x: 8; code: member.modelData.country || Places.guess(member.modelData.name); size: 14; anchors.verticalCenter: parent.verticalCenter }
+                            NextboxText {
+                                anchors { left: parent.left; leftMargin: 30; right: mright.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                text: Session.bareName(member.modelData.name)
+                                color: member.now ? Theme.accent : Theme.text
+                                font.weight: member.now ? Font.Bold : Font.Medium
+                            }
                             Row {
                                 id: mright
                                 anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                                 spacing: 8
                                 NextboxBadge { visible: member.pinned; text: I18n.t("已固定"); anchors.verticalCenter: parent.verticalCenter }
                                 NextboxBadge { visible: member.now && !member.pinned; text: I18n.t("使用中"); tone: "good"; anchors.verticalCenter: parent.verticalCenter }
-                                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: Format.latency(member.modelData.latency); color: Theme.latencyColor(member.modelData.latency); font.family: Theme.mono; font.pixelSize: Theme.fsSmall }
-                                NextboxButton {
-                                    visible: mh.hovered
-                                    small: true
-                                    text: card.modelData.mode === "select" ? I18n.t("选用") : member.pinned ? I18n.t("取消固定") : I18n.t("固定用它")
-                                    onClicked: (card.modelData.mode === "select" ? Api.selectPolicyNode(card.modelData.id, member.modelData.id)
-                                                : Api.pinPolicyNode(card.modelData.id, member.pinned ? 0 : member.modelData.id)).then(Session.loadPolicies, Session.fail)
+                                // the download speed (or, failed, why in a word) and the latency, each in its own column
+                                NextboxText {
+                                    width: 96; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
+                                    text: member.speed > 0 ? "↓ " + Format.speed(member.speed) : member.speed < 0 ? (Session.speedWhy(member.modelData.id) || I18n.t("失败")) : "—"
+                                    color: member.speed < 0 ? Theme.bad : member.speed > 0 ? Theme.text2 : Theme.text3
+                                    font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: member.speed > 0 ? Theme.semiBold : Font.Medium
+                                }
+                                NextboxText {
+                                    width: 64; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter
+                                    text: Format.latency(member.latency); color: Theme.latencyColor(member.latency)
+                                    font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall
                                 }
                             }
                         }
@@ -187,6 +344,25 @@ Item {
                 }
             }
         }
+    }
+
+    // what 「⋯」 on a card offers
+    NextboxMenu {
+        id: cardMenu
+        property var target: null
+        items: [{ label: I18n.t("删除分组代理"), icon: "trash", danger: true, run: () => { removeDialog.target = cardMenu.target; removeDialog.open() } }]
+    }
+
+    // a download test uses traffic: how much at most is said before a large one starts
+    NextboxDialog {
+        id: speedAsk
+        property var ids: []
+        property var go: null
+        property int mb: 0
+        title: I18n.t("测下载速度")
+        confirmText: I18n.t("开始测试")
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.3; color: Theme.text2; text: I18n.tf("要测 {0} 个节点，最多会用 {1} 流量（每个节点最多 {2} MB，大小在「设置 → 订阅与测试」里改）。", speedAsk.ids.length, speedAsk.mb >= 1024 ? (speedAsk.mb / 1024).toFixed(1) + " GB" : speedAsk.mb + " MB", root.perNode) }
+        onConfirmed: { var f = go, l = ids; close(); if (f) f(l) }
     }
 
     NextboxDialog {
@@ -380,8 +556,9 @@ Item {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     NextboxTextField { visible: editor.match === "manual"; width: 130; small: true; placeholder: I18n.t("搜索"); onEdited: t => editor.search = t }
-                    NextboxButton { small: true; icon: "zap"; text: Session.testing ? I18n.t("停止测试") : I18n.t("测延迟"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的延迟"); onClicked: { if (Session.testing) Api.stopTest(); else { var ids = editor.listed.map(p => p.id); editor.startWait("latency", ids); Session.testNodes(ids, false) } } }
-                    NextboxButton { small: true; icon: "download"; text: Session.speedTesting ? I18n.t("停止测速") : I18n.t("测下载"); enabled: editor.listed.length > 0; Accessible.description: I18n.t("测列出节点的下载速度"); onClicked: { if (Session.speedTesting) Api.stopTest(); else { var ids = editor.listed.map(p => p.id); editor.startWait("speed", ids); Api.testSpeed(ids).catch(Session.fail) } } }
+                    // (with 手动选定 the list shows every node there is to choose from: the test is of the ticked ones)
+                    NextboxButton { small: true; icon: "zap"; text: Session.testing ? I18n.t("停止测试") : editor.match === "manual" ? I18n.t("测已选的延迟") : I18n.t("测延迟"); enabled: Session.testing || (editor.matched.length > 0 && !Session.speedTesting); Accessible.description: I18n.t("测这个分组包含的节点的延迟"); onClicked: { if (Session.testing) Api.stopTest(); else { var ids = editor.matched.map(p => p.id); editor.startWait("latency", ids); Session.testNodes(ids, false) } } }
+                    NextboxButton { small: true; icon: "download"; text: Session.speedTesting ? I18n.t("停止测速") : editor.match === "manual" ? I18n.t("测已选的下载") : I18n.t("测下载"); enabled: Session.speedTesting || (editor.matched.length > 0 && !Session.testing); Accessible.description: I18n.t("测这个分组包含的节点的下载速度"); onClicked: { if (Session.speedTesting) Api.stopTest(); else root.askSpeed(editor.matched.map(p => p.id), function (ids) { editor.startWait("speed", ids); Api.testSpeed(ids).catch(Session.fail) }) } }
                     NextboxButton { small: true; kind: editor.sortKey === "latency" ? "normal" : "ghost"; icon: editor.sortKey === "latency" ? "sort-asc" : "sort"; Accessible.name: I18n.t("按延迟排序"); onClicked: editor.sortKey = editor.sortKey === "latency" ? "" : "latency" }
                     NextboxButton { small: true; kind: editor.sortKey === "speed" ? "normal" : "ghost"; icon: editor.sortKey === "speed" ? "sort-desc" : "gauge"; Accessible.name: I18n.t("按下载排序"); onClicked: editor.sortKey = editor.sortKey === "speed" ? "" : "speed" }
                 }
