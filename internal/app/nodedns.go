@@ -49,6 +49,14 @@ func (a *App) watchLookups(in config.Input) {
 // coreLog takes a line of the core's log.
 func (a *App) coreLog(line string) {
 	a.logs.Append(line)
+	if config.RemoteDNSDown(line) {
+		// said once in a while, not at every pause of the core
+		now := time.Now().Unix()
+		if last := a.dnsDownTold.Load(); now-last > 600 && a.dnsDownTold.CompareAndSwap(last, now) {
+			a.log(config.RemoteDNSDownText())
+			a.notice(config.RemoteDNSDownText(), "warn")
+		}
+	}
 	f, ok := a.lookups.Failed(line)
 	if !ok {
 		return

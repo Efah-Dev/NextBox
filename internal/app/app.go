@@ -37,6 +37,9 @@ type App struct {
 	crashMu sync.Mutex
 	crash   *CrashReport // a serious error the interface has not shown yet (crash.go)
 
+	// when the user was last told that the node does not get to the remote DNS (unix seconds, nodedns.go)
+	dnsDownTold atomic.Int64
+
 	opMu      sync.Mutex // serialises connect / disconnect / restart
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory
 	geoMu     sync.Mutex // one server-country lookup at a time

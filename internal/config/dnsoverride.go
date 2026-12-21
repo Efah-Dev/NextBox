@@ -20,8 +20,8 @@ type overrides struct {
 	servers    []any
 	dnsRules   []any
 	routeRules []any
-	suffixes   []string // domains answered by an override server
-	names      []string // full names with fixed addresses
+	suffixes   []string  // domains answered by an override server
+	names      []string  // full names with fixed addresses
 	steps      []DNSStep // the DNS query path's steps (DNSPath)
 	// skipped are the overrides left out because their server address cannot
 	// be used ("domain: reason"): one of them must not keep the core from
@@ -138,7 +138,7 @@ func (ov overrides) withoutOverridden(rule map[string]any, server string) map[st
 		if server != "" {
 			rule["server"] = server
 		}
-		return rule
+		return lenient(rule)
 	}
 	not := map[string]any{"invert": true}
 	if len(ov.suffixes) > 0 {
@@ -154,7 +154,7 @@ func (ov overrides) withoutOverridden(rule map[string]any, server string) map[st
 	if server != "" {
 		out["server"] = server
 	}
-	return out
+	return lenient(out)
 }
 
 // cleanDomains lowers the case and drops "*.", leading dots, empty and
@@ -173,4 +173,41 @@ func cleanDomains(in []string) []string {
 		out = append(out, d)
 	}
 	return out
+}
+
+// ResolveTimeout is how long the lookup before routing may take. The remote
+// DNS is asked through the node: a first query over a slow node needs a few
+// round trips, so this is not shorter.
+const ResolveTimeout = "5s"
+
+// lenient makes the lookup before routing one that may fail (NextBox-core's
+// ignore_failure): the connection then goes on by its name, the rules that
+// compare addresses do not match it, and the node resolves the name itself.
+// Without it the core closed every connection to a name outside the lists
+// when the remote DNS could not be reached through the node (a server that
+// does not get to 1.1.1.1), or did not know the name. The core also leaves a
+// server that does not answer alone for a while, so that only the first
+// connections wait for the timeout.
+func lenient(resolve map[string]any) map[string]any {
+	resolve["ignore_failure"] = true
+	resolve["timeout"] = ResolveTimeout
+	return resolve
+}
+
+// RemoteDNSDown reports whether a line of the core's log says that the remote
+// DNS did not answer the lookup before routing (NextBox-core's warning when
+// it starts leaving that server alone, see lenient): the node in use does
+// not get to it. The connections go on by their names.
+func RemoteDNSDown(line string) bool {
+	at := strings.Index(line, "DNS server ")
+	if at < 0 || !strings.Contains(line[at:], " did not answer") {
+		return false
+	}
+	rest := line[at+len("DNS server "):]
+	return strings.HasPrefix(rest, TagDNSRemote+" ") || strings.HasPrefix(rest, TagDNSRouting+" ")
+}
+
+// RemoteDNSDownText is what the apps tell the user then.
+func RemoteDNSDownText() string {
+	return i18n.T("当前节点连不上远程 DNS，名单外的网站改由节点自己解析。如果经常出现，可以在「设置 → DNS」更换远程 DNS")
 }
