@@ -641,6 +641,7 @@ func (a *App) TestSpeed(ids []int64) error {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.testCancel = cancel
+	a.speedTest = true
 	a.mu.Unlock()
 	a.emit("speed-begin", a.testBegin(nodes, ""))
 	a.emitState()
@@ -650,6 +651,7 @@ func (a *App) TestSpeed(ids []int64) error {
 			cancel()
 			a.mu.Lock()
 			a.testCancel = nil
+			a.speedTest = false
 			a.mu.Unlock()
 			a.emit("speed-done")
 			a.emitState()
@@ -679,7 +681,7 @@ func (a *App) TestSpeed(ids []int64) error {
 
 func (a *App) setSpeed(r core.SpeedResult) {
 	r.At = time.Now().Unix()
-	a.store.SetSpeed(r.ID, r.Speed, r.Error, r.At)
+	a.store.SetSpeed(r.ID, r.Speed, r.Error, r.Reason, r.At)
 	a.emit("speed", r)
 }
 
@@ -688,7 +690,7 @@ func (a *App) GetSpeeds() []core.SpeedResult {
 	var out []core.SpeedResult
 	for _, p := range a.store.Profiles(0) {
 		if p.SpeedAt != 0 {
-			out = append(out, core.SpeedResult{ID: p.ID, Speed: p.Speed, Error: p.SpeedError, At: p.SpeedAt})
+			out = append(out, core.SpeedResult{ID: p.ID, Speed: p.Speed, Error: p.SpeedError, Reason: p.SpeedReason, At: p.SpeedAt})
 		}
 	}
 	return out

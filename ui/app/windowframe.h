@@ -24,6 +24,8 @@ class WindowFrame : public QObject, public QAbstractNativeEventFilter {
     Q_PROPERTY(bool maxPressed READ maxPressed NOTIFY maxChanged)
     // Windows 11 22H2 and later can draw Mica behind the window
     Q_PROPERTY(bool micaSupported READ micaSupported CONSTANT)
+    // Windows draws no edge around the window (before Windows 11): the interface draws its own line
+    Q_PROPERTY(bool ownEdge READ ownEdge CONSTANT)
 
 public:
     static WindowFrame *instance();
@@ -36,6 +38,7 @@ public:
     // where the maximise button is, in the window's own coordinates
     Q_INVOKABLE void setMaxButton(qreal x, qreal y, qreal width, qreal height);
     bool micaSupported() const;
+    bool ownEdge() const;
     // Mica behind the window, in the light or the dark tone (the window itself must then be see-through)
     Q_INVOKABLE void setMica(bool on, bool dark);
 

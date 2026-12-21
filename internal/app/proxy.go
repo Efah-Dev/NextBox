@@ -164,8 +164,8 @@ func (a *App) startLocked() error {
 			}
 		}
 	}
-	var missingNIC []string
-	in.MissingNIC = &missingNIC
+	var missingNIC, skippedDNS []string
+	in.MissingNIC, in.SkippedDNS = &missingNIC, &skippedDNS
 	cfg, err := config.Build(in)
 	if err != nil {
 		if node == nil {
@@ -174,6 +174,14 @@ func (a *App) startLocked() error {
 		return coded(CodeConfig, err)
 	}
 	a.watchLookups(in)
+	// an override whose address cannot be used is left out, not a reason to
+	// stay disconnected: said once, with the way to it
+	for _, d := range skippedDNS {
+		a.log(i18n.T("DNS 复写没有生效 · ") + d)
+	}
+	if n := len(skippedDNS); n > 0 {
+		a.notice(fmt.Sprintf(i18n.T("有 %d 条 DNS 复写没有生效：%s"), n, skippedDNS[0]), "warn")
+	}
 	if len(missingNIC) > 0 {
 		msg := fmt.Sprintf(i18n.T("节点 %s 绑定的网卡现在不在线，暂时改用默认网卡"), strings.Join(missingNIC, i18n.T("、")))
 		a.log(msg)

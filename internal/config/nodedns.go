@@ -75,14 +75,19 @@ func (d *nodeDNS) resolver(host string, group int64) (string, error) {
 		}
 		tag := nodeOverrideTag(i)
 		if _, ok := d.servers[tag]; !ok {
+			// an override whose server cannot be used (an unknown address, or
+			// "rcode://…", which answers nothing) is no server for a node's
+			// address: the node goes on to the subscription's or the direct DNS
+			// (dnsOverrides tells about the bad address)
 			srv, err := parseDNS(o.Server, tag)
-			if err != nil {
-				return "", fmt.Errorf(i18n.T("DNS 复写（%s）: %w"), cleanDomains(o.Domains)[0], err)
+			if err == nil {
+				directResolver(srv)
+				d.servers[tag] = srv
 			}
-			directResolver(srv)
-			d.servers[tag] = srv
 		}
-		return tag, nil
+		if _, ok := d.servers[tag]; ok {
+			return tag, nil
+		}
 	}
 	// the subscription's hosts, as Clash clients use them
 	if ips := validIPs(d.groups[group].Hosts[host]); len(ips) > 0 {

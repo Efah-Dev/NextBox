@@ -70,6 +70,10 @@ QtObject {
     // CheckCIDRs(text: string) → []int
     function checkCIDRs(text) { return call("CheckCIDRs", [text]) }
 
+    // CheckDNSServer tells why addr cannot be the server of a DNS override ("" when it can), before it is saved.
+    // CheckDNSServer(addr: string) → string
+    function checkDNSServer(addr) { return call("CheckDNSServer", [addr]) }
+
     // CheckRuleSetURL downloads the rule-set at u right away (through the proxy when connected), so that the rule set dialog can say whether it works.
     // CheckRuleSetURL(u: string)
     function checkRuleSetURL(u) { return call("CheckRuleSetURL", [u]) }
@@ -484,6 +488,10 @@ QtObject {
     // TestWebDAV checks a server (and makes the folder).
     // TestWebDAV(c: webdav.Config)
     function testWebDAV(c) { return call("TestWebDAV", [c]) }
+
+    // TidyRuleValues turns the lines of a rule's value box into the values that are saved (store.NormalizeValue): for domains, a pasted address gives its domain name.
+    // TidyRuleValues(kind: string, lines: []string) → app.TidyValues
+    function tidyRuleValues(kind, lines) { return call("TidyRuleValues", [kind, lines]) }
 
     // UIReady is called by the page once its first screen is drawn: the window shows then (it starts hidden).
     // UIReady()

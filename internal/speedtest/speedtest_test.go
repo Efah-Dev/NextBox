@@ -42,7 +42,7 @@ func TestDownload(t *testing.T) {
 
 func TestLimits(t *testing.T) {
 	d, b, u := Limits(store.Settings{})
-	if d != 10*time.Second || b != 50<<20 || u != urlBase+"52428800" {
+	if d != 10*time.Second || b != 100<<20 || u != urlBase+"104857600" {
 		t.Errorf("defaults: %v %d %s", d, b, u)
 	}
 	d, b, u = Limits(store.Settings{SpeedTestSeconds: 999, SpeedTestMB: 5, SpeedTestURL: "https://x.example/f"})

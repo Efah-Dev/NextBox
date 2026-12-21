@@ -56,6 +56,7 @@ type App struct {
 	stopTraffic    context.CancelFunc
 	autoTest       *autotest.Clock // tests the automatic policy groups of the running core
 	testCancel     context.CancelFunc
+	speedTest      bool // the test that runs is a download test
 	tunActive      bool
 	exit           ExitInfo // see exit.go
 	exitMu         sync.Mutex
@@ -272,12 +273,14 @@ type StateInfo struct {
 	SelectedID int64  `json:"selectedId"`
 	// SelectedPolicy is the policy group the connection uses instead of the
 	// node SelectedID (0 = the node); RunningID is then its member in use.
-	SelectedPolicy int64  `json:"selectedPolicy"`
-	CurrentGroupID int64  `json:"currentGroupId"`
-	StartedAt      int64  `json:"startedAt"`
-	Testing        bool   `json:"testing"`
-	ProxyMode      string `json:"proxyMode"` // "", "system" or "tun"
-	Elevated       bool   `json:"elevated"`
+	SelectedPolicy int64 `json:"selectedPolicy"`
+	CurrentGroupID int64 `json:"currentGroupId"`
+	StartedAt      int64 `json:"startedAt"`
+	Testing        bool  `json:"testing"`
+	// SpeedTesting: the test that runs is a download test (Testing is set for both kinds)
+	SpeedTesting bool   `json:"speedTesting"`
+	ProxyMode    string `json:"proxyMode"` // "", "system" or "tun"
+	Elevated     bool   `json:"elevated"`
 	// ServiceReady: the NextBox service can run TUN mode (see servicemode.go)
 	ServiceReady bool           `json:"serviceReady"`
 	CoreFound    bool           `json:"coreFound"`
@@ -295,9 +298,10 @@ func (a *App) GetState() StateInfo {
 	a.mu.Lock()
 	running := a.proc != nil
 	info := StateInfo{
-		Running:   running,
-		RunningID: a.runningID,
-		Testing:   a.testCancel != nil,
+		Running:      running,
+		RunningID:    a.runningID,
+		Testing:      a.testCancel != nil,
+		SpeedTesting: a.testCancel != nil && a.speedTest,
 	}
 	if running {
 		info.StartedAt = a.startedAt.UnixMilli()

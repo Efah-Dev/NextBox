@@ -58,7 +58,7 @@ Column {
         Column {
             width: parent.width
             NextboxSettingRow { label: I18n.t("单个节点时长"); hint: I18n.t("每个节点下载到这个时间就停止，按下载期间的平均速度计") + " · " + I18n.t("1–60 秒，默认 10 秒"); KeyField { suffix: I18n.t("秒"); key: "speedTestSeconds"; width: Theme.controlWidth; mono: true; number: true; zeroBlank: true; placeholder: "10"; min: 1; max: 60 } }
-            NextboxSettingRow { label: I18n.t("单个节点流量上限"); hint: I18n.t("先到时长或流量上限的一方为准") + " · " + I18n.t("MB，默认 50"); KeyField { suffix: "MB"; key: "speedTestMb"; width: Theme.controlWidth; mono: true; number: true; zeroBlank: true; placeholder: "50"; min: 1; max: 1024 } }
+            NextboxSettingRow { label: I18n.t("单个节点流量上限"); hint: I18n.t("先到时长或流量上限的一方为准") + " · " + I18n.t("MB，默认 100"); KeyField { suffix: "MB"; key: "speedTestMb"; width: Theme.controlWidth; mono: true; number: true; zeroBlank: true; placeholder: "50"; min: 1; max: 1024 } }
             NextboxSettingRow { label: I18n.t("测速文件"); hint: I18n.t("留空使用 Cloudflare 的测速文件，大小按流量上限生成"); last: true; KeyField { key: "speedTestUrl"; width: 300; mono: true; placeholder: "https://speed.cloudflare.com/__down" } }
         }
     }

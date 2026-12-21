@@ -295,7 +295,9 @@ func (a *App) TestRoute(input string) (RouteMatch, error) {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	host = strings.Trim(host, "[]")
+	// a name in another script is tested in the form it has on the wire, as
+	// the rules are (config.ASCIIDomain)
+	host = config.ASCIIDomain(strings.Trim(host, "[]"))
 	if host == "" || !hostOnly.MatchString(host) {
 		return RouteMatch{}, errors.New(i18n.T("请输入网址、域名或 IP 地址"))
 	}

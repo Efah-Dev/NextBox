@@ -18,8 +18,8 @@ func TestTestResults(t *testing.T) {
 	}
 	a, b := added[0].ID, added[1].ID
 	s.SetLatency(a, 90, "", 100, "url")
-	s.SetSpeed(a, 5<<20, "", 200)
-	s.SetSpeed(b, 0, "timeout", 200)
+	s.SetSpeed(a, 5<<20, "", "", 200)
+	s.SetSpeed(b, 0, "timeout", "", 200)
 	if err := s.Flush(); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestTestResultsInBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	src.SetLatency(added[0].ID, 88, "", 100, "url")
-	src.SetSpeed(added[0].ID, 7<<20, "", 300)
+	src.SetSpeed(added[0].ID, 7<<20, "", "", 300)
 	raw, err := src.ExportData()
 	if err != nil {
 		t.Fatal(err)

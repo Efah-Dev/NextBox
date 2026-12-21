@@ -18,6 +18,7 @@ Item {
     function probe(what) {
         if (what === "subdns") subSettings.edit({ id: 1, name: "示例订阅", url: "https://example.com/sub", suggestedDns: { remote: "https://dns.example.com/dns-query", resolver: "223.5.5.5" } })
         else if (what === "sub") subDialog.open()
+        else if (what.indexOf("search:") === 0) query = what.slice(7)
         else if (what === "import") { importText.text = "vless://…"; importDialog.open() }
         else if (what === "policies") { view = "policies"; Session.loadPolicies() }
         else if (what === "policyedit") { view = "policies"; policyPanel.probe("edit") }
@@ -61,14 +62,38 @@ Item {
     property real gridShown: grid ? 1 : 0
     Behavior on gridShown { NumberAnimation { duration: Motion.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
     readonly property var group: Session.groupList.find(g => g.id === Session.currentGroupId) || null
-    function shownProfiles() {
-        var q = query.trim().toLowerCase()
-        if (!q) return Session.profiles
-        return Session.profiles.filter(p => p.name.toLowerCase().indexOf(q) >= 0 || String(p.type).toLowerCase().indexOf(q) >= 0
-                                            || String((p.outbound || {}).server || "").toLowerCase().indexOf(q) >= 0)
+    // The search: a comma (also ， ; ； |) between words means any of them, a
+    // space all of them. "JP,SG,TW,HK" is the nodes of four regions,
+    // "香港 IEPL" the ones with both words. A word is looked for in the name,
+    // the protocol, the server and the region (its code and its names, so
+    // "JP" finds a node that only says 东京, or says nothing but has the flag).
+    readonly property var terms: query.split(/[,，;；|]+/).map(t => t.trim().toLowerCase().split(/\s+/).filter(w => w !== "")).filter(t => t.length > 0)
+    // one of several terms looked at alone (a click on its count); -1 = all of them
+    property int onlyTerm: -1
+    // (the list is filled again here and not when the text changes: at that moment the
+    // terms are still the ones of the text before)
+    onTermsChanged: { onlyTerm = -1; if (!AppInfo.mock) reload() }
+    function hay(p) {
+        var code = p.flag || ""
+        return [p.name, p.type, (p.outbound || {}).server || "", code, code ? Places.name(code, "zh-CN") : "", code ? Places.name(code, "en") : ""].join(" ").toLowerCase()
     }
+    function termMatches(term, h) { return term.every(w => h.indexOf(w) >= 0) }
+    function shownProfiles() {
+        if (terms.length === 0) return Session.profiles
+        var use = onlyTerm >= 0 && onlyTerm < terms.length ? [terms[onlyTerm]] : terms
+        return Session.profiles.filter(p => { var h = hay(p); return use.some(t => termMatches(t, h)) })
+    }
+    // how many nodes each term finds, for the counts beside the search summary
+    readonly property var termCounts: {
+        if (terms.length < 2) return []
+        var hs = Session.profiles.map(hay)
+        // shown as typed (the search itself does not mind the case)
+        var typed = query.split(/[,，;；|]+/).map(t => t.trim().replace(/\s+/g, " ")).filter(t => t !== "")
+        return terms.map((t, i) => ({ text: typed[i] || t.join(" "), count: hs.filter(h => termMatches(t, h)).length }))
+    }
+    onOnlyTermChanged: if (!AppInfo.mock) reload()
     function reload() { nodes.setProfiles(shownProfiles(), Session.selectedNode); nodes.setSpeeds(Object.values(Session.speeds)) }
-    onQueryChanged: { if (!AppInfo.mock) reload(); keepQuery() }
+    onQueryChanged: keepQuery()
     // What was searched for in each group stays, also when NextBox is closed
     // (a file in the data folder, not the registry), until it is cleared.
     Loader {
@@ -358,7 +383,7 @@ Item {
     readonly property bool picked: picking || nodes.checkedCount > 0
     function stopPicking() { picking = false; nodes.clearChecked() }
     readonly property bool testing: Session.testing || Session.speedTesting
-    readonly property var speedLimits: ({ secs: Session.settings.speedTestSeconds || 10, mb: Session.settings.speedTestMb || 50 })
+    readonly property var speedLimits: ({ secs: Session.settings.speedTestSeconds || 10, mb: Session.settings.speedTestMb || 100 })
     // ---- sorting: by a column, a click on the same again turns it round
     readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }]
     readonly property string sortBy: group && group.sortDir ? group.sortBy || "" : ""
@@ -503,6 +528,9 @@ Item {
         property bool wide: false          // on a card: one line
         property bool showLatency: true
         property bool showSpeed: true
+        // a failed download test: why, in a word, and the whole message for the tip
+        property string why: ""
+        property string whyFull: ""
         spacing: 1
         Row {
             visible: showLatency
@@ -523,9 +551,11 @@ Item {
         }
         NextboxText {
             visible: showSpeed && text !== ""
-            text: busy === 4 ? I18n.t("等待中") : busy === 2 && speed <= 0 ? I18n.t("测速中") : speed > 0 ? (showLatency ? "↓ " : "") + Format.speed(speed) : speed < 0 ? I18n.t("失败") : showLatency ? "" : "—"
+            text: busy === 4 ? I18n.t("等待中") : busy === 2 && speed <= 0 ? I18n.t("测速中") : speed > 0 ? (showLatency ? "↓ " : "") + Format.speed(speed) : speed < 0 ? (why !== "" ? why : I18n.t("失败")) : showLatency ? "" : "—"
             color: busy === 2 ? Theme.accent : speed < 0 ? Theme.bad : busy === 4 ? Theme.text3 : Theme.text2
             font.family: Theme.monoFor(text); font.pixelSize: showLatency ? Theme.fsFaint : Theme.fsSmall; font.weight: speed > 0 ? Theme.semiBold : Font.Medium
+            HoverHandler { id: whyHover; enabled: speed < 0 && whyFull !== "" }
+            NextboxTip { visible: whyHover.hovered; text: whyFull }
         }
     }
     // the small label of what a node adds to its protocol, or of its adapter
@@ -698,6 +728,43 @@ Item {
             anchors { top: bar.bottom; topMargin: 8 }
             width: parent.width
             spacing: 8
+            // what the search found, and with several words how many each
+            Item {
+                visible: root.terms.length > 0 && !AppInfo.mock
+                width: parent.width; height: 26
+                NextboxText {
+                    id: foundText
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: I18n.tf("找到 {0} 个 · 共 {1} 个", nodes.count, Session.profiles.length)
+                    color: Theme.text2; font.pixelSize: Theme.fsSmall
+                }
+                Row {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    spacing: 6
+                    Repeater {
+                        model: root.termCounts
+                        Rectangle {
+                            id: termChip
+                            required property var modelData
+                            required property int index
+                            readonly property bool on: root.onlyTerm === index
+                            width: chipRow.width + 18; height: 24; radius: 12
+                            color: on ? Theme.accent : chipHover.hovered ? Theme.hover : Theme.accentSoft
+                            Row {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: 6
+                                NextboxText { text: termChip.modelData.text; color: termChip.on ? Theme.white : Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold }
+                                NextboxText { text: termChip.modelData.count; color: termChip.on ? Theme.white : Theme.text3; font.pixelSize: Theme.fsFaint }
+                            }
+                            Accessible.role: Accessible.Button
+                            Accessible.name: I18n.tf("只看“{0}”", termChip.modelData.text)
+                            HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: root.onlyTerm = termChip.on ? -1 : termChip.index }
+                        }
+                    }
+                }
+            }
             NextboxTaskStrip {
                 shown: Session.testing
                 icon: Session.testKind === "tcp" ? "gauge" : "zap"
@@ -918,6 +985,7 @@ Item {
                     x: main.speedX + main.speedW - 16 - width; anchors.verticalCenter: parent.verticalCenter
                     showLatency: false
                     latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
+                    why: row.speed < 0 ? Session.speedWhy(row.nodeId) : ""; whyFull: row.speed < 0 ? Session.speedError(row.nodeId) : ""
                 }
                 // (what can be done with a node is in its menu: a right click on the row)
                 // The row itself is dragged to another place (not while searching, choosing or
@@ -1039,7 +1107,7 @@ Item {
                         NextboxText {
                             visible: text !== ""
                             anchors.verticalCenter: parent.verticalCenter
-                            text: cell.busy === 4 ? I18n.t("等待中") : cell.busy === 2 && cell.speed <= 0 ? I18n.t("测速中") : cell.speed > 0 ? "↓ " + Format.speed(cell.speed) : cell.speed < 0 ? I18n.t("失败") : ""
+                            text: cell.busy === 4 ? I18n.t("等待中") : cell.busy === 2 && cell.speed <= 0 ? I18n.t("测速中") : cell.speed > 0 ? "↓ " + Format.speed(cell.speed) : cell.speed < 0 ? (Session.speedWhy(cell.nodeId) || I18n.t("失败")) : ""
                             color: cell.busy === 2 ? Theme.accent : cell.speed < 0 ? Theme.bad : Theme.text2
                             font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: cell.speed > 0 ? Theme.semiBold : Font.Normal
                         }

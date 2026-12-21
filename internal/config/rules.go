@@ -152,9 +152,9 @@ func (m *matcher) add(kind string, values []string) {
 	for _, v := range values {
 		switch kind {
 		case "domain":
-			m.domain = append(m.domain, v)
+			m.domain = append(m.domain, ASCIIDomain(v))
 		case "suffix":
-			m.suffix = append(m.suffix, v)
+			m.suffix = append(m.suffix, ASCIIDomain(v))
 		case "keyword":
 			m.keyword = append(m.keyword, v)
 		case "regex":

@@ -9,7 +9,6 @@ import (
 	"context"
 	"net/url"
 	"strconv"
-	"time"
 
 	"nextbox/internal/config"
 	"nextbox/internal/speedtest"
@@ -78,7 +77,7 @@ func speedBatch(ctx context.Context, bin, workDir string, s store.Settings, node
 		}
 		prog.Start(n.ID)
 		proxy := &url.URL{Scheme: "http", User: url.UserPassword(config.TestUser(n.ID), api.Secret), Host: "127.0.0.1:" + strconv.Itoa(proxyPort)}
-		r := speedtest.Download(ctx, proxy, file, limit, maxBytes, time.Duration(s.TestTimeout)*time.Millisecond, func(r SpeedResult) {
+		r := speedtest.Run(ctx, proxy, file, speedtest.Fallback(s), limit, maxBytes, func(r SpeedResult) {
 			r.ID = n.ID
 			prog.Tick(r)
 		})

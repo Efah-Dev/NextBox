@@ -89,9 +89,9 @@ func TestSortBySpeed(t *testing.T) {
 	g, _ := s.AddGroup(Group{Name: "sub", URL: "https://example.com/sub"})
 	s.ReplaceGroupProfiles(g.ID, []Profile{node("a"), node("b"), node("c"), node("d")}, true)
 	ps := s.Profiles(g.ID)
-	s.SetSpeed(ps[0].ID, 2<<20, "", 1)
-	s.SetSpeed(ps[1].ID, 0, "timeout", 1) // failed
-	s.SetSpeed(ps[3].ID, 9<<20, "", 1)    // c never tested
+	s.SetSpeed(ps[0].ID, 2<<20, "", "", 1)
+	s.SetSpeed(ps[1].ID, 0, "timeout", "", 1) // failed
+	s.SetSpeed(ps[3].ID, 9<<20, "", "", 1)    // c never tested
 	order := func() string {
 		var b strings.Builder
 		for _, p := range s.Profiles(g.ID) {

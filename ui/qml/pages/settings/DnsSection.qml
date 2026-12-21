@@ -116,6 +116,7 @@ Column {
                 onChosen: v => value = v
             }
             NextboxTextField { id: ovServer; visible: ovKind.value === "server"; width: parent.width; mono: true; placeholder: I18n.t("10.0.0.53 或 https://dns.example.com/dns-query") }
+            NextboxText { visible: ovKind.value === "server"; width: parent.width; wrapMode: Text.Wrap; text: I18n.t("填 rcode://success 表示这些域名不解析（等于拦截）"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
             Row {
                 visible: ovKind.value === "server"
                 spacing: 8
@@ -129,10 +130,16 @@ Column {
                 var item = { domains: split(ovDomains.text) }
                 if (ovKind.value === "server") { item.server = ovServer.text.trim(); if (ovProxy.on) item.viaProxy = true }
                 else item.ips = split(ovIps.text)
-                var l = overrides.copy()
-                if (index >= 0) { if (l[index].disabled) item.disabled = true; if (l[index].from) item.from = l[index].from; l[index] = item } else l.push(item)
-                overrides.save(l)
-                close()
+                var at = index
+                var put = function () {
+                    var l = overrides.copy()
+                    if (at >= 0) { if (l[at].disabled) item.disabled = true; if (l[at].from) item.from = l[at].from; l[at] = item } else l.push(item)
+                    overrides.save(l)
+                    ovDialog.close()
+                }
+                // an address the core cannot use is said here, not when connecting
+                if (AppInfo.mock || !item.server) { put(); return }
+                Api.checkDNSServer(item.server).then(function (why) { if (why) Session.fail(I18n.t("这个 DNS 地址不能用：") + why); else put() }, function () { put() })
             }
         }
     }

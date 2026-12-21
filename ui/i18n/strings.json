@@ -227,9 +227,9 @@
   "en": "MMM d HH:mm:ss",
   "zh-TW": "M 月 d 日 HH:mm:ss"
  },
- "MB，默认 50": {
-  "en": "MB, 50 by default",
-  "zh-TW": "MB，預設 50"
+ "MB，默认 100": {
+  "en": "MB, 100 by default",
+  "zh-TW": "MB，預設 100"
  },
  "Mieru 协议": {
   "en": "Mieru protocol",
@@ -1611,6 +1611,10 @@
   "en": "Only for this subscription's nodes: replaces the remote DNS while one of them is connected and looks up their addresses. Set by hand, updates of the subscription no longer replace it.",
   "zh-TW": "只用於這個訂閱的節點：連線它的節點時代替遠端 DNS，並用來解析它的節點地址。手動設定後，更新訂閱不會再覆蓋。"
  },
+ "只看“{0}”": {
+  "en": "Only “{0}”",
+  "zh-TW": "只看“{0}”"
+ },
  "只让选中的服务走这个场景": {
   "en": "Only the picked services use this scene",
   "zh-TW": "只讓選中的服務走這個場景"
@@ -1907,6 +1911,10 @@
   "en": "Basics",
   "zh-TW": "基礎"
  },
+ "填 rcode://success 表示这些域名不解析（等于拦截）": {
+  "en": "rcode://success means these domains do not resolve (they are blocked)",
+  "zh-TW": "填 rcode://success 表示這些域名不解析（等於攔截）"
+ },
  "填写后上传的备份会加密；备份里含有订阅地址，建议填写": {
   "en": "With a password the uploaded backups are encrypted; they hold subscription addresses, so one is recommended",
   "zh-TW": "填寫後上傳的備份會加密；備份裡含有訂閱地址，建議填寫"
@@ -2179,6 +2187,10 @@
   "en": "a deleted group",
   "zh-TW": "已刪除的分組"
  },
+ "已删除的节点": {
+  "en": "Deleted node",
+  "zh-TW": "已刪除的節點"
+ },
  "已加密": {
   "en": "Encrypted",
   "zh-TW": "已加密"
@@ -2286,6 +2298,10 @@
  "已改回自动": {
   "en": "Back to automatic",
   "zh-TW": "已改回自動"
+ },
+ "已整理 {0} 条：去掉了 https://、路径、端口和开头的 *.": {
+  "en": "{0} tidied: https://, the path, the port and a leading *. were removed",
+  "zh-TW": "已整理 {0} 條：去掉了 https://、路徑、埠和開頭的 *."
  },
  "已断开": {
   "en": "Disconnected",
@@ -2659,6 +2675,10 @@
   "en": "The sing-box core is missing",
   "zh-TW": "找不到 sing-box 核心"
  },
+ "找到 {0} 个 · 共 {1} 个": {
+  "en": "{0} found · {1} in all",
+  "zh-TW": "找到 {0} 個 · 共 {1} 個"
+ },
  "找到 {0} 个重复节点：服务器、端口、密码等连接参数完全一样，只是名字不同。每组保留一个，其余删除。": {
   "en": "Found {0} duplicate nodes: server, port, password and the other connection settings are the same, only the names differ. One of each is kept, the others are deleted.",
   "zh-TW": "找到 {0} 個重複節點：伺服器、埠、密碼等連線引數完全一樣，只是名字不同。每組保留一個，其餘刪除。"
@@ -2734,6 +2754,14 @@
  "指定的 DNS": {
   "en": "The given DNS",
   "zh-TW": "指定的 DNS"
+ },
+ "指定节点": {
+  "en": "Choose a node",
+  "zh-TW": "指定節點"
+ },
+ "指定节点…": {
+  "en": "A node…",
+  "zh-TW": "指定節點…"
  },
  "按 IP 判断的步骤用直连 DNS 解析出的 {0}": {
   "en": "Steps that match IP addresses used {0}, from the direct DNS",
@@ -3035,6 +3063,10 @@
   "en": "None",
   "zh-TW": "無"
  },
+ "无数据": {
+  "en": "No data",
+  "zh-TW": "無資料"
+ },
  "无法生成配置": {
   "en": "The configuration could not be made",
   "zh-TW": "無法生成配置"
@@ -3294,6 +3326,10 @@
  "有 {0} 个节点没有导入": {
   "en": "{0} nodes were not imported",
   "zh-TW": "有 {0} 個節點沒有匯入"
+ },
+ "有 {0} 行不是域名：{1}": {
+  "en": "{0} line(s) are no domain name: {1}",
+  "zh-TW": "有 {0} 行不是域名：{1}"
  },
  "有新版本 {0}": {
   "en": "{0} is available",
@@ -3770,6 +3806,10 @@
  "没有找到等待接收的手机：请确认手机已打开「从电脑接收」，并且和电脑连着同一个 Wi‑Fi": {
   "en": "No phone waiting to receive was found: check that \"Receive from a computer\" is open on the phone and that both are on the same Wi‑Fi",
   "zh-TW": "沒有找到等待接收的手機：請確認手機已開啟「從電腦接收」，並且和電腦連著同一個 Wi‑Fi"
+ },
+ "没有找到节点": {
+  "en": "No node found",
+  "zh-TW": "沒有找到節點"
  },
  "没有找到？输入手机上显示的地址": {
   "en": "Not found? Type the address the phone shows",
@@ -4743,6 +4783,10 @@
   "en": "Form",
   "zh-TW": "表單"
  },
+ "被拒 ": {
+  "en": "Refused ",
+  "zh-TW": "被拒 "
+ },
  "要删除选中的 {0} 个节点吗？": {
   "en": "Delete the {0} selected nodes?",
   "zh-TW": "要刪除選中的 {0} 個節點嗎？"
@@ -5155,6 +5199,10 @@
   "en": "about {0} s left",
   "zh-TW": "還要約 {0} 秒"
  },
+ "这个 DNS 地址不能用：": {
+  "en": "This DNS address cannot be used: ",
+  "zh-TW": "這個 DNS 地址不能用："
+ },
  "这个分组还没有节点": {
   "en": "This group has no nodes yet",
   "zh-TW": "這個分組還沒有節點"
@@ -5203,6 +5251,10 @@
   "en": "A subscription or a proxy node?",
   "zh-TW": "這是訂閱還是代理節點？"
  },
+ "这条规则的流量固定走选中的节点，不跟着首页选中的节点变。": {
+  "en": "Traffic of this rule always goes through the chosen node, whichever node is selected on the home page.",
+  "zh-TW": "這條規則的流量固定走選中的節點，不跟著首頁選中的節點變。"
+ },
  "这条记录带有内核当时的运行快照，在诊断包里。": {
   "en": "This record comes with a snapshot of the core, in the diagnostics package. ",
   "zh-TW": "這條記錄帶有核心當時的執行快照，在診斷包裡。"
@@ -5222,6 +5274,10 @@
  "远程 {0}": {
   "en": "Remote {0}",
   "zh-TW": "遠端 {0}"
+ },
+ "连不上": {
+  "en": "No link",
+  "zh-TW": "連不上"
  },
  "连同设置和规则一起发送": {
   "en": "Send settings and rules as well",

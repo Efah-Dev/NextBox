@@ -584,12 +584,12 @@ func (s *Store) SetLatency(id int64, latency int, errMsg string, at int64, kind 
 }
 
 // SetSpeed records a download speed test result (bytes per second, or 0
-// with errMsg); call Flush to save.
-func (s *Store) SetSpeed(id int64, speed int64, errMsg string, at int64) {
+// with errMsg and reason, the word for why); call Flush to save.
+func (s *Store) SetSpeed(id int64, speed int64, errMsg, reason string, at int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p := s.profileLocked(id); p != nil {
-		p.Speed, p.SpeedError, p.SpeedAt = speed, errMsg, at
+		p.Speed, p.SpeedError, p.SpeedReason, p.SpeedAt = speed, errMsg, reason, at
 	}
 }
 
@@ -619,7 +619,7 @@ func (s *Store) ClearResults(ids []int64, latency, speed bool) (int, error) {
 			had = true
 		}
 		if speed && (p.Speed != 0 || p.SpeedError != "" || p.SpeedAt != 0) {
-			p.Speed, p.SpeedError, p.SpeedAt = 0, "", 0
+			p.Speed, p.SpeedError, p.SpeedReason, p.SpeedAt = 0, "", "", 0
 			had = true
 		}
 		if had {

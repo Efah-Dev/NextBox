@@ -1806,5 +1806,9 @@
   "关掉后只记录，首页不出现卡片": "Off: recorded only, no card on the home page",
   "只存在这台手机上，保留最近 20 条、最多 7 天，卸载应用时一起删除。": "Records stay on this phone: the last 20, for 7 days at most. Uninstalling the app removes them.",
   "清空记录": "Clear the records",
-  "… 还有 %d 行": "… %d more lines"
+  "… 还有 %d 行": "… %d more lines",
+  "不认识的 rcode 地址 %q（可用：success、refused、name_error）": "Unknown rcode address %q (use success, refused or name_error)",
+  "；换备用地址再试：": "; tried the other file: ",
+  "DNS 复写没有生效 · ": "A DNS override is not in effect · ",
+  "有 %d 条 DNS 复写没有生效：%s": "%d DNS override(s) not in effect: %s"
 }

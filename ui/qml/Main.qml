@@ -152,6 +152,16 @@ Window {
             PathAngleArc { centerX: ry; centerY: ry; radiusX: ry; radiusY: ry; startAngle: 0; sweepAngle: 360 }
         }
     }
+    // The window's own edge, where Windows draws none (WindowFrame.ownEdge): a
+    // fine line all around, over everything; not when the window fills the screen.
+    Rectangle {
+        z: 1000
+        anchors.fill: parent
+        visible: (WindowFrame.ownEdge || Theme.xp.indexOf("--x-ownedge") >= 0) && win.visibility !== Window.Maximized && win.visibility !== Window.FullScreen
+        color: "transparent"
+        border.width: 1
+        border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(31 / 255, 41 / 255, 55 / 255, 0.30)
+    }
     // The scene: the background, the title bar and the pages. Glass panes
     // (menus, dialogs, messages) lie over it; they are clear, so it shows through.
     Item {

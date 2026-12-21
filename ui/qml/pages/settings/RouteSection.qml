@@ -35,6 +35,7 @@ Column {
     Component.onCompleted: {
         takeRules()
         loadSetStatus()
+        loadNodes()
         if (!AppInfo.mock) { Api.getPolicies().then(p => policies = p || [], function () {}); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
         else adSources = [{ id: "", name: "", note: "" }, { id: "anti-ad", name: "anti-AD", note: "" }, { id: "adrules", name: "AdRules", note: "" }]
     }
@@ -62,11 +63,47 @@ Column {
         saveRules(list)
     }
 
+    // Every node, for the targets that name one ("node:<id>": the traffic of
+    // that rule always goes through this node, whichever is selected).
+    property var allNodes: []
+    property var nodeNames: ({})
+    // nodes chosen here that no saved rule names yet (a dialog still open)
+    property var pickedNodes: []
+    function loadNodes() {
+        if (AppInfo.mock) {
+            allNodes = [["Tokyo 01 IEPL", "JP"], ["日本 东京 02", "JP"], ["SG-Premium 03", "SG"], ["台湾 家宽 01", "TW"], ["HK 移动优化 05", "HK"], ["Los Angeles 01", "US"]].map((n, i) => ({ id: i + 1, name: n[0], country: n[1], type: "vless", groupId: 1 }))
+            var mm = {}; allNodes.forEach(n => mm[n.id] = n.name); nodeNames = mm; return
+        }
+        Api.getProfiles(0).then(function (list) {
+            var m = {}
+            ;(list || []).forEach(n => m[n.id] = n.name)
+            allNodes = list || []; nodeNames = m
+        }, function () {})
+    }
+    function nodeOf(t) { return String(t).indexOf("node:") === 0 ? Number(String(t).slice(5)) : 0 }
+    readonly property var nodeTargets: {
+        var seen = {}, out = []
+        function add(t) { var id = nodeOf(t); if (id && !seen[id]) { seen[id] = true; out.push(id) } }
+        rules.forEach(r => add(r.target))
+        scenes.forEach(sc => add(sc.target))
+        add(Session.settings.finalTarget || "")
+        pickedNodes.forEach(id => add("node:" + id))
+        return out
+    }
     function targetOptions(withBlock) {
         var out = [{ value: "proxy", label: I18n.t("当前节点") }, { value: "direct", label: I18n.t("直连") }]
         if (withBlock) out.push({ value: "block", label: I18n.t("拦截") })
         policies.forEach(p => out.push({ value: "policy:" + p.id, label: I18n.t("分组 ") + p.name }))
+        // the nodes that are a target somewhere, then the way to name another one
+        nodeTargets.forEach(id => out.push({ value: "node:" + id, label: "→ " + (nodeNames[id] ? Session.bareName(nodeNames[id]) : I18n.t("已删除的节点")) }))
+        out.push({ value: "pick-node", label: I18n.t("指定节点…") })
         return out
+    }
+    // what a target list's choice does: 指定节点… asks which node first
+    function chooseTarget(v, apply) {
+        if (v !== "pick-node") { apply(v); return }
+        nodePicker.apply = apply
+        nodePicker.open()
     }
     function sceneOf(id) { return scenes.find(s => s.id === id) || { id: id, enabled: false, target: "proxy" } }
     function saveRules(list) { Session.patch({ rules: list }) }
@@ -115,6 +152,22 @@ Column {
         if (!setDialog.shown.length) setDialog.shown = ["suffix"]
         setDialog.open()
     }
+    // What was typed into a value box, as it will be saved: for the two kinds
+    // that hold domain names, an address gives its name ("https://a.example/x"
+    // → "a.example"). done gets the new text, a line saying what was done and
+    // whether some lines could not be used (they are kept, to be corrected).
+    function tidy(kind, text, joiner, done) {
+        if (AppInfo.mock || (kind !== "suffix" && kind !== "domain") || text.trim() === "") return
+        var lines = text.split(/[,\n]/)
+        Api.tidyRuleValues(kind, lines).then(function (r) {
+            var bad = (r.bad || []).map(n => lines[n - 1].trim()).filter(l => l !== "")
+            var out = (r.values || []).concat(bad).join(joiner)
+            var note = r.changed > 0 ? I18n.tf("已整理 {0} 条：去掉了 https://、路径、端口和开头的 *.", r.changed) : ""
+            if (bad.length) note = I18n.tf("有 {0} 行不是域名：{1}", bad.length, bad.join("、"))
+            done(out, note, bad.length > 0)
+        }, function () {})
+    }
+
     // ---- 试一试: where a domain name or an address would go
     property var match: null
     property bool probing: false
@@ -183,6 +236,7 @@ Column {
             tryField.text = "claude.ai"; tryRoute(tryField.text)
         }
         else if (what === "only") onlyDialog.ask("ai", "AI 服务")
+        else if (what === "picknode") { probe("path"); nodePicker.open() }
         else if (what === "setcheck") { editSet(-1); setName.text = "流媒体"; setDialog.texts = { url: "https://example.com/rules/media.srs\nhttps://example.com/rules/extra.yaml" }; setDialog.shown = ["url"]; Qt.callLater(function () { setDialog.checkAll(["https://example.com/rules/media.srs", "https://example.com/rules/extra.yaml"]) }) }
         else if (what === "proc") procPicker.ask(["steam.exe"])
         else if (what === "try") { tryField.text = "chat.openai.com"; tryRoute(tryField.text) }
@@ -228,6 +282,32 @@ Column {
         }
     }
 
+    // above the path: the step a test hits lights up right below it
+    NextboxCard {
+        title: I18n.t("试一试")
+        width: parent.width; height: implicitHeight
+        Column {
+            width: parent.width
+            NextboxSettingRow {
+                label: I18n.t("这个地址会走哪里"); hint: I18n.t("输入网址或 IP，例如 www.youtube.com；按现在的规则逐步匹配，不发出任何请求")
+                last: true
+                NextboxTextField { id: tryField; width: 240; mono: true; placeholder: "www.youtube.com"; onCommitted: t => root.tryRoute(t) }
+                NextboxButton { kind: "primary"; text: root.probing ? I18n.t("测试中…") : I18n.t("测试"); enabled: !root.probing && tryField.text.trim() !== ""; onClicked: root.tryRoute(tryField.text) }
+            }
+            Rectangle {
+                visible: root.verdict !== ""
+                width: parent.width; height: said.height + 20
+                radius: Theme.radiusSm; color: Theme.accentSoft
+                Column {
+                    id: said
+                    x: 14; y: 10; width: parent.width - 28; spacing: 4
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; text: root.verdict; color: Theme.accent; font.weight: Theme.semiBold }
+                    NextboxText { visible: !!root.match && !!root.match.resolved; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match && root.match.resolved ? I18n.tf("按 IP 判断的步骤用直连 DNS 解析出的 {0}", root.match.resolved) : "" }
+                    NextboxText { visible: !!root.match && !!root.match.note; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match ? root.match.note || "" : "" }
+                }
+            }
+        }
+    }
     // The path applies in rule mode only, and is only shown then (in the other
     // two modes nothing on it has any effect): it opens and closes with the mode.
     Item {
@@ -436,10 +516,10 @@ Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     value: step.d.target
                                     options: root.targetOptions(step.d.kind === "rule")
-                                    onChosen: v => {
+                                    onChosen: picked => root.chooseTarget(picked, v => {
                                         if (step.d.kind === "scene") root.setScene(step.d.scene, { target: v })
                                         else { var l = root.copyRules(); l[step.index].target = v; root.saveRules(l) }
-                                    }
+                                    })
                                 }
                                 NextboxSwitch {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -475,7 +555,7 @@ Column {
                             small: true; width: 116
                             value: Session.settings.finalTarget || "proxy"
                             options: root.targetOptions(false)
-                            onChosen: v => Session.patch({ finalTarget: v === "proxy" ? "" : v })
+                            onChosen: picked => root.chooseTarget(picked, v => Session.patch({ finalTarget: v === "proxy" ? "" : v }))
                         }
                     }
                 }
@@ -483,31 +563,6 @@ Column {
         }
     }
 
-    NextboxCard {
-        title: I18n.t("试一试")
-        width: parent.width; height: implicitHeight
-        Column {
-            width: parent.width
-            NextboxSettingRow {
-                label: I18n.t("这个地址会走哪里"); hint: I18n.t("输入网址或 IP，例如 www.youtube.com；按现在的规则逐步匹配，不发出任何请求")
-                last: true
-                NextboxTextField { id: tryField; width: 240; mono: true; placeholder: "www.youtube.com"; onCommitted: t => root.tryRoute(t) }
-                NextboxButton { kind: "primary"; text: root.probing ? I18n.t("测试中…") : I18n.t("测试"); enabled: !root.probing && tryField.text.trim() !== ""; onClicked: root.tryRoute(tryField.text) }
-            }
-            Rectangle {
-                visible: root.verdict !== ""
-                width: parent.width; height: said.height + 20
-                radius: Theme.radiusSm; color: Theme.accentSoft
-                Column {
-                    id: said
-                    x: 14; y: 10; width: parent.width - 28; spacing: 4
-                    NextboxText { width: parent.width; wrapMode: Text.Wrap; text: root.verdict; color: Theme.accent; font.weight: Theme.semiBold }
-                    NextboxText { visible: !!root.match && !!root.match.resolved; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match && root.match.resolved ? I18n.tf("按 IP 判断的步骤用直连 DNS 解析出的 {0}", root.match.resolved) : "" }
-                    NextboxText { visible: !!root.match && !!root.match.note; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match ? root.match.note || "" : "" }
-                }
-            }
-        }
-    }
     NextboxCard {
         title: I18n.t("规则数据")
         width: parent.width; height: implicitHeight
@@ -656,6 +711,14 @@ Column {
             width: parent.width; height: 90
             placeholder: ({ suffix: "google.com, youtube.com", domain: "www.google.com", keyword: "google, youtube", regex: "^ads?\\.", cidr: "8.8.8.8, 1.2.3.0/24", process: "chrome.exe, Telegram.exe", port: "443, 8000-9000", network: "tcp, udp", geosite: "netflix, openai", geoip: "cn, us" })[addKind.value] || ""
         }
+        NextboxText { id: addTidied; property bool bad: false; visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; color: bad ? Theme.bad : Theme.good; font.pixelSize: Theme.fsFaint }
+        Connections {
+            target: addValues.input
+            function onActiveFocusChanged() {
+                if (addValues.input.activeFocus) { addTidied.text = ""; return }
+                root.tidy(addKind.value, addValues.text, ", ", function (text, note, bad) { addValues.text = text; addTidied.text = note; addTidied.bad = bad })
+            }
+        }
         // a rule by program: pick from what is running instead of typing file names
         NextboxButton {
             visible: addKind.value === "process"
@@ -665,7 +728,7 @@ Column {
         NextboxText { text: I18n.t("名称（可不填）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: addName; width: parent.width }
         NextboxText { text: I18n.t("去向"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxSelect { id: addTarget; width: parent.width; value: "proxy"; options: root.targetOptions(true); onChosen: v => value = v }
+        NextboxSelect { id: addTarget; width: parent.width; value: "proxy"; options: root.targetOptions(true); onChosen: picked => root.chooseTarget(picked, v => addTarget.value = v) }
         onConfirmed: {
             var values = addValues.text.split(/[,\n]/).map(s => s.trim()).filter(s => s)
             var list = root.copyRules()
@@ -709,7 +772,7 @@ Column {
         NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: setName; width: parent.width; placeholder: I18n.t("例如 公司内网、流媒体") }
         NextboxText { text: I18n.t("去向"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxSelect { id: setTarget; width: parent.width; value: "proxy"; options: root.targetOptions(true); onChosen: v => value = v }
+        NextboxSelect { id: setTarget; width: parent.width; value: "proxy"; options: root.targetOptions(true); onChosen: picked => root.chooseTarget(picked, v => setTarget.value = v) }
         Flickable {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
             ScrollBar.vertical: NextboxScrollBar {}
@@ -742,7 +805,18 @@ Column {
                             width: parent.width; height: 70
                             Component.onCompleted: text = setDialog.texts[kindBox.modelData] || ""
                             onTextChanged: { setDialog.texts[kindBox.modelData] = text; if (kindBox.modelData === "url") setDialog.checks = ({}) }
+                            // a pasted address becomes its domain name (store.NormalizeValue)
+                            property string tidied: ""
+                            property bool tidyBad: false
+                            Connections {
+                                target: kindText.input
+                                function onActiveFocusChanged() {
+                                    if (kindText.input.activeFocus) { kindText.tidied = ""; return }
+                                    root.tidy(kindBox.modelData, kindText.text, "\n", function (text, note, bad) { kindText.text = text; kindText.tidied = note; kindText.tidyBad = bad })
+                                }
+                            }
                         }
+                        NextboxText { visible: kindText.tidied !== ""; width: parent.width; wrapMode: Text.Wrap; text: kindText.tidied; color: kindText.tidyBad ? Theme.bad : Theme.good; font.pixelSize: Theme.fsFaint }
                         // rule-sets at an address are downloaded once, to see that they work
                         Column {
                             visible: kindBox.modelData === "url"
@@ -789,6 +863,71 @@ Column {
             else { var cn = list.findIndex(r => r.kind === "scene" && r.values[0] === "cn"); list.splice(cn < 0 ? list.length : cn, 0, rule) }
             root.saveRules(list)
             close()
+        }
+    }
+    // 指定节点…: the node a rule sends its traffic to, whichever node is selected
+    NextboxDialog {
+        id: nodePicker
+        property var apply: null
+        property string search: ""
+        property double chosen: 0
+        // words separated by spaces must all be there, as in the node search
+        readonly property var found: {
+            var words = search.trim().toLowerCase().split(/\s+/).filter(w => w !== "")
+            return root.allNodes.filter(function (n) {
+                if (n.info) return false
+                var h = (n.name + " " + n.type + " " + (Places.guess(n.name) || n.country || "")).toLowerCase()
+                return words.every(w => h.indexOf(w) >= 0)
+            })
+        }
+        title: I18n.t("指定节点")
+        width: 480
+        confirmEnabled: chosen !== 0
+        onOpened: { chosen = 0; search = ""; pickSearch.text = ""; root.loadNodes(); pickSearch.input.forceActiveFocus() }
+        onConfirmed: {
+            root.pickedNodes = root.pickedNodes.concat([chosen])
+            if (apply) apply("node:" + chosen)
+            close()
+        }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; text: I18n.t("这条规则的流量固定走选中的节点，不跟着首页选中的节点变。"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxTextField { id: pickSearch; width: parent.width; placeholder: I18n.t("搜索节点"); onEdited: t => nodePicker.search = t }
+        Rectangle {
+            width: parent.width; height: 300
+            radius: Theme.radiusSm
+            color: Theme.inputBg
+            border.width: 1; border.color: Theme.inputBorder
+            ListView {
+                id: pickList
+                anchors { fill: parent; margins: 4 }
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: NextboxScrollBar {}
+                model: nodePicker.found
+                delegate: Item {
+                    id: pickRow
+                    required property var modelData
+                    readonly property bool on: nodePicker.chosen === modelData.id
+                    width: pickList.width; height: 34
+                    HoverHandler { id: pickHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: nodePicker.chosen = pickRow.modelData.id; onDoubleTapped: { nodePicker.chosen = pickRow.modelData.id; nodePicker.confirmed() } }
+                    Rectangle { anchors.fill: parent; radius: 6; color: pickRow.on ? Theme.accentSoft : pickHover.hovered ? Theme.hover : "transparent" }
+                    NextboxFlag { id: pickFlag; x: 8; anchors.verticalCenter: parent.verticalCenter; code: pickRow.modelData.country || Places.guess(pickRow.modelData.name); size: 14 }
+                    NextboxText {
+                        anchors { left: pickFlag.right; leftMargin: 8; right: pickGroup.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        text: Session.bareName(pickRow.modelData.name)
+                        color: pickRow.on ? Theme.accent : Theme.text
+                        font.weight: pickRow.on ? Font.Bold : Font.Medium
+                    }
+                    NextboxText {
+                        id: pickGroup
+                        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        readonly property var group: Session.groupList.find(g => g.id === pickRow.modelData.groupId)
+                        text: group ? group.name : ""
+                        color: Theme.text3; font.pixelSize: Theme.fsFaint
+                    }
+                }
+                NextboxText { visible: pickList.count === 0; anchors.centerIn: parent; text: I18n.t("没有找到节点"); color: Theme.text3 }
+            }
         }
     }
 }

@@ -853,5 +853,21 @@
  "只存在这台手机上，保留最近 20 条、最多 7 天，卸载应用时一起删除。": "Records stay on this phone: the last 20, for 7 days at most. Uninstalling the app removes them.",
  "清空记录": "Clear the records",
  "… 还有 %d 行": "… %d more lines",
- "留空恢复默认；单个订阅可在订阅设置里另填": "Empty restores the default; a subscription can have its own in its settings"
+ "留空恢复默认；单个订阅可在订阅设置里另填": "Empty restores the default; a subscription can have its own in its settings",
+ "被拒 ": "Refused ",
+ "连不上": "No link",
+ "无数据": "No data",
+ "找到 {0} 个 · 共 {1} 个": "{0} found · {1} in all",
+ "只看“{0}”": "Only “{0}”",
+ "指定节点…": "A node…",
+ "指定节点": "Choose a node",
+ "已删除的节点": "Deleted node",
+ "这条规则的流量固定走选中的节点，不跟着首页选中的节点变。": "Traffic of this rule always goes through the chosen node, whichever node is selected on the home page.",
+ "搜索节点": "Search nodes",
+ "没有找到节点": "No node found",
+ "已整理 {0} 条：去掉了 https://、路径、端口和开头的 *.": "{0} tidied: https://, the path, the port and a leading *. were removed",
+ "有 {0} 行不是域名：{1}": "{0} line(s) are no domain name: {1}",
+ "这个 DNS 地址不能用：": "This DNS address cannot be used: ",
+ "填 rcode://success 表示这些域名不解析（等于拦截）": "rcode://success means these domains do not resolve (they are blocked)",
+ "MB，默认 100": "MB, 100 by default"
 }

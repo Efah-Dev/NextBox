@@ -536,7 +536,7 @@ Item {
             NextboxText {
                 width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
                 text: I18n.t("先测全部节点的延迟，再对延迟最低的几个测下载速度，用最快的一个。新节点要比正在用的快 20% 以上才切换；正在用的节点不可用时立即换掉。") + " "
-                      + I18n.tf("每次最多用 {0} MB 流量（{1} 个 × {2} MB，大小在「设置 → 测速」里改）", editor.speedTop * (Session.settings.speedTestMb || 50), editor.speedTop, Session.settings.speedTestMb || 50)
+                      + I18n.tf("每次最多用 {0} MB 流量（{1} 个 × {2} MB，大小在「设置 → 测速」里改）", editor.speedTop * (Session.settings.speedTestMb || 100), editor.speedTop, Session.settings.speedTestMb || 100)
             }
         }
         onConfirmed: {

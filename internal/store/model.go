@@ -27,7 +27,9 @@ type Profile struct {
 	// cleared (Store.ClearResults), like the latency.
 	Speed      int64  `json:"speed,omitempty"`
 	SpeedError string `json:"speedError,omitempty"`
-	SpeedAt    int64  `json:"speedAt,omitempty"`
+	// SpeedReason is why it failed, in a word (speedtest.Reason*, "http:403").
+	SpeedReason string `json:"speedReason,omitempty"`
+	SpeedAt     int64  `json:"speedAt,omitempty"`
 	// Info marks an information entry of the subscription, not a node
 	// (IsInfo); set on the copies the store hands out, never saved.
 	Info bool `json:"info,omitempty"`
@@ -57,7 +59,7 @@ type Profile struct {
 // same node before an edit or a subscription update).
 func (p *Profile) CopyResults(from Profile) {
 	p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = from.Latency, from.LatencyError, from.LatencyKind, from.TestedAt
-	p.Speed, p.SpeedError, p.SpeedAt = from.Speed, from.SpeedError, from.SpeedAt
+	p.Speed, p.SpeedError, p.SpeedReason, p.SpeedAt = from.Speed, from.SpeedError, from.SpeedReason, from.SpeedAt
 	p.Unlock, p.UnlockAt = from.Unlock, from.UnlockAt
 }
 

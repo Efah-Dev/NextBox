@@ -30,6 +30,11 @@ void WindowFrame::attach(QQuickWindow *window)
     applyStyle();
     // the backdrop is there from the start (the interface covers it unless Mica is chosen)
     setMica(micaSupported(), m_micaDark);
+    if (ownEdge()) {
+        // one row of the frame kept at the bottom: with it Windows 10 gives the window its shadow
+        const MARGINS margins{0, 0, 0, 1};
+        DwmExtendFrameIntoClientArea(HWND(m_hwnd), &margins);
+    }
     const int round = 2; // DWMWCP_ROUND
     DwmSetWindowAttribute(HWND(m_hwnd), 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof(round));
 }
@@ -156,6 +161,24 @@ bool WindowFrame::nativeEventFilter(const QByteArray &, void *message, qintptr *
         return false;
     }
     return false;
+}
+
+static DWORD windowsBuild()
+{
+    OSVERSIONINFOEXW v{};
+    v.dwOSVersionInfoSize = sizeof(v);
+    using Fn = LONG(WINAPI *)(OSVERSIONINFOEXW *);
+    if (auto fn = Fn(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")))
+        fn(&v);
+    return v.dwBuildNumber;
+}
+
+// Windows 11 draws a line, round corners and a shadow around every window.
+// Before it (Windows 10) a window whose frame is not drawn has no line at
+// all: on a white window behind it the edge cannot be seen.
+bool WindowFrame::ownEdge() const
+{
+    return windowsBuild() < 22000;
 }
 
 bool WindowFrame::micaSupported() const

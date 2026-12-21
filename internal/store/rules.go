@@ -372,12 +372,38 @@ var kindAliases = map[string]string{
 }
 
 // NormalizeValue tidies a rule value for its kind ("" drops it).
+// CleanDomain is the domain name in what was typed or pasted into a domain
+// box: a whole address ("https://www.example.com/page?x=1"), a name with a
+// port, a wildcard ("*.example.com", Clash's "+.example.com") all give the
+// name alone, in lower case. Names in other scripts are kept as written (the
+// config turns them into their ASCII form). "" when there is no name in it.
+func CleanDomain(v string) string {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if i := strings.Index(v, "://"); i >= 0 {
+		v = v[i+3:]
+	}
+	if i := strings.IndexAny(v, "/?#"); i >= 0 {
+		v = v[:i]
+	}
+	if i := strings.LastIndex(v, "@"); i >= 0 {
+		v = v[i+1:]
+	}
+	// a port ("example.com:8443"); an IPv6 address has more colons and is left alone
+	if i := strings.LastIndex(v, ":"); i >= 0 && strings.Count(v, ":") == 1 {
+		if _, err := strconv.Atoi(v[i+1:]); err == nil {
+			v = v[:i]
+		}
+	}
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "*"), "+")
+	return strings.Trim(v, ". 	")
+}
+
 func NormalizeValue(kind, v string) string {
 	v = strings.TrimSpace(v)
 	switch kind {
-	case "suffix":
-		v = strings.TrimPrefix(strings.ToLower(v), ".")
-	case "domain", "keyword":
+	case "suffix", "domain":
+		v = CleanDomain(v)
+	case "keyword":
 		v = strings.ToLower(v)
 	case "geosite", "geoip":
 		v = strings.ToLower(v)

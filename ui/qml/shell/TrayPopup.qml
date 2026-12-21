@@ -192,10 +192,15 @@ Window {
 
                 Item {
                     width: parent.width
-                    height: Math.max(56, headText.height + 14)
+                    height: Math.max(paw.side + 14, headText.height + 14)
                     Rectangle {
                         id: paw
-                        x: 4; y: 6; width: 44; height: 44; radius: 14
+                        // The tile and the lines beside it are one height: the first line starts at
+                        // its top edge and the last ends at its bottom edge (it was 44 at the top,
+                        // and three lines of text reached below it). A name on two lines makes the
+                        // text taller; the tile then sits in the middle of it.
+                        readonly property real side: 52
+                        x: 4; y: headText.y + (headText.height - side) / 2; width: side; height: side; radius: 14
                         Accessible.role: Accessible.Button
                         Accessible.name: Session.running ? I18n.t("断开连接") : I18n.t("连接")
                         color: Session.running ? "transparent" : pop.offFill
@@ -211,7 +216,7 @@ Window {
                                 GradientStop { position: 1; color: Theme.btnAccent2 }
                             }
                         }
-                        Image { id: pawImage; anchors.centerIn: parent; width: 26; height: 26; sourceSize: Qt.size(52, 52); source: "qrc:/qt/qml/NextBox/assets/paw.svg"; visible: false }
+                        Image { id: pawImage; anchors.centerIn: parent; width: Math.round(paw.side * 0.58); height: width; sourceSize: Qt.size(52, 52); source: "qrc:/qt/qml/NextBox/assets/paw.svg"; visible: false }
                         MultiEffect {
                             anchors.fill: pawImage; source: pawImage
                             colorization: 1
@@ -225,10 +230,13 @@ Window {
                         id: headText
                         anchors { left: paw.right; leftMargin: 10; right: parent.right; rightMargin: 6 }
                         y: Math.max(7, (parent.height - height) / 2)
-                        spacing: 1
-                        NextboxText { width: parent.width; text: Session.running ? I18n.t("已连接 · ") + Format.duration(Session.now - Session.startedAt) : I18n.t("未连接"); font.weight: Font.Bold; tabular: true }
+                        // the lines are spread over the tile's height
+                        readonly property real lines: headLine1.height + headLine2.height + (headLine3.visible ? headLine3.height : 0)
+                        spacing: Math.max(1, Math.min(6, (paw.side - lines) / (headLine3.visible ? 2 : 1)))
+                        NextboxText { id: headLine1; width: parent.width; text: Session.running ? I18n.t("已连接 · ") + Format.duration(Session.now - Session.startedAt) : I18n.t("未连接"); font.weight: Font.Bold; tabular: true }
                         // the node's name in full: two lines when it needs them
                         NextboxText {
+                            id: headLine2
                             width: parent.width
                             readonly property var policy: Session.selectedPolicy !== 0 ? Session.policies.find(p => p.id === Session.selectedPolicy) : null
                             text: policy ? policy.name : Session.hasNode ? Session.node.name : I18n.t("未选择节点")
@@ -236,6 +244,7 @@ Window {
                             font.pixelSize: 12; font.weight: Theme.semiBold
                         }
                         NextboxText {
+                            id: headLine3
                             visible: text !== ""
                             width: parent.width
                             text: !Session.hasNode ? "" : [Session.node.type, Session.node.latency > 0 ? Session.node.latency + " ms" : "", Session.running && Session.exit && Session.exit.place ? I18n.t("落地 ") + Session.exit.place : ""].filter(x => x).join(" · ")

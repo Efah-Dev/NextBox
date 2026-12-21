@@ -161,13 +161,29 @@ QtObject {
     property bool testing: false
     // download speed results, by node id ({ speed, error, at }); kept by the core between runs
     property var speeds: ({})
+    // counts up when a result in speeds changes (the map itself is changed in place)
+    property int speedRev: 0
+    // Why a node's download test failed, in a word, for the place the speed
+    // would be in; "" when it did not fail. speedError is the whole message.
+    function speedWhy(id) {
+        speedRev
+        var r = speeds[id]
+        if (!r || r.speed > 0 || (!r.error && !r.reason)) return ""
+        var why = String(r.reason || "")
+        if (why === "timeout") return I18n.t("超时")
+        if (why.indexOf("http:") === 0) return I18n.t("被拒 ") + why.slice(5)
+        if (why === "connect") return I18n.t("连不上")
+        if (why === "nodata") return I18n.t("无数据")
+        return I18n.t("失败")
+    }
+    function speedError(id) { speedRev; var r = speeds[id]; return r && r.error ? r.error : "" }
     property bool speedTesting: false
     signal nodeSpeed(double id, double speed)   // -1 = failed, 0 = no result
     signal nodeBusy(double id, int busy)        // 1 = latency, 2 = download speed, 0 = over; id 0 = all over
     signal speedsLoaded()
     function loadSpeeds() {
         if (mock) return
-        Api.getSpeeds().then(function (list) { var m = {}; (list || []).forEach(r => m[r.id] = r); speeds = m; speedsLoaded() }, function () {})
+        Api.getSpeeds().then(function (list) { var m = {}; (list || []).forEach(r => m[r.id] = r); speeds = m; speedRev++; speedsLoaded() }, function () {})
     }
 
     // ---- traffic of this connection
@@ -584,7 +600,8 @@ QtObject {
         applyTheme()
         currentGroupId = st.currentGroupId
         selectedNode = st.selectedId
-        testing = st.testing
+        // "testing" is set for a download test too: the latency strip is not for that one
+        testing = st.testing && !st.speedTesting
         if (!running) {
             down = 0; up = 0; totalDown = 0; totalUp = 0; connections = 0; connList = []; connPrev = ({})
             routeProxy = 0; routeDirect = 0; steps = []
@@ -723,14 +740,15 @@ QtObject {
             speedTotal = (data.ids || []).length; speedDone = 0; speedCurrent = 0
             speedNames = data.names || {}; speedGroup = data.group || ""
             ;(data.ids || []).forEach(function (id) { delete speeds[id]; nodeSpeed(id, 0); nodeBusy(id, 4) })
+            speedRev++
             break
         case "speed-start": speedCurrent = data; nodeBusy(data, 2); break
         case "speed-tick": nodeSpeed(data.id, data.speed); break
-        case "speed": speeds[data.id] = data; speedDone = Math.min(speedTotal, speedDone + 1); if (speedCurrent === data.id) speedCurrent = 0; nodeBusy(data.id, 0); nodeSpeed(data.id, data.speed > 0 ? data.speed : -1); break
+        case "speed": speeds[data.id] = data; speedRev++; speedDone = Math.min(speedTotal, speedDone + 1); if (speedCurrent === data.id) speedCurrent = 0; nodeBusy(data.id, 0); nodeSpeed(data.id, data.speed > 0 ? data.speed : -1); break
         case "speed-done": speedTesting = false; speedCurrent = 0; nodeBusy(0, 0); break
         case "results-cleared":
             (data.ids || []).forEach(function (id) {
-                if (data.speed) { delete speeds[id]; nodeSpeed(id, 0) }
+                if (data.speed) { delete speeds[id]; speedRev++; nodeSpeed(id, 0) }
                 if (data.latency) nodeLatency(id, 0)
             })
             break

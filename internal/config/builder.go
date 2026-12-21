@@ -68,6 +68,9 @@ type Input struct {
 	// DNSTrace, when set, receives the DNS query path (dnspath.go): the
 	// steps of the DNS rules made, in order.
 	DNSTrace *[]DNSStep
+	// SkippedDNS, when set, gets the DNS overrides left out because their
+	// server address cannot be used ("domain: reason").
+	SkippedDNS *[]string
 	// MissingNIC, when set, gets the names of the nodes bound to a network
 	// adapter this computer does not have now (they use the default one).
 	MissingNIC *[]string
@@ -314,6 +317,9 @@ func Build(in Input) (map[string]any, error) {
 	ov, err := dnsOverrides(s.DNSOverrides, hasProxy && s.RouteMode != "direct")
 	if err != nil {
 		return nil, err
+	}
+	if in.SkippedDNS != nil {
+		*in.SkippedDNS = ov.skipped
 	}
 	dnsServers = append(dnsServers, ov.servers...)
 	var tr *dnsTrace
