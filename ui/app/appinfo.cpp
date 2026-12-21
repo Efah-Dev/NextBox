@@ -314,7 +314,9 @@ void AppInfo::reopen(const QStringList &args)
     QStringList all{QStringLiteral("--after"), QString::number(QCoreApplication::applicationPid())};
     all += args;
     if (QProcess::startDetached(QCoreApplication::applicationFilePath(), all, m_installDir.isEmpty() ? QDir::currentPath() : m_installDir))
-        QCoreApplication::quit();
+        // exit, not quit: quit asks the windows to close first, and the main window answers
+        // a close by staying in the tray (关闭窗口时留在托盘), which calls the quit off
+        QCoreApplication::exit(0);
 }
 
 bool AppInfo::shiftDown() const

@@ -17,7 +17,9 @@ Window {
     function reopenHere() {
         if (AppInfo.mock) return
         var args = ["--page", win.page]
-        if (win.page === "settings" && Session.settingsSection) args = args.concat(["--section", Session.settingsSection])
+        // the section of the settings that is open (the page keeps it; Session.settingsSection only hands one over)
+        var section = win.page === "settings" && stack.currentItem && stack.currentItem.section ? stack.currentItem.section : ""
+        if (section) args = args.concat(["--section", section])
         AppInfo.reopen(args)
     }
     // Ctrl + / − / 0: a size larger, smaller, or 100 %

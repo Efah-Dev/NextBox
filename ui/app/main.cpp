@@ -204,8 +204,17 @@ int main(int argc, char *argv[])
             scaleAsked = atoi(argv[i + 1]);
     const int scaleLargest = AppInfo::scaleMax();
     const int uiScale = AppInfo::scaleFor(installRoot, scaleAsked);
-    if (uiScale != 100 && !qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
+    // An interface that opens another one (a change of size) hands its environment on,
+    // and with it the size it set for itself: that one is taken back first. A factor
+    // somebody set from outside is left alone.
+    if (qEnvironmentVariableIsSet("NEXTBOX_SCALE")) {
+        qunsetenv("QT_SCALE_FACTOR");
+        qunsetenv("NEXTBOX_SCALE");
+    }
+    if (uiScale != 100 && !qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) {
         qputenv("QT_SCALE_FACTOR", QByteArray::number(uiScale / 100.0, 'f', 2));
+        qputenv("NEXTBOX_SCALE", "1");
+    }
     QGuiApplication app(argc, argv);
     armCrashNote();
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/NextBox/assets/icon.ico")));
