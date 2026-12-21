@@ -2,8 +2,10 @@
 
 [返回 README](README.md) · [English](FEATURES_EN.md)
 
+> 本页的功能说明从 2.7 沿用而来，同样适用于 3.0。3.0 里个别设置的位置和名称有变化，例如「数据与备份」现在叫「备份与安全」，分流规则只有「路由路径」一种样式。
+
 - [功能](#功能)
-- [sing-box 内核](#sing-box-内核)
+- [内核](#内核)
 - [数据保存位置](#数据保存位置)
 - [常见问题](#常见问题)
 - [各版本新增](#各版本新增)
@@ -61,21 +63,20 @@
 - **设置搜索**：设置页左上角按名称和说明搜索（Ctrl+F）
 - **语言**：简体中文、繁體中文、English
 
-## sing-box 内核
+## 内核
 
-`core/sing-box.exe` 由官方源码**未经修改**编译而成，只编入 NextBox 用到的功能：
+`core/NextBoxCore.exe` 由 [NextBox-core](https://github.com/Efah-Dev/NextBox-core) 的源码编译。NextBox-core 是 sing-box 的修改版，配置格式与 sing-box 相同，
+只增加 NextBox 需要的协议和选项；它和 sing-box 项目没有隶属关系。
 
 | | |
 |---|---|
-| 版本 | **sing-box 1.14.9**，`stable` 分支（标签 [`v1.14.9`](https://github.com/SagerNet/sing-box/tree/v1.14.9)） |
-| 编译环境 | Go 1.27.3，`windows/amd64`，CGO 关闭 |
-| 编译标签 | `with_gvisor, with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
+| 版本 | **NextBox-core 1.0.2**，基于 sing-box 1.15.0-beta.1 |
+| 编译标签 | `with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
 
-和官方 Windows 版相比，去掉了 Tailscale、cloudflared、OpenVPN / OpenConnect、USB/IP、ACME 和 CCM / OCM 服务；NextBox 支持的协议都在。
-`libcronet.dll` 来自 sing-box 源码锁定版本的 [cronet-go](https://github.com/SagerNet/cronet-go)。
+比 sing-box 多出来的部分（VLESS 加密、XHTTP、mieru、Juicity、TrustTunnel、WARP over MASQUE，以及两处 DNS 选项）和各自的验证情况，
+见 [NextBox-core 的说明](https://github.com/Efah-Dev/NextBox-core#readme)。`libcronet.dll` 是 NaiveProxy 需要的网络库。
 
-NextBox 生成 sing-box **1.12 及以上**格式的配置，可以把 `core/` 里的内核换成更新的官方版本（用 NaiveProxy 时连同 `libcronet.dll`）。
-装了服务模式时，换完内核到「设置 → TUN 模式」点「更新服务」。
+NextBox 生成的配置用到了 NextBox-core 自己的选项，不能把 `core/` 里的内核换成官方的 sing-box。
 
 ## 数据保存位置
 
@@ -129,12 +130,13 @@ NextBox 生成 sing-box **1.12 及以上**格式的配置，可以把 `core/` �
 
 **开着 Tailscale / ZeroTier 时 TUN 模式连不上组网设备？** 在「设置 → TUN 模式 → TUN 排除网段」加上它们的网段（Tailscale 是 `100.64.0.0/10`），或点「从网卡添加」。
 
-**导入时有节点被跳过？** 导入提示和日志会写明原因。XHTTP 传输、VLESS 加密等 Xray 专有功能 sing-box 不支持。
+**导入时有节点被跳过？** 导入提示和日志会写明原因。
 
 **2030 端口被占用？** 在「设置 → 代理端口」修改混合代理端口。
 
 ## 各版本新增
 
+- **3.0.0**：界面用 Qt 6 重写，不再需要 WebView2；内核换成 NextBox-core，新增 VLESS 加密、XHTTP、mieru、Juicity、TrustTunnel、WARP over MASQUE；断流监控、错误码与诊断报告、界面大小、分组代理拖动排序、节点多关键字搜索、备用远程 DNS
 - **2.7.0**：分组代理固定节点、局域网分享、WebDAV 备份、本机自动备份、节点出站网卡、场景单独选服务、分组右键菜单与拖动排序、网格拖动排序、记住搜索和窗口大小、sing-box 1.14.9
 - **2.6.0**：智能解析、DNS 查询路径、分组代理卡片测速排序、日志复制、应用内更新、解锁检测、WARP 节点、Snell、规则指定单个节点、屏蔽广告规则来源、启动页信息卡片、节点域名 DNS、sing-box 1.14.7
 - **2.5.0**：托盘菜单、全局快捷键、拖入导入、网格视图、下载测速、用分组代理连接、sing-box 1.14.5

@@ -2,8 +2,10 @@
 
 [Back to README](README_EN.md) · [简体中文](FEATURES.md)
 
+> The descriptions on this page come from 2.7 and hold for 3.0 as well. A few settings have moved or been renamed in 3.0: "Data & backup" is now "Backup & security", and the routing rules have the routing path as their only view.
+
 - [Features](#features)
-- [sing-box core](#sing-box-core)
+- [The core](#the-core)
 - [Where data is kept](#where-data-is-kept)
 - [FAQ](#faq)
 - [What each version added](#what-each-version-added)
@@ -61,21 +63,20 @@
 - **Settings search**: top left of the settings page (Ctrl+F)
 - **Languages**: Simplified Chinese, Traditional Chinese, English
 
-## sing-box core
+## The core
 
-`core/sing-box.exe` is built **without modification** from the official source, with only what NextBox uses:
+`core/NextBoxCore.exe` is built from the source of [NextBox-core](https://github.com/Efah-Dev/NextBox-core), a modified sing-box: the configuration
+format is sing-box's, with only the protocols and options NextBox needs added. It is not affiliated with the sing-box project.
 
 | | |
 |---|---|
-| Version | **sing-box 1.14.9**, `stable` branch (tag [`v1.14.9`](https://github.com/SagerNet/sing-box/tree/v1.14.9)) |
-| Toolchain | Go 1.27.3, `windows/amd64`, CGO off |
-| Build tags | `with_gvisor, with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
+| Version | **NextBox-core 1.0.2**, based on sing-box 1.15.0-beta.1 |
+| Build tags | `with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
 
-Compared with the official Windows build, Tailscale, cloudflared, OpenVPN / OpenConnect, USB/IP, ACME and the CCM / OCM services are left out; every protocol NextBox supports is in.
-`libcronet.dll` comes from [cronet-go](https://github.com/SagerNet/cronet-go) at the version the sing-box source pins.
+What it adds to sing-box (VLESS encryption, XHTTP, mieru, Juicity, TrustTunnel, WARP over MASQUE, and two DNS options), and how far each
+is verified, is in [NextBox-core's README](https://github.com/Efah-Dev/NextBox-core/blob/main/README_EN.md). `libcronet.dll` is the network library NaiveProxy needs.
 
-NextBox writes sing-box **1.12+** configs, so the core in `core/` can be replaced with a newer official one (together with `libcronet.dll` for NaiveProxy).
-With service mode installed, click *Update service* in *Settings → TUN mode* afterwards.
+The configuration NextBox writes uses options of NextBox-core: the core in `core/` cannot be replaced by the official sing-box.
 
 ## Where data is kept
 
@@ -129,12 +130,13 @@ Switching to another group, editing a node or changing settings such as the rout
 
 **Tailscale / ZeroTier devices unreachable in TUN mode?** Add their ranges in *Settings → TUN mode → TUN exclusions* (Tailscale: `100.64.0.0/10`) or *Add from adapter*.
 
-**Nodes skipped on import?** The message and the log say why. Xray-only features such as XHTTP or VLESS encryption are not supported by sing-box.
+**Nodes skipped on import?** The message and the log say why.
 
 **Port 2030 is taken?** Change the mixed proxy port in *Settings → Proxy ports*.
 
 ## What each version added
 
+- **3.0.0**: the interface rewritten in Qt 6, no WebView2 needed; the core is NextBox-core, adding VLESS encryption, XHTTP, mieru, Juicity, TrustTunnel and WARP over MASQUE; stall monitor, error codes and a diagnostics report, interface size, policy groups in an order of your own, node search by several terms, a backup remote DNS
 - **2.7.0**: fixed nodes in policy groups, LAN sharing, WebDAV backups, daily local backups, outbound adapters for nodes, single services in scenes, the search and window size kept, sing-box 1.14.9
 - **2.6.0**: smart resolve, the DNS query path, tests and sorting on policy group cards, copying logs, in-app updates, unlock check, WARP nodes, Snell, rules to a single node, ad-blocking lists, home page cards, node domain DNS, sing-box 1.14.7
 - **2.5.0**: tray menu, hotkeys, drag-and-drop import, grid view, download speed test, connecting through a policy group, sing-box 1.14.5

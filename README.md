@@ -2,77 +2,147 @@
   <img src="docs/logo.png" width="120" alt="NextBox logo">
 </p>
 
-<h1 align="center">NextBox 3.0 Beta</h1>
+<h1 align="center">NextBox</h1>
 
 <p align="center">
-  NextBox for Windows 的下一个大版本：界面用 Qt 6 重写
+  基于 sing-box 的 Windows 代理客户端
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/版本-3.0.0--beta.1-f472b6" alt="Version">
-  <img src="https://img.shields.io/badge/状态-测试中，尚未发布-f59e0b" alt="Status">
+  <a href="https://github.com/Efah-Dev/NextBox/releases/latest"><img src="https://img.shields.io/github/v/release/Efah-Dev/NextBox?label=Release&color=f472b6" alt="Release"></a>
+  <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
+  <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/Qt-6.12-41CD52" alt="Qt">
-  <img src="https://img.shields.io/badge/sing--box-1.14.9-5B6678" alt="sing-box">
+  <a href="https://github.com/Efah-Dev/NextBox-core"><img src="https://img.shields.io/badge/NextBox--core-1.0.2-5B6678" alt="NextBox-core"></a>
+  <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
 
 <p align="center">
-  <b>简体中文</b> · <a href="README_EN.md">English</a> · <a href="https://github.com/Efah-Dev/NextBox">正式版（main 分支）</a> · <a href="https://nextbox.efah.dev/">官网</a> · <a href="https://t.me/nextboxofficial">Telegram 频道</a>
+  <b>简体中文</b> · <a href="README_EN.md">English</a> · <a href="https://nextbox.efah.dev/">官网</a> · <a href="https://t.me/nextboxofficial">Telegram 频道</a> · <a href="https://github.com/Efah-Dev/NextBox/releases/latest">下载</a> · <a href="https://github.com/Efah-Dev/NextBox-Android">Android 版</a> · <a href="FEATURES.md">功能与常见问题</a>
 </p>
 
-> **这是测试分支。** 这里是 NextBox 3.0 的开发代码，还没有发布安装包。
-> 日常使用请下载[正式版](https://github.com/Efah-Dev/NextBox/releases/latest)，它的代码和说明在 [main 分支](https://github.com/Efah-Dev/NextBox)。
-
 <p align="center">
-  <img src="docs/beta/home.png" width="49%" alt="启动页">
-  <img src="docs/beta/nodes.png" width="49%" alt="节点页">
+  <img src="docs/screens/home.png" width="49%" alt="启动页">
+  <img src="docs/screens/nodes.png" width="49%" alt="节点页">
 </p>
 <p align="center">
-  <img src="docs/beta/settings.png" width="49%" alt="分流规则">
-  <img src="docs/beta/dark.png" width="49%" alt="深色主题">
+  <img src="docs/screens/route.png" width="49%" alt="分流规则">
+  <img src="docs/screens/dark.png" width="49%" alt="深色主题">
 </p>
 
 <p align="center"><sub>截图中的节点、地址和流量均为示例数据。</sub></p>
 
-## 与 2.7 的区别
+NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形客户端，从已经停更的
+[NekoBox for PC（nekoray）](https://github.com/MatsuriDayo/nekoray) 发展而来，界面全部重做。
+分流规则按顺序排成一条路径，每个连接走到哪一步、为什么，都能直接看到。
+规则、备份和分享与 [NextBox for Android](https://github.com/Efah-Dev/NextBox-Android) 通用。
 
-2.7 的界面是 Wails + Vue，运行在 WebView2 里。3.0 把界面换成了 Qt 6 / QML，程序拆成两个进程：
+> NextBox 是独立项目，与 SagerNet / sing-box 以及 MatsuriDayo / nekoray 没有隶属或背书关系。
 
-| | 2.7（main 分支） | 3.0 Beta（本分支） |
-|---|---|---|
-| 界面 | Vue 3，WebView2 渲染 | Qt Quick（QML），Direct3D 11 渲染 |
-| 进程 | 一个程序加 WebView2 的多个进程 | 主程序 `NextBox.exe`（内核进程）+ 界面进程 `runtime\NextBoxUi.exe` |
-| 界面与功能的连接 | Wails 绑定 | 命名管道上的 JSON 消息（`internal/ipc`） |
-| 关闭到托盘 | 界面常驻 | 界面进程保留，页面全部卸载并交还内存 |
-| 运行环境 | 需要 WebView2 Runtime | 自带 Qt 运行库，不依赖 WebView2 |
+## 3.0 与 2.x
 
-功能与 2.7.1 对齐：启动、节点、连接、日志、分区设置、托盘菜单、分组代理、链式代理、路由路径与规则集、DNS、备份（文件 / WebDAV / 局域网）、应用内更新、全局快捷键、诊断。分流规则只保留「路由路径」一种视图，2.7 的卡片视图和文本模式没有移植。
+NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 
-Go 部分与 main 分支共用同一套代码（订阅解析、配置生成、内核管理、服务模式等）。除界面重写外，3.0 新增：
+- **界面**换成 Qt 6，自带运行库，不再需要 WebView2。
+- **内核**换成 [NextBox-core](https://github.com/Efah-Dev/NextBox-core)：在 sing-box 的基础上增加了 VLESS 加密、XHTTP 传输、mieru、Juicity、TrustTunnel、WARP over MASQUE（各项的验证情况见 NextBox-core 的说明）。
+- **3.0 必须作为新程序安装**，不能把文件解压覆盖到 2.x 的文件夹里。2.x 的节点和设置可以带过来，见[下载安装](#下载安装)。
 
-- 连接失败的错误码与对应的处理建议
-- 诊断报告导出
-- 透明玻璃材质（可关闭）
+2.x（WebView2 界面）的代码在 [`2.x` 分支](https://github.com/Efah-Dev/NextBox/tree/2.x)，最后一个版本是 [v2.7.3](https://github.com/Efah-Dev/NextBox/releases/tag/v2.7.3)，不再更新。
 
-## 目前状态
+## 功能
 
-- 全部页面在示例数据下通过了自动检查；接入真实内核的检查覆盖了主要页面。
-- 尚未在多种显卡、缩放比例和刷新率下充分验证，文字渲染和动画流畅度可能因设备而异。
-- 界面字体为 Noto Sans SC：Windows 11 自带，其他系统使用安装包里附带的一份。
-- 测试版使用独立的 NextBox 服务，可与正式版同时安装；数据保存在程序目录下的 `config` 文件夹，与正式版互不影响。
+**分流**
+
+- **路由路径**：屏蔽广告、常用场景、规则和规则集按顺序排成一条路径，拖动即可调整
+- **试一试**：输入网址或 IP，路径上标出它停在哪一步、为什么
+- **常用场景**：AI 服务、流媒体、游戏下载、绕过中国大陆一键开启；AI 服务和流媒体可以只选其中几个服务
+- **规则集**：把域名、IP、程序、网站分类、IP 归属地和网上的规则集归到一起，统一指定去向
+- **灵活的去向**：每一步都可以选直连、代理、屏蔽、分组代理或单个节点
+- **绕过中国大陆**：内置国内规则，无需下载；默认「智能解析」，国内网站连到最近的 CDN，境外网站经代理解析，不怕 DNS 污染
+- **屏蔽广告**：内置规则，也可以换用 anti-AD、AdRules 等第三方列表，每天自动更新
+
+**分组代理**
+
+- 按地区、名称关键词或手动挑选把节点组成分组，让不同网站走不同分组，也可以直接用一个分组连接
+- 四种选择方式：延迟最低、下载最快、按顺序（前面的节点恢复后自动换回）、手动选择
+- 自动选择的分组也能固定一个节点；分组可以拖动排序
+- 按间隔或每天定时测试，换网络后马上重测
+
+**订阅与节点**
+
+- 支持 Base64、Clash、sing-box 格式的订阅；Clash 订阅的分组、规则和 DNS 可以一起转换，随订阅更新
+- 支持 Shadowsocks、VMess、VLESS（Reality、加密）、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、WireGuard、mieru、Juicity、TrustTunnel 等协议，XHTTP 传输，以及链式代理；一键生成 Cloudflare WARP 节点
+- 延迟测试、下载测速、解锁检测（Netflix、Disney+、YouTube Premium、ChatGPT、Gemini、TikTok）
+- 节点前显示国旗；搜索支持多个关键字和地区；列表和网格两种视图，拖动或按延迟、速度、地区排序
+- 订阅专属 DNS、节点域名 DNS 和 DNS 复写，应对要求用自己 DNS 解析节点的机场
+- 节点可以指定出站网卡，适合电脑接了多条宽带
+
+**连接**
+
+- 系统代理和 TUN；装上服务模式后，开 TUN 不再需要管理员身份
+- 同一分组内切换节点不断开已有连接
+- 启动页显示落地 IP、地区、所属网络（ASN）、解锁情况和分流去向
+- 连接页列出每个连接命中的规则和出口节点，右键就能把它加入规则
+- 断流监控：连接中断时记录经过，区分是节点、内核还是配置的问题
+- 托盘菜单快速切换节点、分组和路由模式；全局快捷键
+
+**备份与同步**
+
+- 密码加密的备份，和 Android 版互相导入
+- WebDAV 备份：立即备份、从云端恢复，或在改动后、每天自动备份
+- 本机自动备份
+- 局域网分享：电脑和手机在同一网络里直接传配置，用配对码确认，内容加密
+- 本地保存的节点和订阅可以加密
+
+**其他**
+
+- 应用内更新：下载、校验、替换文件
+- 浅色 / 深色主题、自定义主题色、双色主题、背景图片、透明玻璃材质；界面大小可调
+- 连接失败时给出错误码和处理建议；可以导出诊断报告
+- 简体中文、繁體中文、English
+
+更多说明和常见问题见 [功能与常见问题](FEATURES.md)，每个版本的更新内容见 [Releases](https://github.com/Efah-Dev/NextBox/releases)。
+
+## 下载安装
+
+在 [Releases](https://github.com/Efah-Dev/NextBox/releases/latest) 下载 `NextBox-v<版本>-windows-x64.zip`。需要 64 位 Windows 10 / 11。
+
+1. 解压到一个有写入权限的**新文件夹**，比如 `D:\Apps\NextBox`。NextBox 是便携版，数据就放在程序旁边的 `config` 文件夹里，所以别放进 `C:\Program Files`。
+2. 运行 `NextBox.exe`。程序没有代码签名，SmartScreen 拦下时点「更多信息 → 仍要运行」。
+3. 以后升级：在「设置 → 关于」里检查更新，下载后自动替换。
+
+**从 2.x 过来**：不要把 3.0 解压到 2.x 的文件夹里。在 2.x 的「设置 → 数据与备份」导出备份，再到 3.0 的「设置 → 备份与安全」导入，节点、分组代理、规则和设置就都过来了；也可以把 2.x 文件夹里的 `config` 文件夹整个复制到 3.0 的文件夹里。装过 2.x 服务模式的，3.0 启动后会提示更新服务，点一下即可。
+
+## 上手
+
+1. 在「节点」页添加订阅，或者复制分享链接后按 Ctrl+V。
+2. 点一个节点选中它，可以先测一下延迟。
+3. 回到「启动」页点「连接」，系统代理会自动设置好。
+4. 关掉窗口后 NextBox 留在托盘，右键图标可以快速切换；选「退出」才会真正关闭。
+
+## 交流
+
+- Telegram 频道：[t.me/nextboxofficial](https://t.me/nextboxofficial)，发布新版本和使用说明
+- 遇到问题或有建议，请提 [Issue](https://github.com/Efah-Dev/NextBox/issues)
+
+## 内核
+
+发布包里的 `core/NextBoxCore.exe` 由 [NextBox-core](https://github.com/Efah-Dev/NextBox-core) 的源码编译。NextBox-core 是 sing-box 的修改版，
+配置格式与 sing-box 相同，只增加 NextBox 需要的协议和选项；它和 sing-box 项目没有隶属关系。`libcronet.dll` 是 NaiveProxy 需要的网络库。
 
 ## 从源码编译
 
 需要 [Go](https://go.dev/dl/) 1.25+、Qt 6.12（MinGW 64-bit，含 CMake 与 Ninja，默认安装在 `C:\Qt`）和 Git Bash。`ui/tools` 下的脚本需要 [Node.js](https://nodejs.org/)，只在修改翻译、图标或设置项时才用得到。
 
 ```bash
-git clone -b beta https://github.com/Efah-Dev/NextBox.git
+git clone https://github.com/Efah-Dev/NextBox.git
+git clone https://github.com/Efah-Dev/NextBox-core.git                # 内核源码，放在 NextBox 旁边
 cd NextBox
-powershell -ExecutionPolicy Bypass -File scripts/build-core.ps1      # sing-box 内核 → build/bin/core，读取 ../sing-box-stable 的源码
+powershell -ExecutionPolicy Bypass -File scripts/build-core.ps1      # 代理内核 → build/bin/core，读取 ../NextBox-core
 powershell -ExecutionPolicy Bypass -File scripts/build-service.ps1   # 服务模式用的 NextBoxService.exe
 bash ui/build.sh                                                     # 界面 → ui/build
-bash ui/package.sh                                                   # 内核进程 + 界面 + Qt 运行库 → ui/dist，可直接运行
+bash ui/package.sh                                                   # 主程序 + 界面 + Qt 运行库 → ui/dist，可直接运行
 go test ./...
 ```
 
@@ -87,22 +157,23 @@ bash ui/run.sh --mock --dark --page nodes
 <summary>目录结构</summary>
 
 ```
-cmd/nextbox-core/        NextBox.exe（内核进程）：应用的全部功能，启动界面并通过命名管道向它提供接口
-cmd/nextbox-ctl/         命令行调用内核进程接口（调试用）
+cmd/nextbox-core/        NextBox.exe（主程序）：应用的全部功能，启动界面并通过命名管道向它提供接口
+cmd/nextbox-ctl/         命令行调用主程序的接口（调试用）
 cmd/genapi/              从 Go 源码生成 ui/qml/Api.qml
 cmd/nextbox-service/     NextBoxService.exe（服务模式）
 internal/
-  app/       应用逻辑；shell.go 隔离窗口实现，core.go 是内核进程一侧，errcode.go 是错误码
+  app/       应用逻辑
   ipc/       命名管道协议：JSON 消息、方法分发、事件
-  diag/      诊断报告
-  clash/ config/ store/ link/ sub/ core/ geo/ vault/ service/ sys/ …   与 main 分支相同
+  config/    生成内核配置
+  store/     节点、分组和设置的保存
+  clash/ link/ sub/ core/ geo/ vault/ service/ sys/ diag/ stall/ …
 ui/
-  app/       C++：启动、内核连接、窗口边框与 Mica、托盘图标、节点列表模型
+  app/       C++：启动、与主程序的连接、窗口边框、托盘图标、节点列表模型
   qml/       界面：controls/ 控件，shell/ 标题栏、托盘菜单和对话框，pages/ 各页面与设置分区
   i18n/      界面文字的英文与繁体中文
   tools/     生成翻译表、设置搜索索引、图标和旗帜的脚本
   build.sh package.sh run.sh
-frontend/                2.7 的 Vue 界面，保留作对照，也是翻译文本的来源
+frontend/                2.x 的 Vue 界面，保留作对照，也是翻译文本的来源
 ```
 
 </details>
@@ -110,7 +181,7 @@ frontend/                2.7 的 Vue 界面，保留作对照，也是翻译文�
 ## 致谢
 
 - [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray)：NextBox 的原项目
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box)：代理内核
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box)：代理内核的基础
 - [Qt](https://www.qt.io/)：界面框架（LGPL-3.0，动态链接）
 - [go-winio](https://github.com/microsoft/go-winio)、[Twemoji](https://github.com/twitter/twemoji)（旗帜图形）
 - 由 Claude（Anthropic）协助开发

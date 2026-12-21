@@ -1,7 +1,7 @@
-# Tests and builds NextBox on GitHub's runners for every push and pull request.
-# The result is NextBox.exe and NextBoxService.exe without the sing-box core:
-# release packages (with the core built from source by scripts/build-core.ps1)
-# are made locally.
+# Tests NextBox on GitHub's runners for every push and pull request, and builds
+# its Go programs: NextBox.exe (the main program) and NextBoxService.exe. The
+# interface (Qt) and the proxy core (NextBox-core) are not built here: release
+# packages are made locally (ui/build.sh, ui/package.sh, scripts/build-core.ps1).
 #
 # The tests that need the core (config check, latency, node switching) skip
 # themselves here, as the core is not built.
@@ -54,16 +54,14 @@ jobs:
         run: go test ./...
 
       - name: Build NextBox.exe
-        run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
-          wails build -s -clean
+        run: go build -trimpath -ldflags "-s -w -H windowsgui" -tags nextbox_core -o build/bin/NextBox.exe ./cmd/nextbox-core
 
       - name: Build NextBoxService.exe
         run: powershell -ExecutionPolicy Bypass -File scripts/build-service.ps1
 
       - uses: actions/upload-artifact@v4
         with:
-          name: NextBox-windows-amd64
+          name: NextBox-windows-x64-programs
           path: |
             build/bin/NextBox.exe
             build/bin/core/NextBoxService.exe

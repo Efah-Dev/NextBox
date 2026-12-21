@@ -2,81 +2,152 @@
   <img src="docs/logo.png" width="120" alt="NextBox logo">
 </p>
 
-<h1 align="center">NextBox 3.0 Beta</h1>
+<h1 align="center">NextBox</h1>
 
 <p align="center">
-  The next major version of NextBox for Windows: the interface rewritten in Qt 6
+  A proxy client for Windows, built on sing-box
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-3.0.0--beta.1-f472b6" alt="Version">
-  <img src="https://img.shields.io/badge/status-in%20testing%2C%20not%20released-f59e0b" alt="Status">
+  <a href="https://github.com/Efah-Dev/NextBox/releases/latest"><img src="https://img.shields.io/github/v/release/Efah-Dev/NextBox?label=Release&color=f472b6" alt="Release"></a>
+  <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
+  <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <img src="https://img.shields.io/badge/Qt-6.12-41CD52" alt="Qt">
-  <img src="https://img.shields.io/badge/sing--box-1.14.9-5B6678" alt="sing-box">
+  <a href="https://github.com/Efah-Dev/NextBox-core"><img src="https://img.shields.io/badge/NextBox--core-1.0.2-5B6678" alt="NextBox-core"></a>
+  <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://github.com/Efah-Dev/NextBox">Stable version (main branch)</a> · <a href="https://nextbox.efah.dev/">Website</a> · <a href="https://t.me/nextboxofficial">Telegram channel</a>
+  <a href="README.md">简体中文</a> · <b>English</b> · <a href="https://nextbox.efah.dev/">Website</a> · <a href="https://t.me/nextboxofficial">Telegram</a> · <a href="https://github.com/Efah-Dev/NextBox/releases/latest">Download</a> · <a href="https://github.com/Efah-Dev/NextBox-Android">Android</a> · <a href="FEATURES_EN.md">Features &amp; FAQ</a>
 </p>
 
-> **This is the testing branch.** It holds the code of NextBox 3.0 as it is being developed; no package has been released from it.
-> For everyday use, download the [stable version](https://github.com/Efah-Dev/NextBox/releases/latest). Its code and documentation are on the [main branch](https://github.com/Efah-Dev/NextBox).
-
 <p align="center">
-  <img src="docs/beta/home.png" width="49%" alt="Home">
-  <img src="docs/beta/nodes.png" width="49%" alt="Nodes">
+  <img src="docs/screens/home.png" width="49%" alt="Home">
+  <img src="docs/screens/nodes.png" width="49%" alt="Nodes">
 </p>
 <p align="center">
-  <img src="docs/beta/settings.png" width="49%" alt="Routing rules">
-  <img src="docs/beta/dark.png" width="49%" alt="Dark theme">
+  <img src="docs/screens/route.png" width="49%" alt="Routing rules">
+  <img src="docs/screens/dark.png" width="49%" alt="Dark theme">
 </p>
 
 <p align="center"><sub>The nodes, addresses and traffic in the screenshots are sample data.</sub></p>
 
-## What is different from 2.7
+NextBox is a graphical client for [sing-box](https://github.com/SagerNet/sing-box) on Windows. It grew out of the
+discontinued [NekoBox for PC (nekoray)](https://github.com/MatsuriDayo/nekoray), with an interface made anew.
+Routing rules are laid out as one path in order, so you can see which step a connection stops at, and why.
+Rules, backups and sharing work with [NextBox for Android](https://github.com/Efah-Dev/NextBox-Android).
 
-The interface of 2.7 is Wails + Vue, running in WebView2. In 3.0 the interface is Qt 6 / QML and the program is two processes:
+> NextBox is an independent project. It is not affiliated with or endorsed by SagerNet / sing-box or MatsuriDayo / nekoray.
 
-| | 2.7 (main branch) | 3.0 Beta (this branch) |
-|---|---|---|
-| Interface | Vue 3, drawn by WebView2 | Qt Quick (QML), drawn with Direct3D 11 |
-| Processes | One program plus WebView2's processes | The program `NextBox.exe` (the core process) + the interface `runtime\NextBoxUi.exe` |
-| Between the two | Wails bindings | JSON messages over a named pipe (`internal/ipc`) |
-| Closed to the tray | The interface stays loaded | The interface process stays, its pages are unloaded and their memory given back |
-| Needs | WebView2 Runtime | Nothing: the Qt libraries come with it |
+## 3.0 and 2.x
 
-It does what 2.7.1 does: home, nodes, connections, logs, the settings in sections, the tray menu, policy groups, chain proxies, the routing path with rule sets, DNS, backups (file / WebDAV / LAN), in-app updates, global hotkeys, diagnostics. Of the routing rules only the path view exists; the card view and the text mode of 2.7 were not carried over.
+NextBox 3.0 is a rewrite, and the `main` branch of this repository starts with it:
 
-The Go code is shared with the main branch (subscriptions, config generation, running the core, service mode and so on). Besides the new interface, 3.0 adds:
+- **The interface** is Qt 6 with its own runtime files; WebView2 is no longer needed.
+- **The core** is [NextBox-core](https://github.com/Efah-Dev/NextBox-core): sing-box plus VLESS encryption, the XHTTP transport, mieru, Juicity, TrustTunnel and WARP over MASQUE (how far each is verified is in NextBox-core's README).
+- **3.0 must be installed as a new program**, never by extracting it over a 2.x folder. The nodes and settings of 2.x can be brought along, see [Download and install](#download-and-install).
 
-- Error codes for a failed connection, each with what to do about it
-- A diagnostics report that can be exported
-- A clear glass material (can be turned off)
+The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github.com/Efah-Dev/NextBox/tree/2.x). Its last version is [v2.7.3](https://github.com/Efah-Dev/NextBox/releases/tag/v2.7.3); it is no longer updated.
 
-## Where it stands
+## Features
 
-- Every page passes the automated checks with sample data; the main pages were also checked against a real core.
-- Not yet tried widely across graphics cards, scale factors and refresh rates: text rendering and the smoothness of animations may differ from one machine to another.
-- The interface's font is Noto Sans SC: Windows 11 has it, elsewhere the copy that comes with the package is used.
-- The Beta has a NextBox service of its own and can be installed beside the stable version. Its data is in the `config` folder next to the program, apart from the stable version's.
+**Routing**
+
+- **Routing path**: ad blocking, common scenes, rules and rule sets form one path in order; drag to rearrange
+- **Try it**: type an address or an IP and the path shows the step it stops at, and why
+- **Common scenes**: AI services, streaming, game downloads and bypassing mainland China at a switch; AI services and streaming can be limited to chosen services
+- **Rule sets**: domains, IPs, programs, site categories, IP regions and rule sets from the web gathered under one target
+- **Any target**: every step can go direct, to the proxy, be blocked, or go to a policy group or a single node
+- **Bypass mainland China**: built-in rules, nothing to download; the default "smart resolve" connects Chinese sites to the nearest CDN and resolves foreign sites through the proxy
+- **Ad blocking**: built-in rules, or third-party lists such as anti-AD and AdRules, updated daily
+
+**Policy groups**
+
+- Group nodes by region, by keywords in their names or by hand; send different sites to different groups, or connect with a group directly
+- Four ways to choose: lowest latency, fastest download, in order (going back when an earlier node recovers), by hand
+- An automatic group can be held at one node; groups can be dragged into an order of your own
+- Tests at an interval or at set times of the day, and again right after the network changes
+
+**Subscriptions and nodes**
+
+- Base64, Clash and sing-box subscriptions; a Clash subscription's groups, rules and DNS can be converted along and follow its updates
+- Shadowsocks, VMess, VLESS (Reality, encryption), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell, WireGuard, mieru, Juicity, TrustTunnel and more, the XHTTP transport, and chain proxies; a Cloudflare WARP node at one click
+- Latency tests, download tests, unlock checks (Netflix, Disney+, YouTube Premium, ChatGPT, Gemini, TikTok)
+- Flags before the nodes; search by several terms and by region; list and grid views, sorted by dragging or by latency, speed or region
+- A subscription's own DNS, a DNS for node addresses and DNS overrides, for providers whose nodes need their own DNS
+- A node can be bound to a network adapter, for computers with more than one line
+
+**Connection**
+
+- System proxy and TUN; with the service installed, TUN needs no administrator rights
+- Switching nodes within a group keeps existing connections
+- The home page shows the exit IP, its region and network (ASN), unlock results and where traffic goes
+- The connections page shows the rule and the exit node of every connection; a right click adds it to the rules
+- Stall monitor: when the connection stalls it records what happened and tells node, core and configuration apart
+- A tray menu for nodes, groups and the routing mode; global hotkeys
+
+**Backup and sync**
+
+- Password-protected backups, interchangeable with the Android app
+- WebDAV backup: now, restore from the cloud, or automatically after changes and daily
+- Automatic local backups
+- LAN sharing: send the configuration between computer and phone on the same network, confirmed by a pairing code, encrypted
+- Nodes and subscriptions can be stored encrypted
+
+**More**
+
+- In-app updates: download, verify, replace
+- Light and dark themes, custom and two-colour accents, a background picture, translucent glass; the interface size can be changed
+- Error codes with advice when connecting fails; a diagnostics report can be exported
+- 简体中文, 繁體中文, English
+
+More in [Features & FAQ](FEATURES_EN.md); what each version changed is in [Releases](https://github.com/Efah-Dev/NextBox/releases).
+
+## Download and install
+
+Download `NextBox-v<version>-windows-x64.zip` from [Releases](https://github.com/Efah-Dev/NextBox/releases/latest). 64-bit Windows 10 / 11 is required.
+
+1. Extract it to a **new folder** you can write to, such as `D:\Apps\NextBox`. NextBox is portable and keeps its data in the `config` folder beside the program, so do not put it in `C:\Program Files`.
+2. Run `NextBox.exe`. The program is not code-signed: when SmartScreen stops it, choose "More info → Run anyway".
+3. Later updates: check in Settings → About; the download replaces the files by itself.
+
+**Coming from 2.x**: do not extract 3.0 into the 2.x folder. Export a backup in 2.x (Settings → Data & backup) and import it in 3.0 (Settings → Backup & security): nodes, policy groups, rules and settings come along. Copying the whole `config` folder from the 2.x folder into the 3.0 folder works as well. If the 2.x service is installed, 3.0 asks to update it when it starts.
+
+## Getting started
+
+1. Add a subscription on the Nodes page, or copy a share link and press Ctrl+V.
+2. Click a node to select it; test its latency first if you like.
+3. Go back to Home and click Connect; the system proxy is set for you.
+4. Closing the window leaves NextBox in the tray, where a right click switches quickly; Quit closes it for good.
+
+## Community
+
+- Telegram channel: [t.me/nextboxofficial](https://t.me/nextboxofficial), for new versions and how-tos
+- Problems and suggestions: open an [issue](https://github.com/Efah-Dev/NextBox/issues)
+
+## The core
+
+`core/NextBoxCore.exe` in the package is built from the source of [NextBox-core](https://github.com/Efah-Dev/NextBox-core), a modified sing-box:
+the configuration format is sing-box's, with only the protocols and options NextBox needs added. It is not affiliated with the sing-box project.
+`libcronet.dll` is the network library NaiveProxy needs.
 
 ## Building from source
 
-Needs [Go](https://go.dev/dl/) 1.25+, Qt 6.12 (MinGW 64-bit, with CMake and Ninja, installed in `C:\Qt` by default) and Git Bash. The scripts in `ui/tools` need [Node.js](https://nodejs.org/); they are only used when translations, icons or settings change.
+You need [Go](https://go.dev/dl/) 1.25+, Qt 6.12 (MinGW 64-bit, with CMake and Ninja, installed in `C:\Qt` by default) and Git Bash. The scripts under `ui/tools` need [Node.js](https://nodejs.org/), and only when translations, icons or settings change.
 
 ```bash
-git clone -b beta https://github.com/Efah-Dev/NextBox.git
+git clone https://github.com/Efah-Dev/NextBox.git
+git clone https://github.com/Efah-Dev/NextBox-core.git                # the core's source, beside NextBox
 cd NextBox
-powershell -ExecutionPolicy Bypass -File scripts/build-core.ps1      # the sing-box core → build/bin/core, from the source in ../sing-box-stable
-powershell -ExecutionPolicy Bypass -File scripts/build-service.ps1   # NextBoxService.exe for service mode
+powershell -ExecutionPolicy Bypass -File scripts/build-core.ps1      # the proxy core → build/bin/core, from ../NextBox-core
+powershell -ExecutionPolicy Bypass -File scripts/build-service.ps1   # NextBoxService.exe for the service mode
 bash ui/build.sh                                                     # the interface → ui/build
-bash ui/package.sh                                                   # core process + interface + Qt libraries → ui/dist, ready to run
+bash ui/package.sh                                                   # main program + interface + Qt runtime → ui/dist, ready to run
 go test ./...
 ```
 
-The interface alone, without a core:
+The interface alone, without the core:
 
 ```bash
 bash ui/run.sh --mock            # sample data
@@ -87,36 +158,37 @@ bash ui/run.sh --mock --dark --page nodes
 <summary>Layout</summary>
 
 ```
-cmd/nextbox-core/        NextBox.exe (the core process): everything the application does; it starts the interface and serves it over a named pipe
-cmd/nextbox-ctl/         Calls the core process from the command line (for debugging)
-cmd/genapi/              Generates ui/qml/Api.qml from the Go source
+cmd/nextbox-core/        NextBox.exe (the main program): everything the app does; starts the interface and serves it over a named pipe
+cmd/nextbox-ctl/         calls the main program from the command line (for debugging)
+cmd/genapi/              generates ui/qml/Api.qml from the Go source
 cmd/nextbox-service/     NextBoxService.exe (service mode)
 internal/
-  app/       The application; shell.go keeps the window implementation apart, core.go is the core process's side, errcode.go the error codes
-  ipc/       The named pipe protocol: JSON messages, method dispatch, events
-  diag/      The diagnostics report
-  clash/ config/ store/ link/ sub/ core/ geo/ vault/ service/ sys/ …   as on the main branch
+  app/       the application
+  ipc/       the named-pipe protocol: JSON messages, methods, events
+  config/    builds the core's configuration
+  store/     nodes, groups and settings on disk
+  clash/ link/ sub/ core/ geo/ vault/ service/ sys/ diag/ stall/ …
 ui/
-  app/       C++: start-up, the connection to the core, the window frame and Mica, the tray icon, the node list model
-  qml/       The interface: controls/, shell/ (title bar, tray menu, dialogs), pages/ (the pages and the settings sections)
-  i18n/      English and Traditional Chinese for the interface's texts
-  tools/     Scripts that generate the translation table, the settings search index, icons and flags
+  app/       C++: start-up, the connection to the main program, window frame, tray icon, node list model
+  qml/       the interface: controls/, shell/ (title bar, tray menu, dialogs), pages/ (pages and settings sections)
+  i18n/      English and Traditional Chinese texts
+  tools/     scripts for translation tables, the settings search index, icons and flags
   build.sh package.sh run.sh
-frontend/                The Vue interface of 2.7, kept for reference and as the source of the translations
+frontend/                the Vue interface of 2.x, kept for reference and as the source of translations
 ```
 
 </details>
 
 ## Credits
 
-- [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray): the project NextBox comes from
-- [SagerNet/sing-box](https://github.com/SagerNet/sing-box): the proxy core
-- [Qt](https://www.qt.io/): the interface framework (LGPL-3.0, linked dynamically)
-- [go-winio](https://github.com/microsoft/go-winio), [Twemoji](https://github.com/twitter/twemoji) (flag artwork)
+- [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray): the project NextBox came from
+- [SagerNet/sing-box](https://github.com/SagerNet/sing-box): the base of the proxy core
+- [Qt](https://www.qt.io/): the interface framework (LGPL-3.0, dynamically linked)
+- [go-winio](https://github.com/microsoft/go-winio), [Twemoji](https://github.com/twitter/twemoji) (flags)
 - Developed with the help of Claude (Anthropic)
 
-The licenses of the components are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licences of the components are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Use it within the laws of your country or region.
+[GPL-3.0-or-later](LICENSE). Use it in line with the laws of your country or region.
