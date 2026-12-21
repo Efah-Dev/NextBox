@@ -38,6 +38,12 @@ class AppInfo : public QObject {
     // the refresh rate of the primary screen, which may not be the window's
     Q_PROPERTY(double primaryHz READ primaryHz NOTIFY sampled)
     Q_PROPERTY(int sampledFrames READ sampledFrames NOTIFY sampled)
+    // 界面大小 (设置 → 外观): the size the interface runs at in percent (on top of Windows'
+    // own scaling), the largest this screen has room for, and the one that was chosen and
+    // applies the next time the interface opens (reopen)
+    Q_PROPERTY(int uiScale READ uiScale CONSTANT)
+    Q_PROPERTY(int uiScaleMax READ uiScaleMax CONSTANT)
+    Q_PROPERTY(int uiScaleWanted READ uiScaleWanted NOTIFY uiScaleWantedChanged)
 
 public:
     static AppInfo *instance();
@@ -55,6 +61,18 @@ public:
     double primaryHz() const;
     int dropped() const { return m_dropped; }
     int sampledFrames() const { return m_count; }
+    // read before Qt starts (main.cpp): the file the size is kept in, what the screen fits, the size in use
+    static QString scaleFile(const QString &installDir);
+    static int scaleMax();
+    static int scaleFor(const QString &installDir, int asked);
+    void setUiScale(const QString &installDir, int active, int largest);
+    int uiScale() const { return m_scale; }
+    int uiScaleMax() const { return m_scaleMax; }
+    int uiScaleWanted() const { return m_scaleWanted; }
+    Q_INVOKABLE void wantUiScale(int percent);
+    // Opens the interface again with args and closes this one: the size is read when it
+    // starts. The core, and with it the connection, is another process and stays.
+    Q_INVOKABLE void reopen(const QStringList &args);
     // What a run of the interface that ended badly left (main.cpp writes it), once: "" when nothing.
     Q_INVOKABLE QString takeCrash();
     static void setCrashFile(const QString &path);
@@ -94,6 +112,7 @@ public:
 
 signals:
     void sampled();
+    void uiScaleWantedChanged();
 
 private:
     explicit AppInfo(QObject *parent = nullptr);
@@ -116,6 +135,8 @@ private:
     QString m_mono;
     QString m_ui;
     bool m_mock = false;
+    QString m_installDir;
+    int m_scale = 100, m_scaleMax = 200, m_scaleWanted = 100;
     double m_weightScale = 1.0;
     QString m_textRendering = QStringLiteral("qt");
     double m_p95 = 0, m_avg = 0, m_private = 0, m_working = 0;

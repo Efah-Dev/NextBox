@@ -175,6 +175,16 @@ func (a *App) SavePolicy(p store.Policy) (store.Policy, error) {
 	return saved, nil
 }
 
+// MovePolicy puts a policy group at another place in the list (from 0).
+// Only the order it is shown in changes: nothing of the connection does.
+func (a *App) MovePolicy(id int64, to int) error {
+	if err := a.store.MovePolicy(id, to); err != nil {
+		return err
+	}
+	a.emitState()
+	return nil
+}
+
 // DeletePolicy removes a policy group; rules, scenes and the last step that
 // used it send their traffic to the selected node instead.
 func (a *App) DeletePolicy(id int64) error {

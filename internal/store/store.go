@@ -736,6 +736,36 @@ func (s *Store) SavePolicy(p Policy) (Policy, error) {
 	return p, s.saveDataLocked()
 }
 
+// MovePolicy puts a policy group at place to (from 0) among the others: the
+// order they are listed in everywhere (the cards, the targets of a rule, the
+// tray menu), and the order a backup carries. A place past the end is the end.
+func (s *Store) MovePolicy(id int64, to int) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from := -1
+	for i, p := range s.data.Policies {
+		if p.ID == id {
+			from = i
+			break
+		}
+	}
+	if from < 0 {
+		return errors.New(i18n.T("分组代理不存在"))
+	}
+	to = max(0, min(to, len(s.data.Policies)-1))
+	if to == from {
+		return nil
+	}
+	p := s.data.Policies[from]
+	rest := append(s.data.Policies[:from:from], s.data.Policies[from+1:]...)
+	list := make([]*Policy, 0, len(rest)+1)
+	list = append(list, rest[:to]...)
+	list = append(list, p)
+	list = append(list, rest[to:]...)
+	s.data.Policies = list
+	return s.saveDataLocked()
+}
+
 func (s *Store) DeletePolicy(id int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

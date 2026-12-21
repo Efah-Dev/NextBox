@@ -295,6 +295,10 @@ QtObject {
     // LocalBackups() → []backups.Local
     function localBackups() { return call("LocalBackups", []) }
 
+    // MovePolicy puts a policy group at another place in the list (from 0).
+    // MovePolicy(id: int64, to: int)
+    function movePolicy(id, to) { return call("MovePolicy", [id, to]) }
+
     // NetworkInterfaces lists the adapters a node can be bound to.
     // NetworkInterfaces() → []config.Interface
     function networkInterfaces() { return call("NetworkInterfaces", []) }

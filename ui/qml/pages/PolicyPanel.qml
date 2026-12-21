@@ -12,6 +12,7 @@ Item {
     function probe(what) {
         if (what === "edit") { editor.edit(null); editor.setMode("speed") }
         else if (what === "test") probeLater.start()
+        else if (what === "drag") { probe("cards"); owner = 0; Session.testing = false; probeDrag.start() }
         else if (what === "cards") {
             var n = (id, name, country, latency) => ({ id: id, name: name, country: country, latency: latency, type: "vless" })
             Session.policies = [
@@ -38,6 +39,9 @@ Item {
         return I18n.t("手动选定的节点")
     }
 
+    // the third card dragged to where the first one is, by the same calls the grip makes
+    Timer { id: probeDrag; interval: 700; onTriggered: { root.dragStart(Session.policies[2], 2); later2.start() } }
+    Timer { id: later2; interval: 500; onTriggered: { var top = root.mapToItem(null, 0, 0); root.dragMove(top.x + 300, top.y + 70) } }
     Timer { id: probeLater; interval: 1500; onTriggered: if (Session.policies.length) root.testLatency(Session.policies[0]) }
     // ---- what a card remembers. The list of groups is replaced whenever one of them
     // changes (a test result, a member picked, the connection), and the cards with it:
@@ -95,6 +99,51 @@ Item {
     function pick(p, id, pinned) {
         var done = p.mode === "select" ? Api.selectPolicyNode(p.id, id) : Api.pinPolicyNode(p.id, pinned ? 0 : id)
         done.then(Session.loadPolicies, Session.fail)
+    }
+
+    // ---- the order of the groups: a card is dragged by its grip, or moved from its menu.
+    // While one is dragged every card is closed, so each is one row of the same height
+    // and the place it would go to follows from where the pointer is.
+    property double dragId: 0           // the group being dragged; 0 = none
+    property string dragName: ""
+    property int dragFrom: -1
+    property int dragTo: -1
+    property Item listItem: null        // what the cards lie in
+    property real firstY: 0             // where the first card starts in it
+    readonly property real step: 72     // a closed card and the gap after it
+    property real ghostY: 0             // the dragged card and the line where it would go, in this panel
+    property real lineY: 0
+    function dragStart(p, index) { dragId = p.id; dragName = p.name; dragFrom = index; dragTo = index }
+    function dragMove(sceneX, sceneY) {
+        if (!dragId || !listItem) return
+        var y = listItem.mapFromItem(null, sceneX, sceneY).y
+        dragTo = Math.max(0, Math.min(Session.policies.length - 1, Math.round((y - firstY - 31) / step)))
+        ghostY = root.mapFromItem(null, sceneX, sceneY).y - 31
+        var edge = firstY + (dragTo + (dragTo > dragFrom ? 1 : 0)) * step - 6
+        lineY = root.mapFromItem(listItem, 0, edge).y
+    }
+    function dragEnd() {
+        var id = dragId, from = dragFrom, to = dragTo
+        dragId = 0; dragFrom = -1; dragTo = -1
+        if (id && to >= 0 && to !== from) move(id, to)
+    }
+    function move(id, to) { if (!AppInfo.mock) Api.movePolicy(id, to).then(Session.loadPolicies, Session.fail) }
+    Item {
+        z: 5
+        anchors.fill: parent
+        visible: root.dragId !== 0
+        // where it would go
+        Rectangle { visible: root.dragTo !== root.dragFrom; x: 0; y: root.lineY; width: parent.width; height: 3; radius: 1.5; color: Theme.accent }
+        // the card under the pointer
+        Rectangle {
+            x: 6; y: root.ghostY; width: parent.width - 6; height: 62
+            radius: Theme.radius
+            color: Theme.cardSolid
+            border.width: 1.5; border.color: Theme.accent
+            opacity: 0.94
+            NextboxIcon { x: 10; anchors.verticalCenter: parent.verticalCenter; name: "grip"; size: 14; color: Theme.accent }
+            NextboxText { x: 36; anchors.verticalCenter: parent.verticalCenter; text: root.dragName; font.weight: Font.Bold; font.pixelSize: Theme.fsTitle }
+        }
     }
 
     Item {
@@ -181,9 +230,14 @@ Item {
             Rectangle {
                 id: card
                 required property var modelData
+                required property int index
                 readonly property double pid: modelData.id
                 readonly property bool used: Session.selectedPolicy === pid
-                readonly property bool open: root.isOpen(pid, used)
+                readonly property bool open: root.dragId === 0 && root.isOpen(pid, used)
+                function place() { if (index === 0) { root.listItem = parent; root.firstY = y } }
+                Component.onCompleted: place()
+                onYChanged: place()
+                opacity: root.dragId === pid ? 0.4 : 1
                 readonly property bool auto: modelData.mode !== "select"
                 // an automatic group held at one member (固定): its tests go on, it does not switch
                 readonly property bool hasPin: auto && !!modelData.pinned && modelData.nodes.some(n => n.id === modelData.pinned)
@@ -212,7 +266,27 @@ Item {
                     id: head
                     width: parent.width; height: 62
                     TapHandler { onTapped: root.setOpen(card.pid, !card.open) }
-                    NextboxIcon { id: twist; x: 14; anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 13; color: Theme.text3; rotation: card.open ? 90 : 0; Behavior on rotation { NumberAnimation { duration: Motion.base } } }
+                    // the grip: press and drag to put the group somewhere else in the list
+                    Item {
+                        id: grip
+                        visible: Session.policies.length > 1
+                        x: 2; width: 22; height: parent.height
+                        Accessible.role: Accessible.Button
+                        Accessible.name: I18n.t("拖动调整顺序")
+                        NextboxIcon { anchors.centerIn: parent; name: "grip"; size: 14; color: gripHover.hovered || gripDrag.active ? Theme.accent : Theme.text3 }
+                        HoverHandler { id: gripHover; cursorShape: gripDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+                        DragHandler {
+                            id: gripDrag
+                            target: null
+                            dragThreshold: 3
+                            onActiveChanged: {
+                                if (active) { root.dragStart(card.modelData, card.index); root.dragMove(centroid.scenePosition.x, centroid.scenePosition.y) }
+                                else root.dragEnd()
+                            }
+                            onCentroidChanged: if (active) root.dragMove(centroid.scenePosition.x, centroid.scenePosition.y)
+                        }
+                    }
+                    NextboxIcon { id: twist; x: grip.visible ? 28 : 14; anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 13; color: Theme.text3; rotation: card.open ? 90 : 0; Behavior on rotation { NumberAnimation { duration: Motion.base } } }
                     Column {
                         anchors { left: twist.right; leftMargin: 10; right: buttons.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
                         spacing: 2
@@ -239,7 +313,7 @@ Item {
                         NextboxButton { visible: card.hasPin; small: true; text: I18n.t("恢复自动"); onClicked: Api.pinPolicyNode(card.pid, 0).then(Session.loadPolicies, Session.fail) }
                         NextboxButton { small: true; kind: card.used ? "normal" : "primary"; text: card.used ? I18n.t("停止使用") : I18n.t("用它连接"); enabled: card.modelData.nodes.length > 0; onClicked: Session.usePolicy(card.used ? 0 : card.pid) }
                         NextboxButton { small: true; icon: "edit"; Accessible.name: I18n.t("编辑"); onClicked: editor.edit(card.modelData) }
-                        NextboxButton { id: moreButton; small: true; icon: "more"; Accessible.name: I18n.t("更多"); onClicked: { cardMenu.target = card.modelData; cardMenu.openAt(moreButton, moreButton.width - cardMenu.width, moreButton.height + 4) } }
+                        NextboxButton { id: moreButton; small: true; icon: "more"; Accessible.name: I18n.t("更多"); onClicked: { cardMenu.target = card.modelData; cardMenu.at = card.index; cardMenu.openAt(moreButton, moreButton.width - cardMenu.width, moreButton.height + 4) } }
                     }
                 }
                 Column {
@@ -350,7 +424,15 @@ Item {
     NextboxMenu {
         id: cardMenu
         property var target: null
-        items: [{ label: I18n.t("删除分组代理"), icon: "trash", danger: true, run: () => { removeDialog.target = cardMenu.target; removeDialog.open() } }]
+        property int at: 0
+        readonly property int last: Session.policies.length - 1
+        items: [
+            { label: I18n.t("移到最前"), icon: "up", disabled: at <= 0, run: () => root.move(cardMenu.target.id, 0) },
+            { label: I18n.t("上移"), icon: "up", disabled: at <= 0, run: () => root.move(cardMenu.target.id, cardMenu.at - 1) },
+            { label: I18n.t("下移"), icon: "down", disabled: at >= last, run: () => root.move(cardMenu.target.id, cardMenu.at + 1) },
+            { separator: true },
+            { label: I18n.t("删除分组代理"), icon: "trash", danger: true, run: () => { removeDialog.target = cardMenu.target; removeDialog.open() } }
+        ]
     }
 
     // a download test uses traffic: how much at most is said before a large one starts

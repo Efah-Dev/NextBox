@@ -896,5 +896,17 @@
  "测已选的延迟": "Test the ticked: latency",
  "测已选的下载": "Test the ticked: download",
  "测这个分组包含的节点的延迟": "Test the latency of the nodes this group has",
- "测这个分组包含的节点的下载速度": "Test the download speed of the nodes this group has"
+ "测这个分组包含的节点的下载速度": "Test the download speed of the nodes this group has",
+ "拖动调整顺序": "Drag to change the order",
+ "移到最前": "Move to the top",
+ "上移": "Move up",
+ "下移": "Move down",
+ "界面大小": "Interface size",
+ "文字、图标和间距一起放大或缩小，在 Windows 自己的缩放之上再调": "Text, icons and spacing larger or smaller together, on top of Windows' own scaling",
+ "这块屏幕最多放得下 {0}%，更大的没有列出。": "This screen has room for {0}% at most; larger sizes are not listed.",
+ "改成 {0}% 需要重新打开窗口，大约一秒。连接不会断。": "{0}% needs the window to open again, about a second. The connection stays.",
+ "先不改": "Not now",
+ "现在应用": "Apply now",
+ "选择程序": "Choose a program",
+ "程序": "Programs"
 }

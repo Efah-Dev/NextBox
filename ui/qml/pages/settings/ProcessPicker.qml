@@ -51,7 +51,14 @@ NextboxDialog {
         NextboxButton {
             id: browse
             text: I18n.t("浏览…")
-            onClicked: Api.pickProgram().then(function (name) { if (name && root.picked.indexOf(name) < 0 && root.have.indexOf(name.toLowerCase()) < 0) root.picked = root.picked.concat([name]) }, Session.fail)
+            // the file is chosen here, in the interface: the core, which this asked before, has
+            // no window to show a dialog in and answered with a line meant for the log
+            onClicked: {
+                var files = AppInfo.pickFiles(I18n.t("选择程序"), I18n.t("程序") + " (*.exe)|*.exe", false)
+                if (!files || !files.length) return
+                var name = String(files[0]).replace(/^.*[\\/]/, "")
+                if (name && root.picked.indexOf(name) < 0 && root.have.indexOf(name.toLowerCase()) < 0) root.picked = root.picked.concat([name])
+            }
         }
     }
     Rectangle {

@@ -24,6 +24,54 @@ Column {
         }
     }
 
+    // 界面大小: everything larger or smaller. Qt takes the size when the interface starts,
+    // so a change opens the interface again; the core is another process and the connection stays.
+    NextboxCard {
+        id: sizeCard
+        title: I18n.t("界面大小")
+        width: parent.width; height: implicitHeight
+        readonly property var steps: [90, 100, 110, 125, 150]
+        readonly property bool waits: AppInfo.uiScaleWanted !== AppInfo.uiScale
+        Column {
+            width: parent.width
+            NextboxSettingRow {
+                label: I18n.t("界面大小"); last: !sizeCard.waits && AppInfo.uiScaleMax >= 150
+                hint: I18n.t("文字、图标和间距一起放大或缩小，在 Windows 自己的缩放之上再调") + " · Ctrl + / − / 0"
+                NextboxSegmented {
+                    width: 300
+                    value: String(AppInfo.uiScaleWanted)
+                    options: sizeCard.steps.filter(s => s <= 100 || s <= AppInfo.uiScaleMax).map(s => ({ value: String(s), label: s + "%" }))
+                    onChosen: v => AppInfo.wantUiScale(Number(v))
+                }
+            }
+            NextboxText {
+                visible: AppInfo.uiScaleMax < 150
+                width: parent.width; bottomPadding: 10
+                wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint
+                text: I18n.tf("这块屏幕最多放得下 {0}%，更大的没有列出。", AppInfo.uiScaleMax)
+            }
+            Rectangle {
+                visible: sizeCard.waits
+                width: parent.width; height: 52
+                radius: Theme.radiusSm; color: Theme.accentSoft
+                NextboxIcon { id: sizeIcon; x: 14; anchors.verticalCenter: parent.verticalCenter; name: "refresh"; size: 16; color: Theme.accent }
+                NextboxText {
+                    anchors { left: sizeIcon.right; leftMargin: 10; right: sizeButtons.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    text: I18n.tf("改成 {0}% 需要重新打开窗口，大约一秒。连接不会断。", AppInfo.uiScaleWanted)
+                    wrapMode: Text.Wrap; maximumLineCount: 2
+                }
+                Row {
+                    id: sizeButtons
+                    anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                    spacing: 8
+                    NextboxButton { small: true; text: I18n.t("先不改"); onClicked: AppInfo.wantUiScale(AppInfo.uiScale) }
+                    NextboxButton { small: true; kind: "primary"; text: I18n.t("现在应用"); onClicked: Window.window.reopenHere() }
+                }
+            }
+            Item { visible: sizeCard.waits; width: 1; height: 10 }
+        }
+    }
+
     NextboxCard {
         title: I18n.t("材质")
         width: parent.width; height: implicitHeight

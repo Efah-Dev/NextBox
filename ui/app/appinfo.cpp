@@ -11,6 +11,10 @@
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QTimer>
+#include <QCoreApplication>
+#include <QDir>
+#include <QProcess>
+#include <QSettings>
 #include <algorithm>
 #include <vector>
 
@@ -247,6 +251,70 @@ QString AppInfo::pickSave(const QString &title, const QString &filter, const QSt
     if (!GetSaveFileNameW(&o))
         return {};
     return QString::fromWCharArray(buf.data()).replace(u'\\', u'/');
+}
+
+QString AppInfo::scaleFile(const QString &installDir)
+{
+    return installDir + QStringLiteral("/config/interface.ini");
+}
+
+// The largest size at which the smallest window (1080 x 680) still fits the
+// work area of the main screen. Called before Qt starts, when this process
+// sees the screen in Windows' own scaled units.
+int AppInfo::scaleMax()
+{
+    RECT area{};
+    if (!SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0))
+        return 200;
+    const double dpi = GetDpiForSystem() / 96.0;
+    const double w = (area.right - area.left) / dpi, h = (area.bottom - area.top) / dpi;
+    return std::clamp(int(std::min(w / 1080.0, h / 680.0) * 100), 100, 200);
+}
+
+// The size to run at: the one asked for on the command line (0: the saved
+// one), between 80 and 200, and not more than the screen has room for.
+int AppInfo::scaleFor(const QString &installDir, int asked)
+{
+    int scale = asked;
+    if (scale <= 0)
+        scale = QSettings(scaleFile(installDir), QSettings::IniFormat).value(QStringLiteral("scale"), 100).toInt();
+    if (scale < 80 || scale > 200)
+        scale = 100;
+    return scale > 100 ? std::min(scale, scaleMax()) : scale;
+}
+
+void AppInfo::setUiScale(const QString &installDir, int active, int largest)
+{
+    m_installDir = installDir;
+    m_scale = active;
+    m_scaleMax = largest;
+    const int saved = QSettings(scaleFile(installDir), QSettings::IniFormat).value(QStringLiteral("scale"), 100).toInt();
+    m_scaleWanted = saved >= 80 && saved <= 200 ? saved : 100;
+}
+
+void AppInfo::wantUiScale(int percent)
+{
+    percent = std::clamp(percent, 80, 200);
+    if (percent == m_scaleWanted || m_installDir.isEmpty())
+        return;
+    QDir().mkpath(m_installDir + QStringLiteral("/config"));
+    QSettings file(scaleFile(m_installDir), QSettings::IniFormat);
+    if (percent == 100)
+        file.remove(QStringLiteral("scale"));
+    else
+        file.setValue(QStringLiteral("scale"), percent);
+    file.sync();
+    m_scaleWanted = percent;
+    emit uiScaleWantedChanged();
+}
+
+void AppInfo::reopen(const QStringList &args)
+{
+    // the new one waits for this one to be gone (one interface per user)
+    QStringList all{QStringLiteral("--after"), QString::number(QCoreApplication::applicationPid())};
+    all += args;
+    if (QProcess::startDetached(QCoreApplication::applicationFilePath(), all, m_installDir.isEmpty() ? QDir::currentPath() : m_installDir))
+        QCoreApplication::quit();
 }
 
 bool AppInfo::shiftDown() const

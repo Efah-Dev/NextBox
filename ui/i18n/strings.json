@@ -1063,6 +1063,10 @@
   "en": "Allow this account",
   "zh-TW": "允許當前賬戶使用"
  },
+ "先不改": {
+  "en": "Not now",
+  "zh-TW": "先不改"
+ },
  "先到时长或流量上限的一方为准": {
   "en": "Whichever comes first, the time or this amount, ends the download",
   "zh-TW": "先到時長或流量上限的一方為準"
@@ -3003,6 +3007,10 @@
   "en": "Go back to a single node",
   "zh-TW": "改回使用單個節點"
  },
+ "改成 {0}% 需要重新打开窗口，大约一秒。连接不会断。": {
+  "en": "{0}% needs the window to open again, about a second. The connection stays.",
+  "zh-TW": "改成 {0}% 需要重新開啟視窗，大約一秒。連線不會斷。"
+ },
  "改用直连 DNS 解析？": {
   "en": "Use the direct DNS?",
   "zh-TW": "改用直連 DNS 解析？"
@@ -3030,6 +3038,10 @@
  "文字": {
   "en": "Text",
   "zh-TW": "文字"
+ },
+ "文字、图标和间距一起放大或缩小，在 Windows 自己的缩放之上再调": {
+  "en": "Text, icons and spacing larger or smaller together, on top of Windows' own scaling",
+  "zh-TW": "文字、圖示和間距一起放大或縮小，在 Windows 自己的縮放之上再調"
  },
  "文字清晰可读": {
   "en": "Text stays readable",
@@ -4207,6 +4219,10 @@
   "en": "Download it now to check that it works",
   "zh-TW": "現在下載一次，確認能用"
  },
+ "现在应用": {
+  "en": "Apply now",
+  "zh-TW": "現在應用"
+ },
  "现在没有打开的连接": {
   "en": "No open connections right now",
   "zh-TW": "現在沒有開啟的連線"
@@ -4298,6 +4314,10 @@
  "界面和内核的连接断了。退出 NextBox 后重新打开。": {
   "en": "The connection between the window and the core was lost. Quit NextBox and open it again.",
   "zh-TW": "介面和核心的連線斷了。退出 NextBox 後重新開啟。"
+ },
+ "界面大小": {
+  "en": "Interface size",
+  "zh-TW": "介面大小"
  },
  "界面意外退出": {
   "en": "The interface ended unexpectedly",
@@ -4415,6 +4435,10 @@
   "en": "s",
   "zh-TW": "秒"
  },
+ "移到最前": {
+  "en": "Move to the top",
+  "zh-TW": "移到最前"
+ },
  "移除": {
   "en": "Remove",
   "zh-TW": "移除"
@@ -4426,6 +4450,10 @@
  "移除这一类": {
   "en": "Remove this kind",
   "zh-TW": "移除這一類"
+ },
+ "程序": {
+  "en": "Program",
+  "zh-TW": "程式"
  },
  "程序 {0}": {
   "en": "Program {0}",
@@ -5326,6 +5354,10 @@
  "这台电脑上的 NextBox 服务是旧版本的": {
   "en": "The NextBox service on this computer is an old one",
   "zh-TW": "這臺電腦上的 NextBox 服務是舊版本的"
+ },
+ "这块屏幕最多放得下 {0}%，更大的没有列出。": {
+  "en": "This screen has room for {0}% at most; larger sizes are not listed.",
+  "zh-TW": "這塊螢幕最多放得下 {0}%，更大的沒有列出。"
  },
  "这是 Clash 订阅，要一起导入哪些？": {
   "en": "This is a Clash subscription. What else should be imported?",

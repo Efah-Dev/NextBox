@@ -7,6 +7,32 @@ Window {
     id: win
     property string startPage: "home"
     property bool startDark: false
+    // the section of the settings to open at (an interface opened again at another size)
+    property string startSection: ""
+    // ---- 界面大小: the sizes offered, those this screen has room for, and opening again at one
+    readonly property var scaleSteps: [90, 100, 110, 125, 150]
+    readonly property var scaleFits: scaleSteps.filter(s => s <= 100 || s <= AppInfo.uiScaleMax)
+    // The interface opens again where it is now. Only this process: the core, the
+    // connection and the tests it runs go on meanwhile.
+    function reopenHere() {
+        if (AppInfo.mock) return
+        var args = ["--page", win.page]
+        if (win.page === "settings" && Session.settingsSection) args = args.concat(["--section", Session.settingsSection])
+        AppInfo.reopen(args)
+    }
+    // Ctrl + / − / 0: a size larger, smaller, or 100 %
+    function stepScale(by) {
+        if (AppInfo.mock) return
+        var now = scaleFits.indexOf(AppInfo.uiScale)
+        if (now < 0) now = scaleFits.indexOf(100)
+        var next = by === 0 ? 100 : scaleFits[Math.max(0, Math.min(scaleFits.length - 1, now + by))]
+        if (next === AppInfo.uiScale && next === AppInfo.uiScaleWanted) return
+        AppInfo.wantUiScale(next)
+        if (next !== AppInfo.uiScale) reopenHere()
+    }
+    Shortcut { sequences: ["Ctrl++", "Ctrl+="]; onActivated: win.stepScale(1) }
+    Shortcut { sequence: "Ctrl+-"; onActivated: win.stepScale(-1) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: win.stepScale(0) }
     property bool startDebug: false
     property bool startOffline: false
     property string page: startPage
@@ -60,7 +86,7 @@ Window {
         if (AppInfo.mock || Session.settings.closeToTray !== false) toTray()
         else Session.quit()
     }
-    Component.onCompleted: { if (AppInfo.mock && Qt.application.arguments.indexOf("--en") >= 0) I18n.language = "en"; for (var i = 0; i < Qt.application.arguments.length; i++) if (Qt.application.arguments[i].indexOf("--tray-menu=") === 0) startTrayMenu = Qt.application.arguments[i].slice(12); if (startDark || AppInfo.mock) Theme.dark = startDark; win.applyMica(); if (Qt.application.arguments.indexOf("--x-solid") >= 0) Theme.glassOn = false; Qt.callLater(win.begin); if (Qt.application.arguments.indexOf("--mica") >= 0) Theme.mica = true; applyMica(); if (startOffline && AppInfo.mock) { Mock.running = false; Session.syncMock() } }
+    Component.onCompleted: { if (startSection !== "") Session.settingsSection = startSection; if (AppInfo.mock && Qt.application.arguments.indexOf("--en") >= 0) I18n.language = "en"; for (var i = 0; i < Qt.application.arguments.length; i++) if (Qt.application.arguments[i].indexOf("--tray-menu=") === 0) startTrayMenu = Qt.application.arguments[i].slice(12); if (startDark || AppInfo.mock) Theme.dark = startDark; win.applyMica(); if (Qt.application.arguments.indexOf("--x-solid") >= 0) Theme.glassOn = false; Qt.callLater(win.begin); if (Qt.application.arguments.indexOf("--mica") >= 0) Theme.mica = true; applyMica(); if (startOffline && AppInfo.mock) { Mock.running = false; Session.syncMock() } }
     // Closing to the tray keeps the process and lets everything else go: the
     // pages, and with them the scene graph and the graphics resources
     // (persistentSceneGraph and persistentGraphics are off, see main.cpp).
@@ -84,6 +110,7 @@ Window {
         else if (what === "mode-rule") Session.setRouteMode("rule")
         else if (what === "mode-global") { Session.setRouteMode("global"); Session.settingsSection = "route"; win.page = "settings" }
         else if (what === "policy-home") { Session.policies = [{ id: 7, name: "新加坡 手选", mode: "select", selected: 2, now: 0, pinned: 0, nodes: [{ id: 2, name: "示例节点 新加坡 02", latency: 61 }, { id: 3, name: "示例节点 新加坡 03", latency: 88 }] }]; Session.selectedPolicy = 7 }
+        else if (what === "rescale") { AppInfo.wantUiScale(125); reopenHere() }
         else if (what === "stall-now") Session.stall = { now: { id: "20261220-211408", start: Session.now / 1000 - 18, end: 0, seconds: 18, dur: "", verdict: "", label: "", text: "" } }
         else if (what === "stall-last") Session.stall = { last: Mock.stalls[1] }
         else if (what === "stall-core") Session.stall = { last: Mock.stalls[0] }

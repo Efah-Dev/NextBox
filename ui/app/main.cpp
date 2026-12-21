@@ -196,6 +196,16 @@ int main(int argc, char *argv[])
         qputenv("QSG_ATLAS_WIDTH", "512");
         qputenv("QSG_ATLAS_HEIGHT", "512");
     }
+    // 界面大小 (设置 → 外观): everything larger or smaller, on top of Windows' own
+    // scaling. Qt takes it when it starts, so it is read here, before that.
+    int scaleAsked = 0;
+    for (int i = 1; i + 1 < argc; ++i)
+        if (qstrcmp(argv[i], "--scale") == 0)
+            scaleAsked = atoi(argv[i + 1]);
+    const int scaleLargest = AppInfo::scaleMax();
+    const int uiScale = AppInfo::scaleFor(installRoot, scaleAsked);
+    if (uiScale != 100 && !qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(uiScale / 100.0, 'f', 2));
     QGuiApplication app(argc, argv);
     armCrashNote();
     app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/NextBox/assets/icon.ico")));
@@ -206,6 +216,14 @@ int main(int argc, char *argv[])
     // One window per user: a second start shows the first and leaves. (Not for
     // the probes, --mock or --pipe, which are for development.)
     const bool single = !args.contains(u"--mock"_s) && !args.contains(u"--probe"_s) && !args.contains(u"--pipe"_s);
+    // --after <pid>: this one was started by an interface that is closing (to open at
+    // another size): it waits until that one is gone, which else would be "the first"
+    if (const DWORD before = option(args, u"--after"_s).toULong()) {
+        if (HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, before)) {
+            WaitForSingleObject(h, 8000);
+            CloseHandle(h);
+        }
+    }
     const QString lockName = u"NextBoxInterface-"_s + qEnvironmentVariable("USERNAME");
     QLocalServer lock;
     if (single) {
@@ -273,6 +291,7 @@ int main(int argc, char *argv[])
     // the probes measure the interface alone
     const bool mock = args.contains(u"--mock"_s) || (args.contains(u"--probe"_s) && !args.contains(u"--live"_s));
     info->setMock(mock);
+    info->setUiScale(installRoot, uiScale, scaleLargest);
     if (!mock) {
         const QString pipe = option(args, u"--pipe"_s);
         // this program is in NextBox's runtime folder: the core is beside the folder
@@ -296,6 +315,7 @@ int main(int argc, char *argv[])
         size = QSize(wh[0].toInt(), wh[1].toInt());
     engine.setInitialProperties({
         {u"startPage"_s, option(args, u"--page"_s, u"home"_s)},
+        {u"startSection"_s, option(args, u"--section"_s)},
         {u"startDark"_s, args.contains(u"--dark"_s)},
         {u"startDebug"_s, args.contains(u"--debug"_s)},
         {u"startOffline"_s, args.contains(u"--offline"_s)},

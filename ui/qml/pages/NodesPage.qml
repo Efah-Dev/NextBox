@@ -23,6 +23,7 @@ Item {
         else if (what === "policies") { view = "policies"; Session.loadPolicies() }
         else if (what === "policyedit") { view = "policies"; policyPanel.probe("edit") }
         else if (what === "policycards") { view = "policies"; policyPanel.probe("cards") }
+        else if (what === "policydrag") { view = "policies"; policyPanel.probe("drag") }
         else if (what === "policytest") { view = "policies"; Session.loadPolicies(); policyPanel.probe("test") }
         else if (what === "edit" && Session.profiles.length) editNode(Session.profiles[0].id)
         else if (what === "chain") chainEditor.create(AppInfo.mock ? [4, 2, 5] : Session.profiles.slice(0, 2).map(p => p.id))
