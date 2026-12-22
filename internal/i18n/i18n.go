@@ -1,7 +1,7 @@
-// Package i18n translates backend messages (errors, logs, tray menu).
+// Package i18n translates backend messages (errors, logs, the tray tooltip).
 //
 // Source strings are Simplified Chinese and double as keys. The dictionaries
-// live in frontend/src/i18n and are shared with the UI:
+// live in shared/i18n; the interface takes its English from en.json too:
 //
 //	en.json     Simplified Chinese -> English
 //	zh-TW.json  Taiwan vocabulary phrases + simplified -> traditional characters

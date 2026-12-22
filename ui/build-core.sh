@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds NextBox.exe of the Qt version, the core process, into
 # build/bin/nextbox-core.exe (ui/package.sh puts it in the package under its
-# real name; in build/bin that name belongs to the Wails build).
+# real name).
 #
 # -H windowsgui: the core is a Windows program without a console. Built as a
 # console program (Go's default) it opened a black console window whenever
@@ -20,5 +20,5 @@ if [ -n "$WINDRES" ]; then
 else
   echo "no windres: NextBox.exe is built without its icon"; rm -f "$SYSO"
 fi
-go build -trimpath -ldflags "-s -w -H windowsgui" -tags nextbox_core -o build/bin/nextbox-core.exe ./cmd/nextbox-core
+go build -trimpath -ldflags "-s -w -H windowsgui" -o build/bin/nextbox-core.exe ./cmd/nextbox-core
 echo "core: $(ls -la build/bin/nextbox-core.exe | awk '{print $5}') bytes"

@@ -1,0 +1,15 @@
+{
+  "geosite": "网站分类",
+  "suffix": "域名",
+  "domain": "完整域名",
+  "keyword": "域名关键词",
+  "regex": "域名正则",
+  "geoip": "IP 归属地",
+  "cidr": "IP / IP 段",
+  "process": "程序",
+  "port": "端口",
+  "network": "网络协议",
+  "srcip": "来源 IP",
+  "package": "安卓应用",
+  "url": "规则集网址"
+}

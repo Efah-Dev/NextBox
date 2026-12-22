@@ -174,7 +174,7 @@ ui/
   i18n/      English and Traditional Chinese texts
   tools/     scripts for translation tables, the settings search index, icons and flags
   build.sh package.sh run.sh
-frontend/                the Vue interface of 2.x, kept for reference and as the source of translations
+shared/                  data the main program and the interface share: translations, place names, names of services and rule kinds
 ```
 
 </details>

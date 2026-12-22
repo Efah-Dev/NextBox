@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const dictDir = "../../frontend/src/i18n"
+const dictDir = "../../shared/i18n"
 
 func load(t *testing.T) map[string]string {
 	t.Helper()
@@ -31,47 +31,32 @@ func load(t *testing.T) map[string]string {
 }
 
 var (
-	jsKey   = regexp.MustCompile(`\bt\('((?:[^'\\]|\\.)*)'`)
 	goKey   = regexp.MustCompile(`i18n\.T\("((?:[^"\\]|\\.)*)"\)`)
 	cjk     = regexp.MustCompile(`\p{Han}`)
 	holders = regexp.MustCompile(`\{\d+\}|%[a-z]`)
 )
 
-// usedKeys collects every source string passed to t() / i18n.T().
+// usedKeys collects every source string the Go sources pass to i18n.T().
+// (The interface's own texts are not checked here: ui/tools/i18n-extract.mjs
+// reports the ones without English.)
 func usedKeys(t *testing.T) map[string]string {
 	keys := map[string]string{}
-	walk := func(root string, exts ...string) {
-		filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "dist" || d.Name() == "wailsjs") {
-				return filepath.SkipDir
-			}
-			if d.IsDir() || strings.HasSuffix(path, "_test.go") {
-				return nil
-			}
-			for _, ext := range exts {
-				if strings.HasSuffix(path, ext) {
-					b, _ := os.ReadFile(path)
-					re := jsKey
-					if ext == ".go" {
-						re = goKey
-					}
-					for _, m := range re.FindAllStringSubmatch(string(b), -1) {
-						key := m[1]
-						if ext == ".go" {
-							key = strings.ReplaceAll(key, `\n`, "\n")
-						}
-						keys[key] = path
-					}
-				}
-			}
+	filepath.WalkDir("../..", func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "node_modules" || d.Name() == "dist") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
-		})
-	}
-	walk("../../frontend/src", ".vue", ".ts")
-	walk("../..", ".go")
+		}
+		b, _ := os.ReadFile(path)
+		for _, m := range goKey.FindAllStringSubmatch(string(b), -1) {
+			keys[strings.ReplaceAll(m[1], `\n`, "\n")] = path
+		}
+		return nil
+	})
 	return keys
 }
 

@@ -1,18 +1,8 @@
-# build output; build/appicon.png and build/windows/icon.ico are committed
-# (from `go run ./cmd/genicon`) so wails build never falls back to its default icon
+# build output; build/windows/icon.ico (from `go run ./cmd/genicon`) is committed
 build/bin/
 
 # release packages are uploaded to GitHub Releases, not committed
 release/
-
-frontend/node_modules/
-frontend/dist/*
-!frontend/dist/.gitkeep
-frontend/wailsjs/
-frontend/package.json.md5
-
-# go build output in the repository root
-/nextbox.exe
 
 # the icon and version of NextBox.exe, compiled from cmd/nextbox-core/app.rc by ui/build-core.sh
 /cmd/nextbox-core/*.syso

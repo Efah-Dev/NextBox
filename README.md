@@ -173,7 +173,7 @@ ui/
   i18n/      界面文字的英文与繁体中文
   tools/     生成翻译表、设置搜索索引、图标和旗帜的脚本
   build.sh package.sh run.sh
-frontend/                2.x 的 Vue 界面，保留作对照，也是翻译文本的来源
+shared/                  主程序和界面共用的数据：翻译文本、地名词表、服务和规则类型的名称
 ```
 
 </details>

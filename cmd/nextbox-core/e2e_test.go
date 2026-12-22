@@ -5,7 +5,7 @@ package main
 // Runs the built core process in a folder of its own and talks to it over
 // its pipe, as the interface will:
 //
-//	go build -tags nextbox_core -o build/bin/nextbox-core.exe ./cmd/nextbox-core
+//	go build -o build/bin/nextbox-core.exe ./cmd/nextbox-core
 //	go test -tags e2e ./cmd/nextbox-core
 //
 // It connects in direct mode with the system proxy switched off, so the

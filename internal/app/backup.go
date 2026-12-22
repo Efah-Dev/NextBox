@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
@@ -77,31 +76,6 @@ type BackupOptions struct {
 	Replace bool `json:"replace"`
 }
 
-// ExportBackup asks where to save and writes the backup. It returns the file
-// path, or "" when the dialog was cancelled.
-func (a *App) ExportBackup(o BackupOptions) (string, error) {
-	if !o.Nodes && !o.Rules && !o.Appearance && !o.Settings {
-		return "", errors.New(i18n.T("请至少选择一项内容"))
-	}
-	out, err := a.backupBytes(o)
-	if err != nil {
-		return "", err
-	}
-	path, err := a.shell.SaveFile(i18n.T("导出配置"), "NextBox-"+i18n.T("备份")+"-"+time.Now().Format("2006-01-02")+".json",
-		[]FileFilter{{Name: "JSON (*.json)", Pattern: "*.json"}})
-	if err != nil || path == "" {
-		return "", err
-	}
-	if !strings.HasSuffix(strings.ToLower(path), ".json") {
-		path += ".json"
-	}
-	if err := os.WriteFile(path, out, 0o600); err != nil {
-		return "", err
-	}
-	a.log(i18n.T("已导出配置: ") + path)
-	return path, nil
-}
-
 // backupBytes makes a backup document of the parts o asks for, sealed with
 // o.Password when it has one.
 func (a *App) backupBytes(o BackupOptions) ([]byte, error) {
@@ -137,15 +111,6 @@ func (a *App) backupBytes(o BackupOptions) ([]byte, error) {
 		return vault.Encrypt(plain, o.Password)
 	}
 	return plain, nil
-}
-
-// ChooseBackup asks for a backup file; "" when cancelled.
-func (a *App) ChooseBackup() (string, error) {
-	// a backup sent through a chat app often loses its extension
-	return a.shell.OpenFile(i18n.T("导入配置"), []FileFilter{
-		{Name: "JSON (*.json)", Pattern: "*.json"},
-		{Name: i18n.T("所有文件 (*.*)"), Pattern: "*.*"},
-	})
 }
 
 // BackupInfo describes a backup file before it is imported.
@@ -484,7 +449,7 @@ func importKeys(doc backupDoc, o BackupOptions) []string {
 }
 
 // ExportBackupTo writes the backup to path, which the interface asked the
-// user for (the core process has no dialogs: see ExportBackup).
+// user for (the core process has no dialogs), and returns the path written.
 func (a *App) ExportBackupTo(path string, o BackupOptions) (string, error) {
 	if !o.Nodes && !o.Rules && !o.Appearance && !o.Settings {
 		return "", errors.New(i18n.T("请至少选择一项内容"))

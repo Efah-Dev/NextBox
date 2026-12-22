@@ -1,8 +1,7 @@
-// Command genicon writes the application icons used by `wails build`
-// (build/appicon.png, build/windows/icon.ico) and the README logo
-// (docs/logo.png). The outputs are committed, so wails build never falls back
-// to its default icon; rerun this only after changing internal/icon. From the
-// project root:
+// Command genicon writes the icon of NextBox.exe (build/windows/icon.ico,
+// which cmd/nextbox-core/app.rc links into the program) and the README logo
+// (docs/logo.png). The outputs are committed; rerun this only after changing
+// internal/icon. From the project root:
 //
 //	go run ./cmd/genicon
 package main
@@ -17,7 +16,6 @@ import (
 
 func main() {
 	files := map[string][]byte{
-		filepath.Join("build", "appicon.png"):         icon.PNG(1024, nil),
 		filepath.Join("build", "windows", "icon.ico"): icon.ICO([]int{16, 20, 24, 32, 40, 48, 64, 128, 256}, nil),
 		filepath.Join("docs", "logo.png"):             icon.PNG(256, nil),
 	}

@@ -568,22 +568,6 @@ func Reach(ctx context.Context, hosts []string) (Meta, error) {
 	return Meta{}, last
 }
 
-// hostsOf is where a device can be reached: the address it answered from,
-// then the others it named.
-func hostsOf(m Meta) []string {
-	out := []string{m.Host}
-	for _, a := range m.Addrs {
-		h := net.JoinHostPort(a, strconv.Itoa(m.Port))
-		if h != m.Host {
-			out = append(out, h)
-		}
-	}
-	return out
-}
-
-// HostsOf lists where a found device can be reached.
-func HostsOf(m Meta) []string { return hostsOf(m) }
-
 // Push sends data to a receiving device (one of hosts) with the code it
 // shows.
 func Push(ctx context.Context, hosts []string, code string, data []byte) (Meta, error) {

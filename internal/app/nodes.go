@@ -540,7 +540,6 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 					a.store.SetCountry(r.ID, r.Exit.Country, r.Exit.IP, store.CountryExit, now)
 				}
 				a.emit("latency", r)
-				a.trayLive()
 			},
 			Member:   a.store.Profile,
 			Locate:   a.wantsExitLookup,

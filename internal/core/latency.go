@@ -30,7 +30,7 @@ type LatencyResult struct {
 // URLOnly reports whether a node can only be measured with a URL test: a
 // protocol on top of UDP (QUIC) does not answer a TCP handshake, and a TCP
 // test of a chain proxy would only reach its first hop.
-// (keep in sync with urlOnly in frontend/src/views/Nodes.vue and with
+// (keep in sync with urlOnly in ui/qml/pages/NodesPage.qml and with
 // Repo.urlOnly of NextBox for Android)
 func URLOnly(p store.Profile) bool {
 	switch p.Type {

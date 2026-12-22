@@ -1,15 +1,13 @@
 package app
 
 // The background picture of the window (设置 → 外观 → 背景图片): a copy of
-// the chosen file in the data folder, served to the page at
-// /nb-background/<name> (Settings.Background holds the name); the cards
-// over it turn see-through (style.css, html.has-bg).
+// the chosen file in the data folder (Settings.Background holds its name),
+// which the interface loads from there; the cards over it turn see-through.
 
 import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,18 +22,6 @@ const maxBackground = 30 << 20
 
 // backgroundName is the form of the copies: background-<unix seconds>.<ext>.
 var backgroundName = regexp.MustCompile(`^background-\d+\.(png|jpg|jpeg|webp|gif|bmp)$`)
-
-// PickBackground asks for a picture and copies it into the data folder; it
-// returns the copy's name for Settings.Background ("" when cancelled). Older
-// copies are removed.
-func (a *App) PickBackground() (string, error) {
-	path, err := a.shell.OpenFile(i18n.T("选择背景图片"),
-		[]FileFilter{{Name: i18n.T("图片") + " (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp)", Pattern: "*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp"}})
-	if err != nil || path == "" {
-		return "", err
-	}
-	return a.SetBackgroundFrom(path)
-}
 
 // SetBackgroundFrom copies the picture at path into the data folder and
 // returns the copy's name for Settings.Background (the interface asked the
@@ -84,18 +70,4 @@ func (a *App) removeBackgrounds(keep string) {
 			os.Remove(filepath.Join(a.dataDir(), n))
 		}
 	}
-}
-
-// assetHandler serves what the embedded page does not have: the background
-// picture.
-func (a *App) assetHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name, ok := strings.CutPrefix(r.URL.Path, "/nb-background/")
-		if !ok || !backgroundName.MatchString(name) {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeFile(w, r, filepath.Join(a.dataDir(), name))
-	})
 }

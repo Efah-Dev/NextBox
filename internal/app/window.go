@@ -1,8 +1,9 @@
 package app
 
-// The main window: it appears once its page has drawn its first screen, never
-// as an empty page with a spinner, and on Windows 11 it can let the desktop
-// show through (Mica, Settings.Mica).
+// The main window, which is the interface's (another process, see core.go):
+// it is asked to show once the interface has drawn its first screen, and on
+// Windows 11 it can let the desktop show through (Mica, Settings.Mica). The
+// interface keeps the window's place and size itself.
 
 import (
 	"time"
@@ -18,6 +19,9 @@ func (a *App) UIReady() {
 	}
 	a.firstShow.Do(a.showRestored)
 }
+
+// showRestored asks the interface to show its window.
+func (a *App) showRestored() { a.shell.Show(false) }
 
 // showAnyway shows the window should the page never report that it is ready
 // (a broken page still gets a window, with its error).

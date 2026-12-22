@@ -9,8 +9,8 @@ import (
 	"log"
 	"os"
 
-	shared "nextbox/frontend/src"
 	"nextbox/internal/geo"
+	"nextbox/shared"
 )
 
 func main() {

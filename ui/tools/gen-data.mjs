@@ -2,10 +2,10 @@
 // NextBox, taken from where they are kept, so that there is one source for
 // each.
 //
-//   places          frontend/src/places.json   words in node names that point to a country
+//   places          shared/places.json       words in node names that point to a country
 //   countryNames    Intl (CLDR), with the short names NextBox uses for a few
-//   services        frontend/src/services.ts   well-known services, by id
-//   ruleKinds       frontend/src/policies.ts   what a rule matches by
+//   services        shared/services.json     well-known services: id → name
+//   ruleKinds       shared/rule-kinds.json   what a rule matches by: id → label
 //
 //   node tools/gen-data.mjs
 import fs from 'node:fs'
@@ -13,10 +13,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const src = path.join(here, '..', '..', 'frontend', 'src')
-const read = (f) => fs.readFileSync(path.join(src, f), 'utf8')
+const src = path.join(here, '..', '..', 'shared')
+const read = (f) => JSON.parse(fs.readFileSync(path.join(src, f), 'utf8'))
 
-const places = JSON.parse(read('places.json'))
+const places = read('places.json')
 
 // every ISO 3166-1 alpha-2 code Intl knows a name for
 const short = {
@@ -38,11 +38,8 @@ for (const [lang, tag] of [['zh-CN', 'zh-Hans'], ['zh-TW', 'zh-Hant'], ['en', 'e
   }
 }
 
-const services = {}
-for (const m of read('services.ts').matchAll(/\{ id: '([^']+)', name: (?:t\()?"([^"]+)"\)?,/g)) services[m[1]] = m[2]
-
-const kinds = {}
-for (const m of read('policies.ts').matchAll(/kind<\w+>\('([^']+)', '([^']+)'/g)) kinds[m[1]] = m[2]
+const services = read('services.json')
+const kinds = read('rule-kinds.json')
 
 const out = `.pragma library
 

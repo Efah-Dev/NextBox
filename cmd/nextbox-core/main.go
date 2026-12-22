@@ -10,10 +10,9 @@
 //	NextBox --no-window     started by the interface, which is open already
 //	NextBox --describe      print the methods the interface can call, as JSON
 //
-// Build with the tag nextbox_core, which leaves the Wails window out
-// (ui/build-core.sh does it, with the icon; ui/package.sh names it NextBox.exe):
+// ui/build-core.sh builds it, with its icon; ui/package.sh names it NextBox.exe:
 //
-//	go build -tags nextbox_core -o build/bin/nextbox-core.exe ./cmd/nextbox-core
+//	go build -o build/bin/nextbox-core.exe ./cmd/nextbox-core
 package main
 
 import (
@@ -27,13 +26,13 @@ import (
 	"strings"
 	"time"
 
-	shared "nextbox/frontend/src"
 	"nextbox/internal/app"
 	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
 	"nextbox/internal/ipc"
 	"nextbox/internal/selfupdate"
 	"nextbox/internal/sys"
+	"nextbox/shared"
 )
 
 func main() {

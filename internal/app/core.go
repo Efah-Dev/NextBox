@@ -77,10 +77,6 @@ func (a *App) leaveOldLayout() {
 	}
 }
 
-// ErrNeedsInterface: the core has no dialogs; the interface asks for the
-// file and passes its path.
-var ErrNeedsInterface = errors.New("this is chosen in the NextBox window")
-
 // coreShell passes what the App wants from its interface on to the interface
 // process, and starts that process when the window is wanted and none is
 // connected.
@@ -91,11 +87,6 @@ type coreShell struct {
 }
 
 func (s *coreShell) Emit(event string, data ...any) { s.srv.Emit(event, data...) }
-
-func (s *coreShell) OpenFile(string, []FileFilter) (string, error) { return "", ErrNeedsInterface }
-func (s *coreShell) SaveFile(string, string, []FileFilter) (string, error) {
-	return "", ErrNeedsInterface
-}
 
 // Fatal has no window to show the message in: it goes to the log, which the
 // interface shows once it connects.
@@ -116,8 +107,6 @@ func (s *coreShell) Raise() {
 		s.srv.Emit("window", map[string]any{"show": true, "raise": true})
 	}
 }
-
-func (s *coreShell) Hide() { s.srv.Emit("window", map[string]any{"show": false}) }
 
 func (s *coreShell) Quit() {
 	s.srv.Emit("quit") // the interface goes with the core

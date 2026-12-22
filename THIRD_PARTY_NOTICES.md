@@ -15,7 +15,6 @@ It includes or redistributes the following third-party software.
 | XHTTP transport in NextBox-core (`transport/v2rayxhttp`): NextBox-core's own code for the protocol of Xray-core, which it follows as of the version named | 26.11.9 | GPL-3.0-or-later (as NextBox-core) | https://github.com/XTLS/Xray-core |
 | WARP over MASQUE in NextBox-core (`protocol/masque/cloudflare.go`) and its registration (`internal/warp/masque.go`): own code for how Cloudflare WARP speaks MASQUE, as known from the open client usque, which it follows as of the version named | usque, December 2026 | GPL-3.0-or-later (as NextBox-core) | https://github.com/Diniboy1123/usque |
 | cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab (the version sing-box 1.15.0-beta.1 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
-| Noto Sans SC (UI font, embedded in `NextBox.exe`) | 5.3.1 (@fontsource-variable) | SIL Open Font License 1.1 | https://github.com/notofonts/noto-cjk |
 
 `core/NextBoxCore.exe` is built by `scripts/build-core.ps1` from NextBox-core, a **modified version** of
 sing-box v1.15.0-beta.1 (what is changed is listed in NextBox-core's README), with fewer build tags than the official sing-box release (only the features NextBox uses). Its complete corresponding source code is available
@@ -32,19 +31,13 @@ The full license texts are included in the release package under `licenses/`.
 
 | Component | License |
 |---|---|
-| Wails v2 (`github.com/wailsapp/wails/v2`) | MIT |
-| go-webview2 (`github.com/wailsapp/go-webview2`) | MIT |
 | fyne systray (`fyne.io/systray` v1.12.2, modified: retries adding the tray icon, see `third_party/systray/NEXTBOX.md`) | Apache-2.0 |
 | go-winio (`github.com/Microsoft/go-winio`, named pipes of service mode; also in `core/NextBoxService.exe`) | MIT |
 | yaml.v3 (`gopkg.in/yaml.v3`) | MIT and Apache-2.0 |
 | Gorilla WebSocket (`github.com/gorilla/websocket` v1.5.3, the gost-plugin relay) | BSD-2-Clause |
 | smux (`github.com/xtaci/smux` v1.5.50, the gost-plugin relay) | MIT |
-| Go extended libraries (`golang.org/x/sys`, `x/net`, `x/crypto`, `x/text`) | BSD-3-Clause |
-| Vue 3 (`vue`) | MIT |
+| Go extended libraries (`golang.org/x/sys`, `x/net`, `x/text`) | BSD-3-Clause |
 | maxminddb-golang (`github.com/oschwald/maxminddb-golang`) | ISC |
-| country-flag-emoji-polyfill (font loading approach) | MIT |
-| Twemoji Country Flags font (flag emoji, embedded) | CC-BY-4.0, artwork from Twemoji (https://github.com/twitter/twemoji) |
-| Simple Icons (brand icons of the services, `frontend/src/serviceIcons.ts`) | CC0-1.0 (https://simpleicons.org); the brands belong to their owners |
 | Other indirect Go modules (see `go.mod` / `go.sum`) | MIT / BSD / Apache-2.0 |
 
 ## The Qt interface (3.0 Beta)

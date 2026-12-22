@@ -132,27 +132,3 @@ func (a *App) policyLoop(ctx context.Context) {
 		a.followPolicy()
 	}
 }
-
-// policyNowName is the member a policy group uses in the running core, or "".
-func (a *App) policyNowName(id int64) string {
-	a.mu.Lock()
-	proc, tag := a.proc, a.policyTags[id]
-	byTag := map[string]int64{}
-	for nid, t := range a.nodeTags {
-		byTag[t] = nid
-	}
-	a.mu.Unlock()
-	if proc == nil || tag == "" {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Second)
-	defer cancel()
-	now, err := proc.API.SelectedProxy(ctx, tag)
-	if err != nil {
-		return ""
-	}
-	if n, ok := a.store.Profile(byTag[now]); ok {
-		return n.Name
-	}
-	return ""
-}

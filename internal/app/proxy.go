@@ -258,7 +258,6 @@ func (a *App) startLocked() error {
 	a.tunActive = s.TunEnabled
 	a.debugAddr = in.DebugListen
 	a.startedAt = time.Now()
-	a.liveUp, a.liveDown, a.sessionUp, a.sessionDown = 0, 0, 0, 0
 	groups := config.AutoTestGroups(in, cfg)
 	if a.quietStart {
 		// a restart for a member the user picked: the last results stand
@@ -364,13 +363,8 @@ func (a *App) trafficLoop(ctx context.Context, proc *core.Process) {
 			nodeID := a.runningID
 			if a.proc != proc {
 				nodeID = 0
-			} else {
-				a.liveUp, a.liveDown = up, down
-				a.sessionUp += up
-				a.sessionDown += down
 			}
 			a.mu.Unlock()
-			a.trayTraffic()
 			if nodeID != 0 && up+down > 0 {
 				a.store.AddTraffic(nodeID, up, down)
 			}

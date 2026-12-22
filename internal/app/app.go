@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"nextbox/internal/autotest"
 	"nextbox/internal/clash"
 	"nextbox/internal/geo"
@@ -26,7 +25,8 @@ import (
 	"nextbox/internal/sys"
 )
 
-// App is bound to the frontend: every exported method is callable from JS.
+// App is NextBox without its window. Every exported method can be called by
+// the interface, over the pipe (internal/ipc; ui/qml/Api.qml lists them).
 type App struct {
 	ctx     context.Context
 	baseDir string
@@ -44,43 +44,37 @@ type App struct {
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory
 	geoMu     sync.Mutex // one server-country lookup at a time
 
-	mu             sync.Mutex // guards the fields below
-	proc           *core.Process
-	runningID      int64
-	loaded         map[int64]loadedNode // nodes in the running core, by profile id
-	nodeTags       map[int64]string     // outbound tags of every node in the running core
-	policyTags     map[int64]string     // outbound tags of the policy groups in the running core
-	pinFails       map[int64]int        // failed tests in a row of the members users fixed, by policy group
-	quietStart     bool                 // the next start skips the tests at the start (restartQuietly)
-	maximiseOnShow bool                 // the window was left maximised (winplace.go)
-	routeRules     []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
-	startedAt      time.Time
-	sysProxyAddr   string
-	stopTraffic    context.CancelFunc
-	autoTest       *autotest.Clock // tests the automatic policy groups of the running core
-	testCancel     context.CancelFunc
-	speedTest      bool // the test that runs is a download test
-	tunActive      bool
-	exit           ExitInfo // see exit.go
-	exitMu         sync.Mutex
-	probe          *config.Probe           // the exit check's way into the running core
-	asnCache       map[string]cachedASN    // see exit.go
-	clashExtras    map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
-	autoStarted    bool                    // started by Windows (--minimized)
-	reconnect      bool                    // restarted while connected: connect again (Restart)
-	firstShow      sync.Once               // the window shows once its page is drawn (window.go)
-	// the speed of the last second and the traffic of this connection, for
-	// the tray menu (bytes; under mu)
-	liveUp, liveDown, sessionUp, sessionDown int64
-	autoStartAt                              int64 // when, as recorded in autostart.json
-	autoLogMu                                sync.Mutex
-	fileLog                                  atomic.Pointer[logfile.Writer] // nil while file logging is off
-	quitting                                 bool                           // set by Quit so the close handler lets the window go
-	serviceOK                                atomic.Bool                    // the service was usable when last asked (GetServiceInfo)
-	pendingSub                               sub.Pending                    // see AddSubscriptionAuto
-	hotkeys                                  *sys.Hotkeys                   // see hotkeys.go
-	runningPolicy                            int64                          // the policy group the connection uses (policyuse.go)
-	ui                                       fs.FS                          // the built UI (the tray menu takes its fonts)
+	mu            sync.Mutex // guards the fields below
+	proc          *core.Process
+	runningID     int64
+	loaded        map[int64]loadedNode // nodes in the running core, by profile id
+	nodeTags      map[int64]string     // outbound tags of every node in the running core
+	policyTags    map[int64]string     // outbound tags of the policy groups in the running core
+	pinFails      map[int64]int        // failed tests in a row of the members users fixed, by policy group
+	quietStart    bool                 // the next start skips the tests at the start (restartQuietly)
+	routeRules    []store.Rule         // Settings.Rules the running core was started with (see GetConnections)
+	startedAt     time.Time
+	sysProxyAddr  string
+	stopTraffic   context.CancelFunc
+	autoTest      *autotest.Clock // tests the automatic policy groups of the running core
+	testCancel    context.CancelFunc
+	speedTest     bool // the test that runs is a download test
+	tunActive     bool
+	exit          ExitInfo // see exit.go
+	exitMu        sync.Mutex
+	probe         *config.Probe           // the exit check's way into the running core
+	asnCache      map[string]cachedASN    // see exit.go
+	clashExtras   map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
+	autoStarted   bool                    // started by Windows (--minimized)
+	reconnect     bool                    // restarted while connected: connect again (Restart)
+	firstShow     sync.Once               // the window shows once its page is drawn (window.go)
+	autoStartAt   int64                   // when, as recorded in autostart.json
+	autoLogMu     sync.Mutex
+	fileLog       atomic.Pointer[logfile.Writer] // nil while file logging is off
+	serviceOK     atomic.Bool                    // the service was usable when last asked (GetServiceInfo)
+	pendingSub    sub.Pending                    // see AddSubscriptionAuto
+	hotkeys       *sys.Hotkeys                   // see hotkeys.go
+	runningPolicy int64                          // the policy group the connection uses (policyuse.go)
 
 	// shell is the interface in front of the App (shell.go); headless: the
 	// App runs as the core process, without a window of its own (core.go)
@@ -121,9 +115,6 @@ func (a *App) startup(ctx context.Context) {
 	a.store = st
 	a.armCrashOutput()
 	a.afterUpdate()
-	if !a.headless {
-		a.restoreWindow()
-	}
 	// sorting by region: the detected country, else the one the name says
 	st.SetRegionFunc(func(p store.Profile) string {
 		if p.Country != "" {
@@ -214,22 +205,6 @@ func (a *App) autoConnect() {
 		return
 	}
 	a.recordAutoStart("connected", "")
-}
-
-// beforeClose hides the window to the tray instead of quitting, unless the
-// user turned that off or asked to quit explicitly. Without a tray icon (it could not be
-// created) a hidden window could only be ended in the Task Manager, so the
-// window closes NextBox then.
-func (a *App) beforeClose(ctx context.Context) bool {
-	a.mu.Lock()
-	quitting := a.quitting
-	a.mu.Unlock()
-	if !quitting && a.store != nil && a.store.Settings().CloseToTray && a.trayReady() {
-		a.hideWindow()
-		return true
-	}
-	a.saveWindow()
-	return false
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -470,29 +445,7 @@ func (a *App) OpenURL(url string) { a.shell.OpenURL(url) }
 
 // Quit exits the application (tray menu, or the close button when
 // close-to-tray is off).
-func (a *App) Quit() {
-	a.mu.Lock()
-	a.quitting = true
-	a.mu.Unlock()
-	a.shell.Quit()
-}
-
-// CloseWindow is the title bar close button.
-func (a *App) CloseWindow() {
-	if a.store.Settings().CloseToTray && a.trayReady() {
-		a.hideWindow()
-		return
-	}
-	a.Quit()
-}
-
-// hideWindow hides the window to the tray; the pages stop polling the core
-// until it is shown again (B6).
-func (a *App) hideWindow() {
-	a.saveWindow()
-	a.shell.Hide()
-	a.emit("window-visible", false)
-}
+func (a *App) Quit() { a.shell.Quit() }
 
 // ShowWindow brings the window back from the tray.
 func (a *App) ShowWindow() {

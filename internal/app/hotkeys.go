@@ -13,7 +13,7 @@ import (
 )
 
 // hotkeyActions are the actions a hotkey can run; a registration's ID is its
-// index + 1. Keep in sync with the list in frontend/src/views/settings/HotkeySection.vue.
+// index + 1. Keep in sync with the list in ui/qml/pages/settings/HotkeySection.qml.
 var hotkeyActions = []string{"toggleProxy", "systemProxy", "tun", "routeMode", "showWindow", "testGroup"}
 
 func (a *App) startHotkeys() {

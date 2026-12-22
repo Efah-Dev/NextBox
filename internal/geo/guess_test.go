@@ -6,7 +6,7 @@ import (
 )
 
 func TestGuess(t *testing.T) {
-	data, err := os.ReadFile("../../frontend/src/places.json")
+	data, err := os.ReadFile("../../shared/places.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestGuess(t *testing.T) {
 }
 
 func TestGuessMorePlaces(t *testing.T) {
-	data, err := os.ReadFile("../../frontend/src/places.json")
+	data, err := os.ReadFile("../../shared/places.json")
 	if err != nil {
 		t.Fatal(err)
 	}

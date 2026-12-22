@@ -103,5 +103,3 @@ var ErrHotkeyTaken = errors.New("hotkey taken")
 func StartHotkeys(on func(id int)) *Hotkeys             { return &Hotkeys{} }
 func (h *Hotkeys) Set(list map[int]Combo) map[int]error { return nil }
 func (h *Hotkeys) Test(c Combo) error                   { return nil }
-
-func SystemDark() bool { return false }

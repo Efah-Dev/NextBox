@@ -7,9 +7,9 @@ import (
 	"sync"
 )
 
-// The words that point to a country in node names come from the UI
-// (frontend/src/places.json): [code, Chinese words, Latin words], checked in
-// order. main.go hands them over with LoadPlaces.
+// The words that point to a country in node names are shared with the
+// interface (shared/places.json): [code, Chinese words, Latin words], checked
+// in order. main.go hands them over with LoadPlaces.
 type place struct {
 	code  string
 	zh    []string
@@ -76,7 +76,7 @@ var bareCode = regexp.MustCompile(`(?:^|[^A-Za-z])([A-Z]{2})(?:$|[^A-Za-z])`)
 // Lower case codes count only where node names put a code, not a word:
 // in brackets ("[tw]", "| fr |"), before a number ("us-01", "fr 02", "jp1"),
 // or at the start before a dash ("us-lax-01"). Keep in step with
-// lowerCodes in frontend/src/country.ts.
+// lowerCode in ui/qml/Places.js (ui/tools/check-places.mjs compares the two).
 var lowerCodes = []*regexp.Regexp{
 	regexp.MustCompile(`[\[(【（|]\s*([a-z]{2})\s*[\])】）|]`),
 	regexp.MustCompile(`(?:^|[^a-z0-9])([a-z]{2})[-_ .]?[0-9]`),

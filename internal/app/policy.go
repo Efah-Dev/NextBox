@@ -507,13 +507,3 @@ func (a *App) RunningPrograms() ([]sys.RunningProgram, error) {
 	}
 	return list, err
 }
-
-// PickProgram asks for a program file and returns its file name (what
-// process rules match), or "" when the dialog was cancelled.
-func (a *App) PickProgram() (string, error) {
-	path, err := a.shell.OpenFile(i18n.T("选择程序"), []FileFilter{{Name: i18n.T("程序") + " (*.exe)", Pattern: "*.exe"}})
-	if err != nil || path == "" {
-		return "", err
-	}
-	return filepath.Base(path), nil
-}

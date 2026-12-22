@@ -353,7 +353,7 @@ var consoleMu sync.Mutex // a process can be attached to one console at a time
 
 // Interrupt asks a child started with PrepareCmd to shut down by itself, like
 // pressing Ctrl+Break in its (hidden) console. It fails when this process has
-// a console of its own (go test, wails dev); the caller then kills the child.
+// a console of its own (go test); the caller then kills the child.
 func Interrupt(pid int) error {
 	consoleMu.Lock()
 	defer consoleMu.Unlock()
