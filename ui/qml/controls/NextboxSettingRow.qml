@@ -3,7 +3,7 @@ import NextBox
 
 // One setting: what it is and a line about it on the left, its control on
 // the right. Every settings page is made of these, so the controls line up.
-Item {
+NextboxReveal {
     id: root
     property string label
     property string hint
@@ -14,18 +14,10 @@ Item {
 
     // A row that only applies in some state (a second colour for a two-colour
     // theme, the options of a background picture) opens and closes instead of
-    // being there or not from one frame to the next: `shown`, not `visible`.
-    property bool shown: true
-    property real reveal: shown ? 1 : 0
-    property bool settled: false
-    Component.onCompleted: settled = true
-    Behavior on reveal { enabled: root.settled; NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
-    visible: reveal > 0
-    opacity: reveal
-    clip: reveal < 1
-
+    // being there or not from one frame to the next: `shown`, not `visible`
+    // (it is a NextboxReveal).
     width: parent ? parent.width : 0
-    implicitHeight: (Math.max(left.height, slot.height) + 20) * reveal
+    contentHeight: Math.max(left.height, slot.height) + 20
 
     Column {
         id: left

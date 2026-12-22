@@ -121,12 +121,16 @@ Item {
                 width: 20; height: 20
                 Accessible.name: I18n.t("清除")
                 onClicked: { root.query = ""; searchField.text = "" }
-                NextboxIcon { anchors.centerIn: parent; name: "close"; size: 11; color: parent.hovered ? Theme.text : Theme.text3 }
+                NextboxIcon { anchors.centerIn: parent; name: "close"; size: 11; color: parent.hovered ? Theme.text : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
             }
           }
           Column {
             id: results
-            visible: root.query.trim() !== ""
+            // (what a search finds and the list of the sections take each other's place: the one that comes fades in)
+            readonly property bool on: root.query.trim() !== ""
+            visible: on
+            opacity: on ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             width: parent.width - 6
             spacing: 2
             Repeater {
@@ -154,7 +158,10 @@ Item {
           }
           Item {
             id: navArea
-            visible: root.query.trim() === ""
+            readonly property bool on: root.query.trim() === ""
+            visible: on
+            opacity: on ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             width: parent.width - 6
             height: visible ? navCol.height : 0
             // The mark of the open section: one piece that glides from the row
@@ -175,7 +182,7 @@ Item {
                     id: markBar
                     y: 10; width: 3; height: 18; radius: 2; color: Theme.accent
                     // it stretches a little while the mark is on its way
-                    transform: Scale { origin.y: 9; yScale: markMove.running ? 1.35 : 1; Behavior on yScale { NumberAnimation { duration: 140 * Motion.k } } }
+                    transform: Scale { origin.y: 9; yScale: markMove.running ? 1.35 : 1; Behavior on yScale { NumberAnimation { duration: Motion.fast } } }
                 }
                 onYChanged: markMove.restart()
                 Timer { id: markMove; interval: 120 }
@@ -301,12 +308,14 @@ Item {
                 opacity: 0
                 SequentialAnimation {
                     id: flashing
-                    NumberAnimation { target: flash; property: "opacity"; to: 1; duration: 160 }
-                    PauseAnimation { duration: 420 }
-                    NumberAnimation { target: flash; property: "opacity"; to: 0.35; duration: 240 }
-                    NumberAnimation { target: flash; property: "opacity"; to: 1; duration: 240 }
-                    PauseAnimation { duration: 360 }
-                    NumberAnimation { target: flash; property: "opacity"; to: 0; duration: 420 }
+                    // (lit, a blink, and away: the fades by the tokens, so that they follow the
+                    // system's setting; the two rests are what makes it seen, and stay)
+                    NumberAnimation { target: flash; property: "opacity"; to: 1; duration: Motion.fast }
+                    PauseAnimation { duration: 380 }
+                    NumberAnimation { target: flash; property: "opacity"; to: 0.35; duration: Motion.base }
+                    NumberAnimation { target: flash; property: "opacity"; to: 1; duration: Motion.base }
+                    PauseAnimation { duration: 300 }
+                    NumberAnimation { target: flash; property: "opacity"; to: 0; duration: Motion.slow }
                 }
             }
         }

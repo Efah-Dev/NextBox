@@ -134,7 +134,13 @@ Window {
         else if (what === "kind") { kindDialog.url = "http://203.0.113.8:8080"; kindDialog.open() }
         else if (what === "subname") { nameDialog.url = "https://example.com/sub"; subNewName.text = "example.com"; nameDialog.open() }
         else if (what === "sortask") { sortDialog.ids = [1, 2, 3, 4, 5, 6, 7, 8]; sortDialog.open() }
-        else if (what === "toast") { toasts.show(I18n.t("已复制到剪贴板"), "success"); toasts.show("listen tcp 127.0.0.1:2030: bind: Only one usage of each socket address is normally permitted.", "error") }
+        // the kinds of message there are: an offer, a success, a failure in one text, one the core explained (with 重试)
+        else if (what === "toast") {
+            toasts.push({ title: "有 3 个节点这个版本不支持", kind: "info", action: "skipped" })
+            toasts.show(I18n.t("已复制到剪贴板"), "success")
+            toasts.show("备用远程 DNS 的地址不能用：不支持的 DNS 协议 \"abc\"", "error")
+            toasts.fail({ text: "下载订阅失败: Get \"https://example.com/sub\": context deadline exceeded", title: "下载订阅失败", detail: "对方在限定时间内没有回应。可以换个网络，或稍后再试。", call: { method: "UpdateSubscription", params: [1] } })
+        }
         // the colour panel of 主题色, opened
         else if (what === "palette") { Session.settingsSection = "appearance"; win.page = "settings"; later.run(function () { stack.currentItem.probe("palette") }, 700) }
         // Mica on, then off again (the probe watches the screen meanwhile)
@@ -278,12 +284,14 @@ Window {
     NextboxToasts {
         id: toasts
         onReport: what => Session.report(what)
+        onAgain: call => Session.again(call)
         anchors { right: parent.right; bottom: parent.bottom; margins: 16 }
         z: 90
     }
     Connections {
         target: Session
         function onNotice(text, kind) { toasts.show(text, kind) }
+        function onFailed(what) { toasts.fail(what) }
         function onWindowWanted(show) { show ? win.fromTray() : win.toTray() }
         function onTrayMenuWanted(x, y) { win.openTray(x, y) }
         // a new language: the pages are made again, so that every text is read anew
@@ -510,7 +518,9 @@ Window {
 
     // no core: the pages have nothing to show, and say why
     Rectangle {
-        visible: !AppInfo.mock && !Core.connected
+        opacity: !AppInfo.mock && !Core.connected ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Motion.base } }
         anchors { fill: parent; topMargin: bar.height }
         color: Theme.bgSolid
         z: 80

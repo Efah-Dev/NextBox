@@ -14,7 +14,14 @@ NextboxDialog {
     readonly property string phase: Session.updateState.phase || ""
     // asked before a download without the proxy: from GitHub directly it may be slow or fail
     property bool unconnected: false
-    onOpened: unconnected = false
+    onAboutToShow: { unconnected = false; view = step }
+    // What the dialog shows of a step. It follows `step`, a moment later while
+    // the dialog is open: the old content goes, then the new comes, and the
+    // dialog eases to its height (NextboxDialog.swap). The title and the
+    // buttons say the step itself: they are what a click acts on.
+    property string view: ""
+    Component.onCompleted: view = step
+    onStepChanged: swap(function () { root.view = root.step })
     readonly property string step: done ? (done.failed ? "failed" : "updated") : phase === "downloading" ? "downloading" : phase === "ready" ? "ready" : unconnected ? "unconnected" : "offer"
     readonly property string version: step === "downloading" || step === "ready" ? (Session.updateState.version || (info ? info.latest : "")) : info ? info.latest : ""
     width: 460
@@ -102,29 +109,29 @@ NextboxDialog {
 
     NextboxText {
         width: parent.width; wrapMode: Text.Wrap
-        color: root.step === "failed" ? Theme.bad : root.step === "unconnected" || root.step === "ready" ? Theme.text : Theme.text2
-        text: root.step === "failed" ? I18n.tf("新版本没能正常启动，已换回原来的 v{0}。", root.done.from)
-            : root.step === "updated" ? I18n.tf("从 v{0} 更新到 v{1}。", root.done.from, root.done.to)
-            : root.step === "unconnected" ? I18n.t("现在没有连接代理，从 GitHub 直接下载可能很慢或失败。")
-            : root.step === "ready" ? I18n.t("重启 NextBox 即可完成更新。")
-            : root.step === "downloading" ? "" : root.info ? I18n.tf("当前 {0}。下载后重启即可完成更新，设置和节点都会保留。", "v" + root.info.current) : ""
+        color: root.view === "failed" ? Theme.bad : root.view === "unconnected" || root.view === "ready" ? Theme.text : Theme.text2
+        text: root.view === "failed" ? (root.done ? I18n.tf("新版本没能正常启动，已换回原来的 v{0}。", root.done.from) : "")
+            : root.view === "updated" ? (root.done ? I18n.tf("从 v{0} 更新到 v{1}。", root.done.from, root.done.to) : "")
+            : root.view === "unconnected" ? I18n.t("现在没有连接代理，从 GitHub 直接下载可能很慢或失败。")
+            : root.view === "ready" ? I18n.t("重启 NextBox 即可完成更新。")
+            : root.view === "downloading" ? "" : root.info ? I18n.tf("当前 {0}。下载后重启即可完成更新，设置和节点都会保留。", "v" + root.info.current) : ""
         visible: text !== ""
     }
     NextboxText {
         visible: text !== ""
         width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall
-        text: root.step === "failed" ? I18n.t("你的节点和设置没有变化。可以稍后再试，或者把诊断信息反馈给我们。")
-            : root.step === "unconnected" ? I18n.t("连接后再下载会经过代理。")
-            : root.step === "ready" ? I18n.t("原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。") : ""
+        text: root.view === "failed" ? I18n.t("你的节点和设置没有变化。可以稍后再试，或者把诊断信息反馈给我们。")
+            : root.view === "unconnected" ? I18n.t("连接后再下载会经过代理。")
+            : root.view === "ready" ? I18n.t("原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。") : ""
     }
     Column {
-        visible: root.step === "downloading"
+        visible: root.view === "downloading"
         width: parent.width; spacing: 8
         Rectangle {
             width: parent.width; height: 8; radius: 4; color: Theme.line
             Rectangle {
                 width: parent.width * (Session.updateState.total > 0 ? Math.min(1, Session.updateState.done / Session.updateState.total) : 0); height: 8; radius: 4; color: Theme.accent
-                Behavior on width { NumberAnimation { duration: 200 * Motion.k } }
+                Behavior on width { NumberAnimation { duration: Motion.base } }
             }
         }
         Item {
@@ -140,12 +147,12 @@ NextboxDialog {
         }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall; text: I18n.t("可以关掉这个窗口，下载在后台继续；下载好后会再提醒你。") }
     }
-    NextboxText { visible: root.step === "offer" && root.phase === "error"; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; text: I18n.tf("上次下载失败：{0}", Session.updateState.error || "") }
+    NextboxText { visible: root.view === "offer" && root.phase === "error"; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; text: I18n.tf("上次下载失败：{0}", Session.updateState.error || "") }
     // what changed: under a line, as part of the dialog (it scrolls with it when long)
     Rectangle { visible: notesText.visible; width: parent.width; height: 1; color: Theme.line }
     Text {
         id: notesText
-        visible: root.notes !== "" && (root.step === "offer" || root.step === "updated")
+        visible: root.notes !== "" && (root.view === "offer" || root.view === "updated")
         width: parent.width
         text: root.notes
         textFormat: Text.MarkdownText

@@ -248,6 +248,8 @@ QtObject {
 
     // a message for the user: kind is "info", "success" or "error"
     signal notice(string text, string kind)
+    // a failure with what it means: { text, title, detail, call } (call: what 重试 makes again, or null)
+    signal failed(var what)
     // the core asks for the window, the tray menu, or the end
     signal windowWanted(bool show)
     signal trayMenuWanted(int x, int y)
@@ -527,12 +529,19 @@ QtObject {
     // (light / dark, one colour / two) comes in softly instead of all at once.
     property var themeFade: null
     property bool themeFading: false
+    property string lookApplied: ""
     function applyTheme() {
         var s = settings
         var dark = s.theme === "dark" || (s.theme !== "light" && Qt.styleHints.colorScheme === Qt.ColorScheme.Dark)
         var duo = s.themeStyle === "duo" && !!s.accentColor2
         if (themeFading) return          // the change under way takes the newest settings when it is applied
-        if (themeFade && ready && windowVisible && (dark !== Theme.dark || duo !== Theme.duo)) {
+        // Every choice that repaints the whole window comes in softly: light / dark, one
+        // colour / two, the colours themselves, the background picture and its blur, glass or
+        // solid, Mica. (Not what a slider sets: that changes with every step of the drag.)
+        var look = [dark, duo, s.accentColor || "", duo ? s.accentColor2 || "" : "", !!s.mica, !!s.solidUI, s.background || "", s.backgroundBlur || ""].join("|")
+        var changed = lookApplied !== "" && look !== lookApplied
+        lookApplied = look
+        if (themeFade && ready && windowVisible && changed) {
             themeFading = true
             themeFade(function () { themeFading = false; applyThemeNow() })
             return
@@ -560,7 +569,16 @@ QtObject {
         function onColorSchemeChanged() { session.applyTheme() }
     }
 
-    function fail(e) { notice(String(e && e.message ? e.message : e).split("\n")[0], "error") }
+    // The calls whose failure offers 重试: asking again is all there is to them
+    // (what they change reaches the interface by itself, and they answer with
+    // the message to show).
+    readonly property var retryable: ["UpdateSubscription", "UpdateAllSubscriptions"]
+    function fail(e) {
+        var text = String(e && e.message ? e.message : e).split("\n")[0]
+        if (!e || !e.title) { notice(text, "error"); return }
+        failed({ text: text, title: e.title, detail: e.detail || "", call: e.retry && retryable.indexOf(e.method) >= 0 ? { method: e.method, params: e.params } : null })
+    }
+    function again(call) { tracked(Api.call(call.method, call.params)).then(function (m) { if (m) notice(String(m), "success") }, fail) }
     function groupName(g) { return g.default ? I18n.t("默认分组") : g.name }
 
     // ------------------------------------------------------------ from the core
@@ -785,7 +803,10 @@ QtObject {
         // a serious error: the proxy core ended by itself (ReportDialog)
         case "crash": crash = data; reportWanted(); break
         case "stall": stall = data || {}; break
-        case "notice": notice(data.text, data.kind === "warn" ? "info" : data.kind); break
+        case "notice":
+            if (data.kind === "error" && data.title) failed({ text: data.text, title: data.title, detail: data.detail || "", call: null })
+            else notice(data.text, data.kind === "warn" ? "info" : data.kind)
+            break
         case "window": windowWanted(!!data.show); break
         case "tray-menu": trayMenuWanted(data && data.x !== undefined ? data.x : -1, data && data.y !== undefined ? data.y : -1); break
         case "quit": Qt.exit(0); break

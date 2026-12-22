@@ -355,6 +355,11 @@ int main(int argc, char *argv[])
     });
     QObject::connect(&app, &QCoreApplication::aboutToQuit, TrayIcon::instance(), &TrayIcon::remove);
 
+    // --mock --act <what>: the sample interface stays open in the state a probe
+    // would only photograph, to be tried by hand (a message to click, a dialog)
+    if (const QString act = option(args, u"--act"_s); mock && !act.isEmpty() && !args.contains(u"--probe"_s))
+        QTimer::singleShot(1200, window, [window, act] { QMetaObject::invokeMethod(window, "probeAct", Q_ARG(QVariant, act)); });
+
     if (const QString dir = option(args, u"--probe"_s); !dir.isEmpty()) {
         QDir().mkpath(dir);
         info->setSampling(true);

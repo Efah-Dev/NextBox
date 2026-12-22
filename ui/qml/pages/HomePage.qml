@@ -156,7 +156,8 @@ Item {
                             border.width: 1; border.color: Theme.stroke
                             Behavior on color { ColorAnimation { duration: Motion.fast } }
                             Item {
-                                visible: !action.pressed
+                                opacity: action.pressed ? 0 : 1
+                                Behavior on opacity { NumberAnimation { duration: Motion.press } }
                                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
                                 height: 6; clip: true
                                 Rectangle { width: face.width; height: face.height; y: parent.height - height; radius: face.radius; color: "transparent"; border.width: 1; border.color: Theme.strokeBottom }
@@ -166,7 +167,7 @@ Item {
                             anchors.centerIn: parent
                             spacing: 8
                             NextboxIcon { name: action.modelData.icon; size: 17; color: action.hovered ? Theme.text : Theme.text2; anchors.verticalCenter: parent.verticalCenter; Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                            NextboxText { text: action.modelData.label; font.pixelSize: Theme.fsSmall; color: action.hovered ? Theme.accent : Theme.text; anchors.verticalCenter: parent.verticalCenter }
+                            NextboxText { text: action.modelData.label; font.pixelSize: Theme.fsSmall; color: action.hovered ? Theme.accent : Theme.text; anchors.verticalCenter: parent.verticalCenter; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                         }
                     }
                 }
@@ -191,14 +192,21 @@ Item {
         }
     }
 
+    // A banner lies over the top of the page. It comes down into its place
+    // and fades out of it, instead of being there from one frame to the next.
+    component Banner: NextboxReveal {
+        along: ""; slide: -8; grow: Motion.arrive
+        z: 20
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+    }
     // 连接失败: what stopped the connection, what to do, and the way there.
     // It lies over the top of the page and goes when a connection works.
+    Banner {
+    shown: !Session.coreFound && !Session.connectError
     Rectangle {
         // the sing-box program is missing: nothing can connect until it is where it belongs
         id: coreBanner
-        visible: !Session.coreFound && !Session.connectError
-        z: 20
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        width: parent.width
         height: coreText.height + 24
         radius: Theme.radius
         color: Theme.mix(Theme.mid, Theme.cardSolid, 0.12)
@@ -216,12 +224,14 @@ Item {
         }
         NextboxButton { id: coreOpen; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } small: true; kind: "primary"; icon: "folder"; text: I18n.t("打开内核目录"); onClicked: Api.openCoreDir().catch(Session.fail) }
     }
+    }
+    readonly property bool serviceShown: !!Session.oldService && Session.coreFound && !Session.connectError
+    Banner {
+    shown: root.serviceShown
     Rectangle {
         // the NextBox service here is the one of NextBox 2.x (Session.oldService): said once
         id: serviceBanner
-        visible: !!Session.oldService && Session.coreFound && !Session.connectError
-        z: 20
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        width: parent.width
         height: serviceText.height + 24
         radius: Theme.radius
         color: Theme.mix(Theme.mid, Theme.cardSolid, 0.12)
@@ -244,12 +254,25 @@ Item {
             NextboxButton { small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.dismissOldService() }
         }
     }
+    }
+    Banner {
+    shown: stallBanner.any && !root.serviceShown && !Session.connectError
     Rectangle {
         // the stall monitor: a stall going on (two ways out), or the one that just ended
         // (how long, whose fault). Never a window of its own.
         id: stallBanner
-        readonly property var now: Session.stall.now || null
-        readonly property var last: now ? null : (Session.stall.last || null)
+        // (what it showed last stays while it fades away: nowKept, lastKept)
+        readonly property var nowLive: Session.stall.now || null
+        readonly property var lastLive: nowLive ? null : (Session.stall.last || null)
+        readonly property bool any: !!(nowLive || lastLive)
+        property var nowKept: null
+        property var lastKept: null
+        function keep() { if (any) { nowKept = nowLive; lastKept = lastLive } }
+        onNowLiveChanged: keep()
+        onLastLiveChanged: keep()
+        Component.onCompleted: keep()
+        readonly property var now: any ? nowLive : nowKept
+        readonly property var last: any ? lastLive : lastKept
         readonly property var it: now || last
         readonly property string verdict: it ? it.verdict || "" : ""
         readonly property bool ours: verdict === "core" || verdict === "stuck"
@@ -259,9 +282,7 @@ Item {
         function span(seconds) {
             return seconds < 60 ? I18n.t("%1 秒").arg(seconds) : I18n.t("%1 分 %2 秒").arg(Math.floor(seconds / 60)).arg(("0" + seconds % 60).slice(-2))
         }
-        visible: !!it && !serviceBanner.visible && !Session.connectError
-        z: 20
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        width: parent.width
         height: Math.max(stallText.height, 32) + 24
         radius: Theme.radius
         color: now ? Theme.mix(Theme.mid, Theme.cardSolid, 0.13) : Theme.cardSolid
@@ -314,13 +335,19 @@ Item {
             NextboxButton { visible: !!stallBanner.last; small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.dismissStall() }
         }
     }
+    }
+    Banner {
+    shown: !!Session.connectError
     Rectangle {
         id: banner
-        readonly property var err: Session.connectError
+        // (the error it showed stays while it fades away)
+        property var errKept: null
+        readonly property var errLive: Session.connectError
+        onErrLiveChanged: if (errLive) errKept = errLive
+        Component.onCompleted: if (errLive) errKept = errLive
+        readonly property var err: errLive || errKept
         readonly property var help: err ? (Session.errorHelp[err.code] || { title: I18n.t("连接失败"), fix: "", page: "logs" }) : null
-        visible: !!err
-        z: 20
-        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: Theme.sideWidth + 20; rightMargin: 20; topMargin: 12 }
+        width: parent.width
         height: bannerText.height + 24
         radius: Theme.radius
         color: Theme.mix(Theme.bad, Theme.cardSolid, 0.10)
@@ -348,5 +375,6 @@ Item {
             NextboxButton { small: true; text: I18n.t("复制"); onClicked: { AppInfo.setClipboardText(banner.err.code + " " + banner.err.message); Session.notice(I18n.t("已复制错误信息"), "success") } }
             NextboxButton { small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.connectError = null }
         }
+    }
     }
 }

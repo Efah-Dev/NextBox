@@ -3,7 +3,7 @@ import QtQuick
 import "Palette.js" as Palette
 
 // The design tokens: every colour, size and font the interface uses. The
-// values are those of NextBox 2.7.0 (frontend/src/style.css). Pages and
+// values are those NextBox 2.7 had. Pages and
 // controls read them from here and define none of their own.
 QtObject {
     id: theme

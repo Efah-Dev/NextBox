@@ -53,7 +53,15 @@ Column {
         }
         dragTo = to
     }
+    // let go: the step settles into its new place (or back into its own), then the path is the new order
     function dropStep() {
+        if (dragFrom < 0 || settle.running) return
+        var here = steps.itemAt(dragFrom), there = dragMoves ? steps.itemAt(dragTo > dragFrom ? dragTo - 1 : dragTo) : here
+        settle.to = here && there ? there.y - here.y : 0
+        settle.restart()
+    }
+    NumberAnimation { id: settle; target: root; property: "dragDy"; duration: Motion.fast; easing.type: Easing.OutCubic; onFinished: root.stepLanded() }
+    function stepLanded() {
         var from = dragFrom, to = dragTo, moves = dragMoves
         dragFrom = -1; dragTo = -1; dragDy = 0
         if (!moves) return
@@ -294,34 +302,37 @@ Column {
                 NextboxTextField { id: tryField; width: 240; mono: true; placeholder: "www.youtube.com"; onCommitted: t => root.tryRoute(t) }
                 NextboxButton { kind: "primary"; text: root.probing ? I18n.t("测试中…") : I18n.t("测试"); enabled: !root.probing && tryField.text.trim() !== ""; onClicked: root.tryRoute(tryField.text) }
             }
+            // (the answer opens under the field; while it closes it keeps what it said)
+            NextboxReveal {
+            id: answer
+            property string kept: ""
+            readonly property string now: root.verdict
+            onNowChanged: if (now !== "") kept = now
+            Component.onCompleted: kept = now
+            shown: root.verdict !== ""
+            width: parent.width
             Rectangle {
-                visible: root.verdict !== ""
                 width: parent.width; height: said.height + 20
                 radius: Theme.radiusSm; color: Theme.accentSoft
                 Column {
                     id: said
                     x: 14; y: 10; width: parent.width - 28; spacing: 4
-                    NextboxText { width: parent.width; wrapMode: Text.Wrap; text: root.verdict; color: Theme.accent; font.weight: Theme.semiBold }
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; text: answer.kept; color: Theme.accent; font.weight: Theme.semiBold }
                     NextboxText { visible: !!root.match && !!root.match.resolved; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match && root.match.resolved ? I18n.tf("按 IP 判断的步骤用直连 DNS 解析出的 {0}", root.match.resolved) : "" }
                     NextboxText { visible: !!root.match && !!root.match.note; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match ? root.match.note || "" : "" }
                 }
+            }
             }
         }
     }
     // The path applies in rule mode only, and is only shown then (in the other
     // two modes nothing on it has any effect): it opens and closes with the mode.
-    Item {
+    NextboxReveal {
         id: pathHolder
-        readonly property bool wanted: root.modeNow === "rule"
-        property real reveal: wanted ? 1 : 0
-        property bool settled: false
-        Component.onCompleted: settled = true
-        Behavior on reveal { enabled: pathHolder.settled; NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
+        shown: root.modeNow === "rule"
+        grow: Motion.morph
         width: parent.width
-        height: pathCard.implicitHeight * reveal
-        visible: reveal > 0
-        opacity: reveal
-        clip: reveal < 1
+        contentHeight: pathCard.implicitHeight
         NextboxCard {
             id: pathCard
             title: I18n.t("路由路径")
@@ -424,8 +435,13 @@ Column {
                         // which of the scene's services it covers, when it can be narrowed
                         readonly property var choice: d.kind === "scene" && root.sceneServices[d.scene] ? (root.sceneOf(d.scene).only || []) : null
                         width: path.width
-                        visible: shownStep
-                        height: shownStep ? 54 : 0
+                        // (隐藏未开启的步骤: the steps close and open, the path does not jump)
+                        property real room: shownStep ? 1 : 0
+                        Behavior on room { enabled: root.dragFrom < 0; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
+                        visible: room > 0
+                        height: 54 * room
+                        opacity: room
+                        clip: room > 0 && room < 1
                         // dragged: with the pointer, over the others. The others step aside as it
                         // passes: those between its old place and the new one move by one step.
                         readonly property bool dragged: root.dragFrom === index
@@ -435,15 +451,22 @@ Column {
                         property real asideNow: aside
                         Behavior on asideNow { enabled: root.dragFrom >= 0; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
                         z: dragged ? 10 : 0
-                        transform: Translate { y: step.dragged ? root.dragDy : step.asideNow }
-                        Node { no: String(root.stepNo(step.index)); hit: step.hit; dot: !step.d.on ? Theme.text3 : step.d.target === "direct" ? Theme.good : step.d.target === "block" ? Theme.bad : Theme.accent }
+                        readonly property real moved: step.dragged ? root.dragDy : step.asideNow
+                        transform: Translate { y: step.moved }
+                        // The line of the path and the numbered dot stay where they are: only
+                        // the card of a step is picked up, or steps aside. (Moving with the
+                        // step, the line had a gap where the step was taken from.)
+                        Node { transform: Translate { y: -step.moved } no: String(root.stepNo(step.index)); hit: step.hit; dot: !step.d.on ? Theme.text3 : step.d.target === "direct" ? Theme.good : step.d.target === "block" ? Theme.bad : Theme.accent }
                         HoverHandler { id: hover }
                         Rectangle {
                             x: 34; y: 4; width: parent.width - 34; height: 46
                             radius: Theme.radiusSm + 2
-                            color: step.hit ? Theme.accentSoft : hover.hovered || root.dragFrom === step.index ? Theme.fillHover : Theme.fill
+                            color: hover.hovered || root.dragFrom === step.index ? Theme.fillHover : Theme.fill
                             Behavior on color { ColorAnimation { duration: Motion.fast } }
                             border.width: 1; border.color: step.hit || root.dragFrom === step.index ? Theme.accent : Theme.stroke
+                            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+                            // the step a test hits: a layer that fades in (see NextboxTint)
+                            NextboxTint { anchors.margins: 1; radius: parent.radius - 1; color: Theme.accentSoft; shown: step.hit; duration: Motion.base }
                             opacity: root.dragFrom === step.index ? 1 : step.d.on ? 1 : 0.6
                             scale: root.dragFrom === step.index ? 1.01 : 1
                             Behavior on scale { NumberAnimation { duration: Motion.fast } }
@@ -459,8 +482,8 @@ Column {
                                     target: null
                                     xAxis.enabled: false
                                     dragThreshold: 3
-                                    onActiveChanged: { if (active) { root.dragFrom = step.index; root.dragTo = step.index } else root.dropStep() }
-                                    onCentroidChanged: if (active) {
+                                    onActiveChanged: { if (active) { settle.stop(); root.dragFrom = step.index; root.dragTo = step.index } else root.dropStep() }
+                                    onCentroidChanged: if (active && !settle.running) {
                                         // within the list: not above the first step that can move, not below the last
                                         var dy = centroid.scenePosition.y - centroid.scenePressPosition.y
                                         var first = steps.itemAt(0), last = steps.itemAt(root.rules.length - 1)
@@ -500,12 +523,14 @@ Column {
                                     onChosen: v => Session.patch({ adBlockSource: v })
                                 }
                                 NextboxButton {
-                                    visible: hover.hovered && step.d.kind === "rule"
+                                    opacity: hover.hovered && step.d.kind === "rule" ? 1 : 0
+                                    visible: opacity > 0
                                     kind: "ghost"; small: true; icon: "edit"; Accessible.name: I18n.t("编辑")
                                     onClicked: step.modelData.kind === "set" ? root.editSet(step.index) : root.editRule(step.index)
                                 }
                                 NextboxButton {
-                                    visible: hover.hovered && step.d.kind === "rule"
+                                    opacity: hover.hovered && step.d.kind === "rule" ? 1 : 0
+                                    visible: opacity > 0
                                     kind: "ghost"; small: true; icon: "trash"; Accessible.name: I18n.t("删除")
                                     onClicked: { var l = root.copyRules(); l.splice(step.index, 1); root.saveRules(l) }
                                 }
@@ -665,16 +690,10 @@ Column {
                     Accessible.checked: on
                     HoverHandler { id: svcHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: onlyDialog.flip(svc.modelData) }
-                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: svc.on ? Theme.accentSoft : svcHover.hovered ? Theme.hover : Theme.fill }
-                    Rectangle {
-                        id: svcBox
-                        x: 8; anchors.verticalCenter: parent.verticalCenter
-                        width: 16; height: 16; radius: 5
-                        color: svc.on ? Theme.accent : "transparent"
-                        border.width: svc.on ? 0 : 1.5
-                        border.color: Theme.text3
-                        NextboxIcon { visible: svc.on; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
-                    }
+                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: Theme.fill }
+                    NextboxTint { radius: Theme.radiusSm; color: Theme.hover; shown: svcHover.hovered && !svc.on }
+                    NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: svc.on }
+                    NextboxTick { id: svcBox; x: 8; anchors.verticalCenter: parent.verticalCenter; checked: svc.on }
                     NextboxText { anchors { left: svcBox.right; leftMargin: 8; verticalCenter: parent.verticalCenter } text: Data.services[svc.modelData] || svc.modelData }
                 }
             }
@@ -910,12 +929,14 @@ Column {
                     width: pickList.width; height: 34
                     HoverHandler { id: pickHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: nodePicker.chosen = pickRow.modelData.id; onDoubleTapped: { nodePicker.chosen = pickRow.modelData.id; nodePicker.confirmed() } }
-                    Rectangle { anchors.fill: parent; radius: 6; color: pickRow.on ? Theme.accentSoft : pickHover.hovered ? Theme.hover : "transparent" }
+                    NextboxTint { radius: 6; color: Theme.hover; shown: pickHover.hovered && !pickRow.on }
+                    NextboxTint { radius: 6; color: Theme.accentSoft; shown: pickRow.on }
                     NextboxFlag { id: pickFlag; x: 8; anchors.verticalCenter: parent.verticalCenter; code: pickRow.modelData.country || Places.guess(pickRow.modelData.name); size: 14 }
                     NextboxText {
                         anchors { left: pickFlag.right; leftMargin: 8; right: pickGroup.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: Session.bareName(pickRow.modelData.name)
                         color: pickRow.on ? Theme.accent : Theme.text
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
                         font.weight: pickRow.on ? Font.Bold : Font.Medium
                     }
                     NextboxText {

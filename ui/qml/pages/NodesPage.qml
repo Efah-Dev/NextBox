@@ -145,6 +145,10 @@ Item {
 
     // ------------------------------------------------------------ groups
     // what the open subscription says about its traffic (the card at the lower left)
+    // (the card shows the last figures while it fades away: usageShown)
+    property var usageKept: null
+    onUsageChanged: if (usage) usageKept = usage
+    readonly property var usageShown: usage || usageKept
     readonly property var usage: {
         var g = AppInfo.mock ? { usage: { upload: 4.7e9, download: 40e9, total: 200e9, expire: 1804896000 }, updatedAt: 1, usageAt: 0 } : group
         var u = g ? g.usage : null
@@ -175,10 +179,15 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             model: AppInfo.mock ? [{ id: 1, name: I18n.t("示例订阅"), url: "x", updatedAt: 0 }, { id: 2, name: I18n.t("手动添加"), url: "" }] : Session.groupList
             Rectangle {
-                visible: root.groupFrom >= 0 && root.groupTo >= 0
+                readonly property bool on: root.groupFrom >= 0 && root.groupTo >= 0
+                opacity: on ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 parent: groupView.contentItem
                 z: 5
-                y: root.groupTo * 40 - 2
+                y: Math.max(0, root.groupTo) * 40 - 2
+                // it glides from one gap to the next while a group is dragged, and is simply there when one is taken up
+                Behavior on y { enabled: opacity === 1; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
                 width: groupView.width; height: 2; radius: 1
                 color: Theme.accent
             }
@@ -202,18 +211,21 @@ Item {
                     }
                 }
                 opacity: root.groupFrom === index ? 0.5 : 1
+                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 TapHandler {
                     acceptedButtons: Qt.RightButton
                     onTapped: ev => { groupMenu.target = group.modelData; groupMenu.openAt(group, ev.position.x, ev.position.y) }
                 }
-                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: group.active ? Theme.accentSoft : groupHover.hovered ? Theme.hover : "transparent" }
-                Rectangle { visible: group.active; y: 10; width: 3; height: 18; radius: 2; color: Theme.accent }
-                NextboxIcon { id: gi; x: 12; anchors.verticalCenter: parent.verticalCenter; name: group.modelData.url ? "rss" : "folder"; size: 16; color: group.active ? Theme.accent : Theme.text2 }
+                NextboxTint { radius: Theme.radiusSm; color: Theme.hover; shown: groupHover.hovered && !group.active }
+                NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: group.active }
+                Mark { shown: group.active }
+                NextboxIcon { id: gi; x: 12; anchors.verticalCenter: parent.verticalCenter; name: group.modelData.url ? "rss" : "folder"; size: 16; color: group.active ? Theme.accent : Theme.text2; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 NextboxText {
                     anchors { left: gi.right; leftMargin: 10; right: tail.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     text: AppInfo.mock ? group.modelData.name : Session.groupName(group.modelData)
                     color: group.active ? Theme.accent : Theme.text2
                     font.weight: group.active ? Theme.semiBold : Font.Medium
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
                 // what its last update left out, then how many nodes it has
                 Row {
@@ -244,10 +256,11 @@ Item {
                 y: 32; width: parent.width; height: 38
                 HoverHandler { id: policyHover }
                 TapHandler { onTapped: { root.view = "policies"; Session.loadPolicies() } }
-                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: policyEntry.active ? Theme.accentSoft : policyHover.hovered ? Theme.hover : "transparent" }
-                Rectangle { visible: policyEntry.active; y: 10; width: 3; height: 18; radius: 2; color: Theme.accent }
-                NextboxIcon { id: pi; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "layers"; size: 16; color: policyEntry.active ? Theme.accent : Theme.text2 }
-                NextboxText { anchors { left: pi.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: I18n.t("分组代理"); color: policyEntry.active ? Theme.accent : Theme.text2; font.weight: policyEntry.active ? Theme.semiBold : Font.Medium }
+                NextboxTint { radius: Theme.radiusSm; color: Theme.hover; shown: policyHover.hovered && !policyEntry.active }
+                NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: policyEntry.active }
+                Mark { shown: policyEntry.active }
+                NextboxIcon { id: pi; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "layers"; size: 16; color: policyEntry.active ? Theme.accent : Theme.text2; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                NextboxText { anchors { left: pi.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: I18n.t("分组代理"); color: policyEntry.active ? Theme.accent : Theme.text2; font.weight: policyEntry.active ? Theme.semiBold : Font.Medium; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 // the connection uses a policy group
                 Rectangle { visible: Session.selectedPolicy !== 0; anchors { right: pcount.left; rightMargin: 8; verticalCenter: parent.verticalCenter } width: 7; height: 7; radius: 4; color: Theme.good; Accessible.name: I18n.t("正在使用") }
                 NextboxText { id: pcount; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: Session.policyCount || ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
@@ -256,7 +269,9 @@ Item {
         // the traffic of the open subscription
         Rectangle {
             id: usageCard
-            visible: !!root.usage && root.view === "nodes"
+            opacity: !!root.usage && root.view === "nodes" ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: !!root.usage && root.view === "nodes" ? Motion.appear : Motion.leave } }
             anchors { left: parent.left; right: parent.right; bottom: sideButtons.top; bottomMargin: 12; leftMargin: 16; rightMargin: 16 }
             height: usageCol.height + 24
             radius: Theme.radius
@@ -274,16 +289,16 @@ Item {
                     Row {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         spacing: 5
-                        NextboxText { text: root.usage ? Format.bytes(root.usage.used) : ""; font.weight: Font.Bold }
-                        NextboxText { anchors.baseline: parent.children[0].baseline; text: root.usage ? "/ " + (root.usage.total ? Format.bytes(root.usage.total) : "∞") : ""; color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                        NextboxText { text: root.usageShown ? Format.bytes(root.usageShown.used) : ""; font.weight: Font.Bold }
+                        NextboxText { anchors.baseline: parent.children[0].baseline; text: root.usageShown ? "/ " + (root.usageShown.total ? Format.bytes(root.usageShown.total) : "∞") : ""; color: Theme.text3; font.pixelSize: Theme.fsSmall }
                     }
                 }
                 Rectangle {
                     width: parent.width; height: 5; radius: 3; color: Theme.fill
-                    Rectangle { width: Math.max(root.usage && root.usage.percent > 0 ? 5 : 0, parent.width * (root.usage ? root.usage.percent : 0) / 100); height: parent.height; radius: 3; color: Theme.accent; Behavior on width { NumberAnimation { duration: Motion.slow; easing.type: Easing.OutCubic } } }
+                    Rectangle { width: Math.max(root.usageShown && root.usageShown.percent > 0 ? 5 : 0, parent.width * (root.usageShown ? root.usageShown.percent : 0) / 100); height: parent.height; radius: 3; color: Theme.accent; Behavior on width { enabled: usageCard.opacity === 1; NumberAnimation { duration: Motion.slow; easing.type: Easing.OutCubic } } }
                 }
-                NextboxText { visible: !!root.usage && root.usage.expire !== ""; text: root.usage ? I18n.tf("到期：{0}", root.usage.expire) : ""; color: Theme.text3; font.pixelSize: Theme.fsSmall }
-                NextboxText { visible: !!root.usage && root.usage.stale !== ""; width: parent.width; text: root.usage ? I18n.tf("流量信息来自 {0}", root.usage.stale) : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                NextboxText { visible: !!root.usageShown && root.usageShown.expire !== ""; text: root.usageShown ? I18n.tf("到期：{0}", root.usageShown.expire) : ""; color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                NextboxText { visible: !!root.usageShown && root.usageShown.stale !== ""; width: parent.width; text: root.usageShown ? I18n.tf("流量信息来自 {0}", root.usageShown.stale) : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
             }
         }
         // side by side, each half the width; one above the other when the
@@ -338,16 +353,155 @@ Item {
         ids.splice(to > from ? to - 1 : to, 0, moved)
         Api.reorderGroups(ids).catch(Session.fail)
     }
-    // a row dragged to another place
-    property int dragFrom: -1
-    property int dragTo: -1
+    // ---- A row of the list, or a card, dragged to another place. It is lifted
+    // out (a picture of it follows the pointer), the others step aside as it
+    // passes, and the tinted gap is where it lands. Not while searching,
+    // choosing or sorted by a column: the list is then not the group's own order.
+    readonly property bool canDrag: !root.query && !root.picked && !root.sortBy && nodes.count > 1 && root.view === "nodes"
+    readonly property int rowHeight: 46
+    property int dragFrom: -1       // the row lifted
+    property int dragAt: -1         // the row it would become
+    property bool dragGrid: false   // lifted from the cards, not from the list
+    property real dragX: 0          // the lifted picture's corner, in its view
+    property real dragY: 0
+    property real grabX: 0          // where in the row the pointer holds it
+    property real grabY: 0
+    property real pointerX: 0
+    property real pointerY: 0
+    property bool lifting: false    // its picture is being taken
+    property bool justLifted: false // the press that lifted a row does not also choose it
+    property var dragShot: null
+    readonly property var dragView: dragGrid ? cards : list
+    // where the gap is, in the view's content
+    readonly property point dragSlot: dragAt < 0 ? Qt.point(0, 0)
+        : dragGrid ? Qt.point((dragAt % cards.columns) * cards.cellWidth, Math.floor(dragAt / cards.columns) * cards.cellHeight) : Qt.point(0, dragAt * rowHeight)
+    function lift(grid, x, y) {
+        if (!canDrag || dragFrom >= 0 || lifting) return
+        var view = grid ? cards : list
+        var i = view.indexAt(x + view.contentX, y + view.contentY), it = i >= 0 ? view.itemAtIndex(i) : null
+        if (!it) return
+        var at = it.mapToItem(view, 0, 0)
+        dragGrid = grid
+        grabX = x - at.x; grabY = y - at.y
+        pointerX = x; pointerY = y
+        lifting = true; justLifted = true
+        var ok = it.shot.grabToImage(function (r) {
+            if (!root.lifting) return                  // let go before the picture was there
+            root.lifting = false
+            if (i >= nodes.count) return               // the list changed meanwhile
+            root.dragShot = r
+            root.dragFrom = i; root.dragAt = i
+            root.place()
+        })
+        if (!ok) lifting = false
+    }
+    function dragTo(x, y) { pointerX = x; pointerY = y; if (dragFrom >= 0 && !landing.running) place() }
+    function place() {
+        var view = dragView, n = nodes.count
+        if (dragGrid) {
+            dragX = Math.max(0, Math.min(view.width - view.cellWidth, pointerX - grabX))
+            dragY = Math.max(0, Math.min(view.height - view.cellHeight, pointerY - grabY))
+            var col = Math.max(0, Math.min(view.columns - 1, Math.round(dragX / view.cellWidth)))
+            var line = Math.max(0, Math.round((dragY + view.contentY) / view.cellHeight))
+            dragAt = Math.max(0, Math.min(n - 1, line * view.columns + col))
+        } else {
+            dragX = 0
+            dragY = Math.max(0, Math.min(view.height - rowHeight, pointerY - grabY))
+            dragAt = Math.max(0, Math.min(n - 1, Math.round((dragY + view.contentY) / rowHeight)))
+        }
+    }
+    // let go: the picture settles into the gap, then the list is the new order
     function dropRow() {
-        var from = dragFrom, to = dragTo
-        dragFrom = -1; dragTo = -1
-        if (from < 0 || to < 0 || to === from || to === from + 1) return
-        var ids = Session.profiles.map(p => p.id), moved = ids.splice(from, 1)[0]
-        ids.splice(to > from ? to - 1 : to, 0, moved)
-        Api.reorderProfiles(Session.currentGroupId, ids).catch(Session.fail)
+        if (lifting) { lifting = false; justLifted = false; return }
+        if (dragFrom < 0 || landing.running) return
+        landing.toX = dragSlot.x - dragView.contentX; landing.toY = dragSlot.y - dragView.contentY
+        landing.restart()
+    }
+    function landed() {
+        var from = dragFrom, at = dragAt
+        dragFrom = -1; dragAt = -1; dragShot = null; justLifted = false
+        if (from < 0 || at < 0 || at === from || from >= nodes.count || at >= nodes.count) return
+        var ids = []
+        for (var i = 0; i < nodes.count; i++) ids.push(nodes.idAt(i))
+        ids.splice(at, 0, ids.splice(from, 1)[0])
+        nodes.move(from, at)     // shown at once; the core's list follows and says the same
+        if (!AppInfo.mock) Api.reorderProfiles(Session.currentGroupId, ids).catch(Session.fail)
+    }
+    ParallelAnimation {
+        id: landing
+        property real toX: 0
+        property real toY: 0
+        NumberAnimation { target: root; property: "dragX"; to: landing.toX; duration: Motion.fast; easing.type: Easing.OutCubic }
+        NumberAnimation { target: root; property: "dragY"; to: landing.toY; duration: Motion.fast; easing.type: Easing.OutCubic }
+        onFinished: root.landed()
+    }
+    // near the upper or lower edge the view scrolls under the lifted row
+    Timer {
+        interval: 16; repeat: true
+        running: root.dragFrom >= 0 && !landing.running
+        onTriggered: {
+            var view = root.dragView, edge = 34, h = root.dragGrid ? view.cellHeight : root.rowHeight
+            var above = root.dragY, below = view.height - (root.dragY + h)
+            var by = above < edge ? -(edge - above) / 3 : below < edge ? (edge - below) / 3 : 0
+            if (!by) return
+            var y = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + by))
+            if (y !== view.contentY) { view.contentY = y; root.place() }
+        }
+    }
+    // A press that stays lifts the row under it; a drag lifts it at once. One
+    // pair of these per view (the rows come and go as the view scrolls, so the
+    // drag cannot belong to one of them).
+    component Lift: Item {
+        id: liftBox
+        property Item view
+        property bool can: true
+        signal lifted(real x, real y)   // where, in the view
+        signal moved(real x, real y)
+        signal dropped()
+        TapHandler {
+            enabled: liftBox.can
+            longPressThreshold: 0.2
+            onLongPressed: { var p = liftBox.mapToItem(liftBox.view, point.position.x, point.position.y); liftBox.lifted(p.x, p.y) }
+            onPressedChanged: if (!pressed && !lifter.active) liftBox.dropped()
+        }
+        DragHandler {
+            id: lifter
+            target: null
+            enabled: liftBox.can
+            dragThreshold: 5
+            onActiveChanged: {
+                if (!active) { liftBox.dropped(); return }
+                var p = liftBox.mapToItem(liftBox.view, centroid.pressPosition.x, centroid.pressPosition.y)
+                liftBox.lifted(p.x, p.y)
+            }
+            onCentroidChanged: if (active) { var p = liftBox.mapToItem(liftBox.view, centroid.position.x, centroid.position.y); liftBox.moved(p.x, p.y) }
+        }
+    }
+    // (The tints of the rows and cards, of the node in use, a ticked one and
+    // the one under the pointer, are NextboxTint: layers that only fade.)
+    // the bar at the left of the open entry of the side list: it grows out of its middle
+    component Mark: Rectangle {
+        property bool shown: false
+        y: 10; width: 3; height: 18; radius: 2
+        color: Theme.accent
+        opacity: shown ? 1 : 0
+        scale: shown ? 1 : 0.4
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+        Behavior on scale { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+    }
+    // the picture of a lifted row or card, framed and with a shadow: it floats over the view
+    component Lifted: Item {
+        id: liftedBox
+        property var shot: null
+        property real inset: 0      // how far the frame stands inside the picture's sides
+        NextboxGlass { anchors.fill: parent; radius: Theme.radiusSm + 2; shadowBlur: 26; shadowY: 9; tint: 1 }
+        Rectangle { anchors.fill: parent; radius: Theme.radiusSm + 2; color: Theme.cardSolid; border.width: 1.5; border.color: Theme.accent }
+        Item {
+            anchors { fill: parent; margins: 1.5 }
+            clip: true
+            Image { x: -liftedBox.inset - 1.5; y: -1.5; source: liftedBox.shot ? liftedBox.shot.url : ""; width: liftedBox.width + 2 * liftedBox.inset; height: liftedBox.height; cache: false }
+        }
     }
     // Deleting nodes that chain proxies pass through breaks those: said first.
     function askDelete(ids, question, more, run) {
@@ -373,10 +527,12 @@ Item {
         Session.tracked(Api.updateSubscription(g.id)).then(m => Session.notice(m, "success"), Session.fail)
     }
 
-    PolicyPanel {
-        id: policyPanel
-        visible: root.view === "policies"
+    // (the nodes and the policy groups give way to each other: the one goes, then the other comes)
+    NextboxReveal {
+        along: ""; slide: 8; grow: Motion.arrive; wait: Motion.handover
+        shown: root.view === "policies"
         anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 20; rightMargin: 10; topMargin: 18; bottomMargin: 8 }
+        PolicyPanel { id: policyPanel; anchors.fill: parent }
     }
 
     // ------------------------------------------------------------ nodes
@@ -523,6 +679,7 @@ Item {
 
     // what a node's test gave: how it was measured, the figure, and the download speed below it
     component Result: Column {
+        id: result
         property int latency
         property string kind
         property string note
@@ -534,6 +691,8 @@ Item {
         // a failed download test: why, in a word, and the whole message for the tip
         property string why: ""
         property string whyFull: ""
+        // off while the view hands the row to another node
+        property bool live: true
         spacing: 1
         Row {
             visible: showLatency
@@ -546,21 +705,26 @@ Item {
                 Accessible.name: kind === "TCP" ? I18n.t("TCP 测延迟：只说明服务器端口能连上") : I18n.t("URL 测延迟：通过节点访问测试地址")
                 NextboxText { id: kindText; anchors.centerIn: parent; text: kind; color: Theme.text3; font.pixelSize: 9; font.weight: Font.Bold; font.family: Theme.mono }
             }
-            NextboxText {
-                text: busy === 1 ? I18n.t("测试中") : busy === 3 ? I18n.t("等待中") : latency > 0 ? latency + " ms" : latency < 0 ? (note === I18n.t("解析失败") ? note : I18n.t("超时")) : I18n.t("未测试")
-                color: busy === 1 ? Theme.accent : busy === 3 ? Theme.text3 : Theme.latencyColor(latency)
+            NextboxSwapText {
+                live: result.live
+                value: busy === 1 ? I18n.t("测试中") : busy === 3 ? I18n.t("等待中") : latency > 0 ? latency + " ms" : latency < 0 ? (note === I18n.t("解析失败") ? note : I18n.t("超时")) : I18n.t("未测试")
+                tone: busy === 1 ? Theme.accent : busy === 3 ? Theme.text3 : Theme.latencyColor(latency)
                 font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: latency !== 0 && busy !== 3 ? Font.Bold : Font.Normal
             }
         }
-        NextboxText {
-            visible: showSpeed && text !== ""
-            text: busy === 4 ? I18n.t("等待中") : busy === 2 && speed <= 0 ? I18n.t("测速中") : speed > 0 ? (showLatency ? "↓ " : "") + Format.speed(speed) : speed < 0 ? (why !== "" ? why : I18n.t("失败")) : showLatency ? "" : "—"
-            color: busy === 2 ? Theme.accent : speed < 0 ? Theme.bad : busy === 4 ? Theme.text3 : Theme.text2
+        NextboxSwapText {
+            live: result.live
+            visible: showSpeed && value !== ""
+            value: busy === 4 ? I18n.t("等待中") : busy === 2 && speed <= 0 ? I18n.t("测速中") : speed > 0 ? (showLatency ? "↓ " : "") + Format.speed(speed) : speed < 0 ? (why !== "" ? why : I18n.t("失败")) : showLatency ? "" : "—"
+            tone: busy === 2 ? Theme.accent : speed < 0 ? Theme.bad : busy === 4 ? Theme.text3 : Theme.text2
             font.family: Theme.monoFor(text); font.pixelSize: showLatency ? Theme.fsFaint : Theme.fsSmall; font.weight: speed > 0 ? Theme.semiBold : Font.Medium
             HoverHandler { id: whyHover; enabled: speed < 0 && whyFull !== "" }
             NextboxTip { visible: whyHover.hovered; text: whyFull }
         }
     }
+    // A button of the toolbar that is there in one state only (nodes chosen, a
+    // test running): it opens and closes, and the row closes up after it.
+    component Tool: NextboxReveal { along: "width"; gap: 8 }
     // the small label of what a node adds to its protocol, or of its adapter
     component Chip: Rectangle {
         id: chip
@@ -588,10 +752,13 @@ Item {
         tone: special === 3 ? "bad" : special === 2 ? "plain" : "accent"
     }
 
+    NextboxReveal {
+    along: ""; slide: 8; grow: Motion.arrive; wait: Motion.handover
+    shown: root.view === "nodes"
+    anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
     Item {
         id: main
-        visible: root.view === "nodes"
-        anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
+        anchors.fill: parent
         readonly property bool narrow: list.width < 700
         readonly property real nameX: 44
         readonly property real typeW: 108
@@ -679,7 +846,7 @@ Item {
                         color: Theme.thumb
                         border.width: 1
                         border.color: Theme.stroke
-                        Behavior on x { NumberAnimation { duration: Motion.spring; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeSpring } }
+                        Behavior on x { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeSpring } }
                     }
                     Repeater {
                         model: [{ value: "list", icon: "list", label: I18n.t("列表") }, { value: "grid", icon: "grid", label: I18n.t("网格") }]
@@ -690,26 +857,31 @@ Item {
                             x: 2 + index * 30; y: 2
                             width: 30; height: parent.height - 4
                             Accessible.role: Accessible.PageTab; Accessible.name: modelData.label
-                            NextboxIcon { anchors.centerIn: parent; name: viewPick.modelData.icon; size: 15; color: (root.grid ? "grid" : "list") === viewPick.modelData.value ? Theme.text : Theme.text3 }
+                            NextboxIcon { anchors.centerIn: parent; name: viewPick.modelData.icon; size: 15; color: (root.grid ? "grid" : "list") === viewPick.modelData.value ? Theme.text : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                             HoverHandler { cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: Session.patch({ nodeView: viewPick.modelData.value }) }
                         }
                     }
                 }
-                NextboxButton { visible: !root.picked; icon: "more"; Accessible.name: I18n.t("更多"); onClicked: moreMenu.openAt(this, width - moreMenu.width, height + 4) }
-                NextboxButton { visible: root.picked; icon: "close"; Accessible.name: I18n.t("退出多选（Esc）"); onClicked: root.stopPicking() }
+                // (the two are one place: the one fades into the other)
+                Item {
+                    width: moreButton.width; height: moreButton.height
+                    NextboxButton { id: moreButton; opacity: root.picked ? 0 : 1; visible: opacity > 0; icon: "more"; Accessible.name: I18n.t("更多"); onClicked: moreMenu.openAt(this, width - moreMenu.width, height + 4) }
+                    NextboxButton { opacity: root.picked ? 1 : 0; visible: opacity > 0; icon: "close"; Accessible.name: I18n.t("退出多选（Esc）"); onClicked: root.stopPicking() }
+                }
                 Rectangle { visible: !main.tight; width: 1; height: 20; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
                 // ---- nothing chosen: the group
-                NextboxButton { visible: !root.picked && !!(root.group && root.group.url); icon: "refresh"; text: main.tight ? "" : I18n.t("更新"); Accessible.name: I18n.t("更新订阅"); onClicked: root.updateGroup(root.group) }
-                NextboxButton { visible: !root.picked; icon: "plus"; text: main.tight ? "" : I18n.t("添加"); Accessible.name: I18n.t("添加节点"); onClicked: addMenu.openAt(this, 0, height + 4) }
+                Tool { shown: !root.picked && !!(root.group && root.group.url); NextboxButton { icon: "refresh"; text: main.tight ? "" : I18n.t("更新"); Accessible.name: I18n.t("更新订阅"); onClicked: root.updateGroup(root.group) } }
+                Tool { shown: !root.picked; NextboxButton { icon: "plus"; text: main.tight ? "" : I18n.t("添加"); Accessible.name: I18n.t("添加节点"); onClicked: addMenu.openAt(this, 0, height + 4) } }
                 // ---- nodes chosen
-                NextboxButton { visible: root.picked; enabled: nodes.checkedCount > 0; icon: "link"; text: main.tight ? "" : I18n.t("复制分享链接"); Accessible.name: I18n.t("复制分享链接"); onClicked: root.copyLinks(root.chosen()) }
-                NextboxButton { visible: root.picked; enabled: nodes.checkedCount > 0; icon: "ethernet"; text: main.tight ? "" : I18n.t("网卡"); Accessible.name: I18n.t("出站网卡"); onClicked: nicDialog.ask(root.chosen()) }
-                NextboxButton { visible: root.picked; enabled: nodes.checkedCount > 0; kind: "danger"; icon: "trash"; text: main.tight ? "" : I18n.t("删除"); Accessible.name: I18n.t("删除"); onClicked: root.deleteChosen(root.chosen()) }
+                Tool { shown: root.picked; NextboxButton { enabled: nodes.checkedCount > 0; icon: "link"; text: main.tight ? "" : I18n.t("复制分享链接"); Accessible.name: I18n.t("复制分享链接"); onClicked: root.copyLinks(root.chosen()) } }
+                Tool { shown: root.picked; NextboxButton { enabled: nodes.checkedCount > 0; icon: "ethernet"; text: main.tight ? "" : I18n.t("网卡"); Accessible.name: I18n.t("出站网卡"); onClicked: nicDialog.ask(root.chosen()) } }
+                Tool { shown: root.picked; NextboxButton { enabled: nodes.checkedCount > 0; kind: "danger"; icon: "trash"; text: main.tight ? "" : I18n.t("删除"); Accessible.name: I18n.t("删除"); onClicked: root.deleteChosen(root.chosen()) } }
                 // ---- the test, or the way to stop it
-                NextboxButton { visible: root.testing; kind: "danger"; icon: "close"; text: I18n.t("停止测试"); onClicked: Api.stopTest() }
-                Row {
-                    visible: !root.testing
+                Tool { shown: root.testing; NextboxButton { kind: "danger"; icon: "close"; text: I18n.t("停止测试"); onClicked: Api.stopTest() } }
+                Tool {
+                  shown: !root.testing
+                  Row {
                     spacing: 1
                     NextboxButton {
                         kind: "primary"; icon: "zap"
@@ -719,6 +891,7 @@ Item {
                         onClicked: root.picked ? Session.testNodes(root.chosen(), false) : root.testAll()
                     }
                     NextboxButton { kind: "primary"; width: 28; icon: "down"; iconSize: 13; Accessible.name: I18n.t("更多测试"); onClicked: testMenu.openAt(this, width - testMenu.width, height + 4) }
+                  }
                 }
                 // what the buttons take, without the search field: the field gets the rest
                 readonly property real rest: { var w = 0; for (var i = 1; i < children.length; i++) if (children[i].visible) w += children[i].width + spacing; return w }
@@ -730,11 +903,12 @@ Item {
             id: tasks
             anchors { top: bar.bottom; topMargin: 8 }
             width: parent.width
-            spacing: 8
+            // (each brings its own room below it, which opens and closes with it)
+            spacing: 0
             // what the search found, and with several words how many each
-            Item {
-                visible: root.terms.length > 0 && !AppInfo.mock
-                width: parent.width; height: 26
+            NextboxReveal {
+                shown: root.terms.length > 0 && !AppInfo.mock
+                width: parent.width; contentHeight: 26; pad: 8
                 NextboxText {
                     id: foundText
                     anchors.verticalCenter: parent.verticalCenter
@@ -752,13 +926,15 @@ Item {
                             required property int index
                             readonly property bool on: root.onlyTerm === index
                             width: chipRow.width + 18; height: 24; radius: 12
-                            color: on ? Theme.accent : chipHover.hovered ? Theme.hover : Theme.accentSoft
+                            color: Theme.accentSoft
+                            NextboxTint { radius: 12; color: Theme.hover; shown: chipHover.hovered && !termChip.on }
+                            NextboxTint { radius: 12; color: Theme.accent; shown: termChip.on }
                             Row {
                                 id: chipRow
                                 anchors.centerIn: parent
                                 spacing: 6
-                                NextboxText { text: termChip.modelData.text; color: termChip.on ? Theme.white : Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold }
-                                NextboxText { text: termChip.modelData.count; color: termChip.on ? Theme.white : Theme.text3; font.pixelSize: Theme.fsFaint }
+                                NextboxText { text: termChip.modelData.text; color: termChip.on ? Theme.white : Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                                NextboxText { text: termChip.modelData.count; color: termChip.on ? Theme.white : Theme.text3; font.pixelSize: Theme.fsFaint; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                             }
                             Accessible.role: Accessible.Button
                             Accessible.name: I18n.tf("只看“{0}”", termChip.modelData.text)
@@ -769,6 +945,7 @@ Item {
                 }
             }
             NextboxTaskStrip {
+                pad: 8
                 shown: Session.testing
                 icon: Session.testKind === "tcp" ? "gauge" : "zap"
                 title: Session.testKind === "tcp" ? I18n.t("TCP 测延迟") : I18n.t("URL 测延迟")
@@ -778,6 +955,7 @@ Item {
                 percent: Session.testTotal ? Session.testDone / Session.testTotal : 0
             }
             NextboxTaskStrip {
+                pad: 8
                 shown: Session.speedTesting
                 icon: "download"
                 title: I18n.t("下载测速")
@@ -802,22 +980,21 @@ Item {
             id: head
             visible: root.gridShown < 1 && nodes.count > 0
             opacity: 1 - root.gridShown
-            anchors { top: tasks.bottom; topMargin: tasks.height > 0 ? 8 : 4 }
+            // (4 below the toolbar's 8 with nothing in between; what is in between brings its own 8)
+            anchors { top: tasks.bottom; topMargin: Math.max(0, 4 - tasks.height / 2) }
             x: 1; width: parent.width - 2
             height: visible ? 36 : 0
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
             // every row ticked, or none
-            Rectangle {
-                visible: root.picked
+            NextboxTick {
+                opacity: root.picked ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 x: 15; anchors.verticalCenter: parent.verticalCenter
-                width: 16; height: 16; radius: 5
                 readonly property bool all: nodes.count > 0 && nodes.checkedCount === nodes.count
-                color: all ? Theme.accent : "transparent"
-                border.width: all ? 0 : 1.5
-                border.color: nodes.checkedCount > 0 ? Theme.accent : Theme.text3
+                checked: all
+                partial: nodes.checkedCount > 0
                 Accessible.role: Accessible.CheckBox; Accessible.name: all ? I18n.t("取消全选") : I18n.t("全选")
-                NextboxIcon { visible: parent.all; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
-                Rectangle { visible: !parent.all && nodes.checkedCount > 0; anchors.centerIn: parent; width: 8; height: 2; radius: 1; color: Theme.accent }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: { if (parent.all) nodes.clearChecked(); else nodes.checkAll() } }
             }
@@ -887,11 +1064,29 @@ Item {
                 required property string host
                 readonly property bool on: selected && Session.selectedPolicy === 0
                 width: list.width
-                height: 46
+                height: root.rowHeight
+                // what a lifted row's picture is taken of: the row without its tint
+                readonly property Item shot: rowBody
+                // A view gives a row that scrolled away to another node: what it
+                // showed for the old one must not fade or slide into the new one.
+                property bool live: true
+                ListView.onPooled: live = false
+                ListView.onReused: Qt.callLater(function () { row.live = true })
+                // lifted: the gap is in its place. The rows between its old place and the gap move by one.
+                readonly property bool lifted: root.dragFrom === index && !root.dragGrid
+                readonly property real aside: root.dragFrom < 0 || root.dragGrid || lifted ? 0
+                    : (root.dragFrom < index && index <= root.dragAt) ? -root.rowHeight
+                    : (root.dragAt <= index && index < root.dragFrom) ? root.rowHeight : 0
+                property real asideNow: aside
+                Behavior on asideNow { enabled: root.dragFrom >= 0 && row.live; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+                transform: Translate { y: row.asideNow }
+                opacity: lifted ? 0 : 1
                 HoverHandler { id: rowHover }
                 TapHandler {
+                    id: rowTap
                     // Ctrl ticks a row, Shift the rows up to it; while rows are being chosen, a plain click ticks too
                     onTapped: (ev) => {
+                        if (root.justLifted) { root.justLifted = false; return }
                         if (ev.modifiers & Qt.ShiftModifier) nodes.checkRange(row.index)
                         else if ((ev.modifiers & Qt.ControlModifier) || root.picked) nodes.toggleChecked(row.index)
                         else if (AppInfo.mock) nodes.selected = row.index
@@ -903,119 +1098,146 @@ Item {
                     acceptedButtons: Qt.RightButton
                     onTapped: ev => { if (root.picked && !row.checked) nodes.toggleChecked(row.index); nodeMenu.id = row.nodeId; nodeMenu.name = row.name; nodeMenu.special = row.special; nodeMenu.host = row.host; nodeMenu.openAt(row, ev.position.x, ev.position.y) }
                 }
-                // a row of the table: no frame of its own, a line under it; the node in use and the ticked ones are tinted
-                Rectangle {
-                    anchors.fill: parent
-                    opacity: root.dragFrom === row.index ? 0.5 : row.special === 2 ? 0.7 : 1
-                    color: row.checked ? Theme.accentSoft2 : row.on ? Theme.accentSoft : rowHover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0)
-                    Behavior on color { ColorAnimation { duration: Motion.fast } }
-                }
+                // A row of the table: no frame of its own, a line under it. The node
+                // in use and the ticked ones are tinted, and so is the row under the
+                // pointer, darker while it is pressed (see Tint).
+                NextboxTint { live: row.live; color: Theme.hover; shown: rowHover.hovered && !row.on && !row.checked && root.dragFrom < 0 }
+                NextboxTint { live: row.live; color: Theme.hover; shown: rowTap.pressed && !row.on && !row.checked }
+                NextboxTint { live: row.live; color: Theme.accentSoft; shown: row.on && !row.checked; strength: row.special === 2 ? 0.7 : 1 }
+                NextboxTint { live: row.live; color: Theme.accentSoft2; shown: row.checked }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
-                // the node in use, or a tick while nodes are being chosen
-                Rectangle {
-                    x: 15; anchors.verticalCenter: parent.verticalCenter
-                    width: 16; height: 16
-                    radius: root.picked ? 5 : 8
-                    color: root.picked && row.checked ? Theme.accent : "transparent"
-                    border.width: root.picked ? (row.checked ? 0 : 1.5) : row.on ? 5 : 1.5
-                    border.color: (root.picked ? row.checked : row.on) ? Theme.accent : Theme.text3
-                    opacity: row.special === 2 && !root.picked ? 0.35 : 1
-                    NextboxIcon { visible: root.picked && row.checked; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
-                }
-                // ---- name, with the traffic that went through it
-                Row {
-                    x: main.nameX; width: main.nameW - 12; height: parent.height
-                    spacing: 8
-                    clip: true
-                    NextboxFlag { id: flag; anchors.verticalCenter: parent.verticalCenter; code: row.country; size: 16 }
-                    NextboxText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width - flag.width - 8 - (used.visible ? used.implicitWidth + 8 : 0))
-                        text: row.name
-                        color: row.on ? Theme.accent : Theme.text
-                        font.weight: Font.Bold
-                    }
-                    NextboxText { id: used; visible: row.traffic > 0 && main.nameW >= 240; anchors.verticalCenter: parent.verticalCenter; text: Format.bytes(row.traffic); color: Theme.text3; font.pixelSize: Theme.fsFaint }
-                }
-                // ---- protocol
-                Kind { x: main.typeX; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, main.typeW - 12); special: row.special; type: row.type }
-                // ---- what it adds to the protocol: a column of its own while the window has the room
                 Item {
-                    visible: !main.narrow && row.special !== 1 && row.special !== 3
-                    x: main.transX; width: main.transW - 12; height: parent.height
-                    clip: true
-                    Chip { visible: row.transport !== ""; anchors.verticalCenter: parent.verticalCenter; text: row.transport }
-                    NextboxText { visible: row.transport === ""; anchors.verticalCenter: parent.verticalCenter; text: "—"; color: Theme.text3 }
-                }
-                // ---- server: what it adds to the protocol, its adapter, the address; a chain shows its hops
-                NextboxText {
-                    visible: row.special === 1 || row.special === 3
-                    x: main.narrow ? main.serverX : main.transX; width: main.serverX + main.serverW - 12 - x; anchors.verticalCenter: parent.verticalCenter
-                    text: row.route
-                    color: row.special === 3 ? Theme.bad : Theme.text2
-                    font.pixelSize: Theme.fsSmall
-                }
-                Row {
-                    visible: row.special !== 1 && row.special !== 3
-                    x: main.serverX; width: main.serverW - 12; height: parent.height
-                    spacing: 6
-                    clip: true
-                    Chip { id: nicChip; visible: row.nic !== ""; anchors.verticalCenter: parent.verticalCenter; text: row.nic; icon: "ethernet"; Accessible.name: I18n.tf("从网卡 {0} 连接", row.nic) }
+                    id: rowBody
+                    anchors.fill: parent
+                    // the node in use, or a tick while nodes are being chosen
+                    Rectangle {
+                        x: 15; anchors.verticalCenter: parent.verticalCenter
+                        width: 16; height: 16
+                        radius: root.picked ? 5 : 8
+                        color: root.picked && row.checked ? Theme.accent : Theme.fade(Theme.accent, 0)
+                        border.width: root.picked ? (row.checked ? 0 : 1.5) : row.on ? 5 : 1.5
+                        border.color: (root.picked ? row.checked : row.on) ? Theme.accent : Theme.text3
+                        Behavior on border.width { enabled: row.live; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { enabled: row.live; ColorAnimation { duration: Motion.fast } }
+                        Behavior on color { enabled: row.live; ColorAnimation { duration: Motion.fast } }
+                        Behavior on radius { enabled: row.live; NumberAnimation { duration: Motion.fast } }
+                        opacity: row.special === 2 && !root.picked ? 0.35 : 1
+                        NextboxIcon { visible: root.picked && row.checked; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
+                    }
+                    // ---- name, with the traffic that went through it
+                    Row {
+                        x: main.nameX; width: main.nameW - 12; height: parent.height
+                        spacing: 8
+                        clip: true
+                        NextboxFlag { id: flag; anchors.verticalCenter: parent.verticalCenter; code: row.country; size: 16 }
+                        NextboxText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, parent.width - flag.width - 8 - (used.visible ? used.implicitWidth + 8 : 0))
+                            text: row.name
+                            color: row.on ? Theme.accent : Theme.text
+                            Behavior on color { enabled: row.live; ColorAnimation { duration: Motion.fast } }
+                            font.weight: Font.Bold
+                        }
+                        NextboxText { id: used; visible: row.traffic > 0 && main.nameW >= 240; anchors.verticalCenter: parent.verticalCenter; text: Format.bytes(row.traffic); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                    }
+                    // ---- protocol
+                    Kind { x: main.typeX; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, main.typeW - 12); special: row.special; type: row.type }
+                    // ---- what it adds to the protocol: a column of its own while the window has the room
+                    Item {
+                        visible: !main.narrow && row.special !== 1 && row.special !== 3
+                        x: main.transX; width: main.transW - 12; height: parent.height
+                        clip: true
+                        Chip { visible: row.transport !== ""; anchors.verticalCenter: parent.verticalCenter; text: row.transport }
+                        NextboxText { visible: row.transport === ""; anchors.verticalCenter: parent.verticalCenter; text: "—"; color: Theme.text3 }
+                    }
+                    // ---- server: what it adds to the protocol, its adapter, the address; a chain shows its hops
                     NextboxText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.max(30, parent.width - (nicChip.visible ? nicChip.width + 6 : 0) - (copyHost.visible ? 28 : 0))
-                        text: row.server
-                        color: Theme.text3
-                        font.family: Theme.mono; font.pixelSize: Theme.fsSmall
+                        visible: row.special === 1 || row.special === 3
+                        x: main.narrow ? main.serverX : main.transX; width: main.serverX + main.serverW - 12 - x; anchors.verticalCenter: parent.verticalCenter
+                        text: row.route
+                        color: row.special === 3 ? Theme.bad : Theme.text2
+                        font.pixelSize: Theme.fsSmall
                     }
-                    NextboxPressable {
-                        id: copyHost
-                        visible: row.host !== "" && (rowHover.hovered || root.copiedId === row.nodeId)
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 22; height: 22
-                        Accessible.name: I18n.t("复制地址")
-                        onClicked: root.copyServer(row.nodeId, row.host)
-                        NextboxIcon { anchors.centerIn: parent; name: root.copiedId === row.nodeId ? "check" : "copy"; size: 13; color: root.copiedId === row.nodeId ? Theme.good : parent.hovered ? Theme.accent : Theme.text3 }
+                    Row {
+                        visible: row.special !== 1 && row.special !== 3
+                        x: main.serverX; width: main.serverW - 12; height: parent.height
+                        spacing: 6
+                        clip: true
+                        Chip { id: nicChip; visible: row.nic !== ""; anchors.verticalCenter: parent.verticalCenter; text: row.nic; icon: "ethernet"; Accessible.name: I18n.tf("从网卡 {0} 连接", row.nic) }
+                        NextboxText {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(30, parent.width - (nicChip.visible ? nicChip.width + 6 : 0) - (copyHost.visible ? 28 : 0))
+                            text: row.server
+                            color: Theme.text3
+                            font.family: Theme.mono; font.pixelSize: Theme.fsSmall
+                        }
+                        NextboxPressable {
+                            id: copyHost
+                            readonly property bool copied: root.copiedId === row.nodeId
+                            // (it fades in and out: a NextboxPressable eases its opacity)
+                            opacity: row.host !== "" && (rowHover.hovered || copied) ? 1 : 0
+                            visible: opacity > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 22; height: 22
+                            Accessible.name: I18n.t("复制地址")
+                            onClicked: root.copyServer(row.nodeId, row.host)
+                            // copied: the tick takes the icon's place for a moment
+                            NextboxIcon {
+                                anchors.centerIn: parent; name: "copy"; size: 13; color: parent.hovered ? Theme.accent : Theme.text3
+                                opacity: copyHost.copied ? 0 : 1
+                                Behavior on opacity { enabled: row.live; NumberAnimation { duration: Motion.fast } }
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
+                            }
+                            NextboxIcon {
+                                anchors.centerIn: parent; name: "check"; size: 13; color: Theme.good
+                                opacity: copyHost.copied ? 1 : 0
+                                visible: opacity > 0
+                                scale: copyHost.copied ? 1 : 0.5
+                                Behavior on opacity { enabled: row.live; NumberAnimation { duration: Motion.fast } }
+                                Behavior on scale { enabled: row.live; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeBounce } }
+                            }
+                        }
                     }
-                }
-                // ---- latency and download speed
-                Result {
-                    x: main.latX + main.latW - 12 - width; anchors.verticalCenter: parent.verticalCenter
-                    showSpeed: false
-                    latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
-                }
-                Result {
-                    x: main.speedX + main.speedW - 16 - width; anchors.verticalCenter: parent.verticalCenter
-                    showLatency: false
-                    latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
-                    why: row.speed < 0 ? Session.speedWhy(row.nodeId) : ""; whyFull: row.speed < 0 ? Session.speedError(row.nodeId) : ""
+                    // ---- latency and download speed
+                    Result {
+                        live: row.live
+                        x: main.latX + main.latW - 12 - width; anchors.verticalCenter: parent.verticalCenter
+                        showSpeed: false
+                        latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
+                    }
+                    Result {
+                        live: row.live
+                        x: main.speedX + main.speedW - 16 - width; anchors.verticalCenter: parent.verticalCenter
+                        showLatency: false
+                        latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
+                        why: row.speed < 0 ? Session.speedWhy(row.nodeId) : ""; whyFull: row.speed < 0 ? Session.speedError(row.nodeId) : ""
+                    }
                 }
                 // (what can be done with a node is in its menu: a right click on the row)
-                // The row itself is dragged to another place (not while searching, choosing or
-                // sorted by a column: the list is then not the group's own order).
-                DragHandler {
-                    id: rowDrag
-                    target: null
-                    xAxis.enabled: false
-                    enabled: !root.query && !AppInfo.mock && !root.picked && !root.sortBy && nodes.count > 1
-                    onActiveChanged: { if (active) root.dragFrom = row.index; else root.dropRow() }
-                    onCentroidChanged: if (active) {
-                        var y = row.mapToItem(list.contentItem, 0, centroid.position.y).y
-                        root.dragTo = Math.max(0, Math.min(nodes.count, Math.round(y / (row.height + list.spacing))))
-                    }
-                }
             }
 
+            // the gap a lifted row leaves, where it would land
             Rectangle {
-                visible: root.dragFrom >= 0 && root.dragTo >= 0
                 parent: list.contentItem
-                z: 5
-                y: root.dragTo * 46 - 1
-                width: list.width; height: 2; radius: 1
-                color: Theme.accent
+                visible: root.dragFrom >= 0 && !root.dragGrid
+                x: 6; y: root.dragSlot.y + 3
+                width: list.width - 12; height: root.rowHeight - 6
+                radius: Theme.radiusSm
+                color: Theme.accentSoft
+                border.width: 1.5; border.color: Theme.accentLine
+                Behavior on y { enabled: root.dragFrom >= 0; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
             }
 
             NumberAnimation { id: flick; target: list; property: "contentY"; from: 0; to: 30000; duration: 3000; easing.type: Easing.InOutSine }
+        }
+        Lift { anchors.fill: list; view: list; visible: list.visible; can: root.canDrag; onLifted: (x, y) => root.lift(false, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
+        Lifted {
+            visible: root.dragFrom >= 0 && !root.dragGrid
+            z: 20
+            x: list.x + 6; y: list.y + root.dragY
+            width: list.width - 12; height: root.rowHeight
+            inset: 6
+            shot: root.dragShot
         }
 
         // the same nodes as cards
@@ -1026,7 +1248,7 @@ Item {
             visible: root.gridShown > 0
             opacity: root.gridShown
             transform: Translate { y: 10 * (1 - root.gridShown) }
-            anchors { left: parent.left; right: parent.right; top: tasks.bottom; topMargin: tasks.height > 0 ? 8 : 6; bottom: parent.bottom }
+            anchors { left: parent.left; right: parent.right; top: tasks.bottom; topMargin: Math.max(0, 6 - tasks.height * 0.75); bottom: parent.bottom }
             clip: true
             model: nodes
             boundsBehavior: Flickable.StopAtBounds
@@ -1056,9 +1278,25 @@ Item {
                 readonly property bool on: selected && Session.selectedPolicy === 0
                 width: cards.cellWidth
                 height: cards.cellHeight
+                readonly property Item shot: face
+                property bool live: true
+                GridView.onPooled: live = false
+                GridView.onReused: Qt.callLater(function () { cell.live = true })
+                // lifted: the gap is in its place. The cards between its old place and the gap move on by one.
+                readonly property bool lifted: root.dragFrom === index && root.dragGrid
+                readonly property int asideTo: root.dragFrom < 0 || !root.dragGrid || lifted ? index
+                    : (root.dragFrom < index && index <= root.dragAt) ? index - 1
+                    : (root.dragAt <= index && index < root.dragFrom) ? index + 1 : index
+                property real asideX: ((asideTo % cards.columns) - (index % cards.columns)) * cards.cellWidth
+                property real asideY: (Math.floor(asideTo / cards.columns) - Math.floor(index / cards.columns)) * cards.cellHeight
+                Behavior on asideX { enabled: root.dragFrom >= 0 && cell.live; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+                Behavior on asideY { enabled: root.dragFrom >= 0 && cell.live; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+                transform: Translate { x: cell.asideX; y: cell.asideY }
+                opacity: lifted ? 0 : 1
                 HoverHandler { id: cellHover }
                 TapHandler {
                     onTapped: (ev) => {
+                        if (root.justLifted) { root.justLifted = false; return }
                         if (ev.modifiers & Qt.ShiftModifier) nodes.checkRange(cell.index)
                         else if ((ev.modifiers & Qt.ControlModifier) || root.picked) nodes.toggleChecked(cell.index)
                         else if (AppInfo.mock) nodes.selected = cell.index
@@ -1071,23 +1309,33 @@ Item {
                     onTapped: ev => { if (root.picked && !cell.checked) nodes.toggleChecked(cell.index); nodeMenu.id = cell.nodeId; nodeMenu.name = cell.name; nodeMenu.special = cell.special; nodeMenu.host = cell.host; nodeMenu.openAt(cell, ev.position.x, ev.position.y) }
                 }
                 Rectangle {
+                    id: face
                     anchors { fill: parent; rightMargin: 8; bottomMargin: 8 }
                     radius: Theme.radiusSm + 2
                     opacity: cell.special === 2 ? 0.7 : 1
-                    color: cell.checked ? Theme.accentSoft2 : cell.on ? Theme.accentSoft : Theme.card
+                    color: Theme.card
                     border.width: 1
-                    border.color: cell.on || cell.checked ? Theme.accent : cellHover.hovered ? Theme.accentLine : Theme.cardBorder
+                    border.color: cellHover.hovered ? Theme.accentLine : Theme.cardBorder
+                    Behavior on border.color { enabled: cell.live; ColorAnimation { duration: Motion.fast } }
+                    // the node in use and the ticked ones: a tint and a line of the accent, faded in
+                    NextboxTint { live: cell.live; radius: parent.radius; color: Theme.accentSoft; border.width: 1; border.color: Theme.accent; shown: cell.on && !cell.checked }
+                    NextboxTint { live: cell.live; radius: parent.radius; color: Theme.accentSoft2; border.width: 1; border.color: Theme.accent; shown: cell.checked }
                     // the tick of a chosen card takes the flag's place
-                    Rectangle {
-                        visible: root.picked
-                        x: 12; y: 12; width: 16; height: 16; radius: 5
-                        color: cell.checked ? Theme.accent : "transparent"
-                        border.width: cell.checked ? 0 : 1.5
-                        border.color: Theme.text3
-                        NextboxIcon { visible: cell.checked; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
+                    NextboxTick {
+                        live: cell.live
+                        opacity: root.picked ? 1 : 0
+                        visible: opacity > 0
+                        Behavior on opacity { enabled: cell.live; NumberAnimation { duration: Motion.fast } }
+                        x: 12; y: 12
+                        checked: cell.checked
                     }
-                    NextboxFlag { id: cflag; x: 11; y: 12; visible: !root.picked; code: cell.country; size: 16 }
-                    NextboxText { x: 40; y: 10; width: parent.width - 52; text: cell.name; color: cell.on ? Theme.accent : Theme.text; font.weight: Font.Bold }
+                    NextboxFlag {
+                        id: cflag; x: 11; y: 12; code: cell.country; size: 16
+                        opacity: root.picked ? 0 : 1
+                        visible: opacity > 0
+                        Behavior on opacity { enabled: cell.live; NumberAnimation { duration: Motion.fast } }
+                    }
+                    NextboxText { x: 40; y: 10; width: parent.width - 52; text: cell.name; color: cell.on ? Theme.accent : Theme.text; font.weight: Font.Bold; Behavior on color { enabled: cell.live; ColorAnimation { duration: Motion.fast } } }
                     Row {
                         x: 12; y: 34; width: parent.width - 24; height: 20
                         spacing: 6
@@ -1114,10 +1362,31 @@ Item {
                             color: cell.busy === 2 ? Theme.accent : cell.speed < 0 ? Theme.bad : Theme.text2
                             font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; font.weight: cell.speed > 0 ? Theme.semiBold : Font.Normal
                         }
-                        Result { anchors.verticalCenter: parent.verticalCenter; latency: cell.latency; kind: cell.kind; note: cell.note; speed: 0; busy: cell.busy === 1 || cell.busy === 3 ? cell.busy : 0 }
+                        Result { live: cell.live; anchors.verticalCenter: parent.verticalCenter; latency: cell.latency; kind: cell.kind; note: cell.note; speed: 0; busy: cell.busy === 1 || cell.busy === 3 ? cell.busy : 0 }
                     }
                 }
             }
+
+            // the gap a lifted card leaves, where it would land
+            Rectangle {
+                parent: cards.contentItem
+                visible: root.dragFrom >= 0 && root.dragGrid
+                x: root.dragSlot.x; y: root.dragSlot.y
+                width: cards.cellWidth - 8; height: cards.cellHeight - 8
+                radius: Theme.radiusSm + 2
+                color: Theme.accentSoft
+                border.width: 1.5; border.color: Theme.accentLine
+                Behavior on x { enabled: root.dragFrom >= 0; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                Behavior on y { enabled: root.dragFrom >= 0; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+            }
+        }
+        Lift { anchors.fill: cards; view: cards; visible: cards.visible; can: root.canDrag; onLifted: (x, y) => root.lift(true, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
+        Lifted {
+            visible: root.dragFrom >= 0 && root.dragGrid
+            z: 20
+            x: cards.x + root.dragX; y: cards.y + root.dragY
+            width: cards.cellWidth - 8; height: cards.cellHeight - 8
+            shot: root.dragShot
         }
 
         // ---- nothing to show
@@ -1135,6 +1404,7 @@ Item {
                 NextboxButton { kind: "primary"; icon: "rss"; text: I18n.t("添加订阅"); onClicked: { subName.text = ""; subUrl.text = ""; subDialog.open(); subUrl.input.forceActiveFocus() } }
             }
         }
+    }
     }
 
     function editNode(id) {

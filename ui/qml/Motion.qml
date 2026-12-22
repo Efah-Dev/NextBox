@@ -1,8 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// One set of durations and curves (frontend/src/motion/motion.css). Nothing
-// else defines its own timing. `scale` slows everything down for inspection
+// One set of durations and curves. Nothing else defines its own timing. `scale` slows everything down for inspection
 // (debug overlay); `reduced` follows the system's "animation effects" switch.
 QtObject {
     property real scale: 1

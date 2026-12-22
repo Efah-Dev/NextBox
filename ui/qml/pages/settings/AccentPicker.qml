@@ -156,10 +156,11 @@ Column {
         label: I18n.t("预设"); last: !root.editing
         Row {
             id: onePresets
+            // (the one that comes fades in; it does so when the choice changes, not every time the page is shown again)
             visible: !root.duo
+            opacity: !root.duo ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Motion.appear; easing.type: Easing.OutCubic } }
             spacing: 6
-            onVisibleChanged: if (visible) oneIn.restart()
-            NumberAnimation { id: oneIn; target: onePresets; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
             Repeater {
                 model: root.presets
                 Swatch { required property string modelData; first: modelData; tip: modelData; on: !root.editing && root.same(root.main, modelData); onClicked: { if (root.editing) root.cancelEdit(); Session.patch({ accentColor: modelData }) } }
@@ -173,9 +174,9 @@ Column {
         Row {
             id: duoPresets
             visible: root.duo
+            opacity: root.duo ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Motion.appear; easing.type: Easing.OutCubic } }
             spacing: 8
-            onVisibleChanged: if (visible) duoIn.restart()
-            NumberAnimation { id: duoIn; target: duoPresets; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
             Repeater {
                 model: root.pairs
                 Pair {
@@ -190,15 +191,12 @@ Column {
         Pill { anchors.verticalCenter: parent.verticalCenter; wheel: true; text: I18n.t("自定义"); on: root.editing || root.own; onClicked: root.editing ? root.cancelEdit() : root.openEditor() }
     }
     // the editor opens below the presets
-    Item {
+    NextboxReveal {
         id: panelRow
-        property real reveal: root.editing ? 1 : 0
-        Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
+        shown: root.editing
+        grow: Motion.morph
         width: parent.width
-        height: (panel.implicitHeight + 14) * reveal
-        visible: reveal > 0
-        opacity: reveal
-        clip: reveal < 1
+        contentHeight: panel.implicitHeight + 14
         ColorPanel {
             id: panel
             width: parent.width

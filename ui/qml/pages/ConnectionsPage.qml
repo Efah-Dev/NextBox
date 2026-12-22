@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import NextBox
 import "../Format.js" as Format
+import "../Keyed.js" as Keyed
 
 // 连接: what is open through the core right now: where to, which program,
 // the routing step it matched and where it leaves, speed, traffic and age.
@@ -10,16 +11,24 @@ Item {
     property bool entrance: true
     property string query: ""
     property string sortBy: "start"      // start, down, speed
+    // for the probes: the sample connections come, go and change places every second
+    property int churn: 0
+    Timer { interval: 1000; repeat: true; running: root.churn > 0; onTriggered: root.churn += 1 }
 
     // sample connections for the prototype and the probes (documentation names and addresses)
     readonly property var sample: {
         var t = Session.now, kb = 1024, mb = 1024 * 1024
-        return [
+        var all = [
             { id: "1", host: "api.chat.example.com:443", network: "TCP", process: "chrome.exe", tag: I18n.t("域名"), step: "example.com", exit: "US_Reality_01", code: "US", direct: false, down: 3.42 * mb, up: 212 * kb, downSpeed: 12.4 * kb, upSpeed: 1.2 * kb, start: t - 727000 },
             { id: "2", host: "cdn.video.example.net:443", network: "TCP", process: "chrome.exe", tag: I18n.t("场景"), step: I18n.t("流媒体"), exit: "Tokyo 01", code: "JP", direct: false, down: 96.8 * mb, up: 1.4 * mb, downSpeed: 2.31 * mb, upSpeed: 18.6 * kb, start: t - 521000 },
             { id: "3", host: "update.example.org:443", network: "TCP", process: "svchost.exe", tag: I18n.t("场景"), step: I18n.t("绕过中国大陆"), exit: I18n.t("直连"), code: "", direct: true, down: 25.1 * mb, up: 96 * kb, downSpeed: 0, upSpeed: 0, start: t - 1875000 },
             { id: "4", host: "198.51.100.24:8443", network: "UDP", process: "game.exe", tag: "", step: I18n.t("其余流量"), exit: "US_Reality_01", code: "US", direct: false, down: 18.3 * mb, up: 6.2 * mb, downSpeed: 86 * kb, upSpeed: 41.5 * kb, start: t - 5282000 }
         ]
+        if (churn === 0) return all
+        // (churn) two more, one of the six missing in turn, and the speeds changing
+        all.push({ id: "5", host: "static.example.net:443", network: "TCP", process: "code.exe", tag: "", step: I18n.t("其余流量"), exit: "Tokyo 01", code: "JP", direct: false, down: 1.2 * mb, up: 40 * kb, downSpeed: 3 * kb, upSpeed: 0, start: t - 91000 })
+        all.push({ id: "6", host: "203.0.113.77:443", network: "UDP", process: "", tag: "", step: I18n.t("其余流量"), exit: I18n.t("直连"), code: "", direct: true, down: 310 * kb, up: 12 * kb, downSpeed: 0, upSpeed: 0, start: t - 12000 })
+        return all.filter((c, i) => (i + churn) % 4 !== 0).map((c, i) => Object.assign({}, c, { downSpeed: ((i * 7 + churn * 3) % 5) * 40 * kb }))
     }
     // a rule made from a connection goes before the mainland China bypass, as on the rules page
     readonly property var rows: {
@@ -30,6 +39,53 @@ Item {
         else if (sortBy === "speed") list.sort((a, b) => b.upSpeed + b.downSpeed - (a.upSpeed + a.downSpeed))
         else list.sort((a, b) => b.start - a.start)
         return list
+    }
+
+    // ---- The list keeps its rows. rows is a new list every second; shown as it
+    // is, every row was made anew each time: no row could come, go or change
+    // its place visibly, and the tint under the pointer blinked. So the view
+    // shows a model of ids (shown), which is changed to match the new list:
+    // rows that are gone are taken out, new ones put in, the others moved to
+    // where they now stand (Keyed.js). A row finds what it shows by its id
+    // (byId). What the list shows is, row for row, rows.
+    ListModel { id: shown }
+    NextboxListMotion { id: rowMotion }
+    property var order: []           // the ids in shown, in its order
+    property var byId: ({})
+    property var gone: ({})          // rows just taken out: they keep what they showed while they fade
+    // what a row shows when its id is not there (a row waiting to be used again)
+    readonly property var blank: ({ id: "", host: "", network: "", process: "", tag: "", step: "", exit: "", code: "", direct: false, down: 0, up: 0, downSpeed: 0, upSpeed: 0, start: 0 })
+    onRowsChanged: sync()
+    Component.onCompleted: sync()
+    function sync() {
+        var n = rows.length, ix = Keyed.index(rows), map = ix.map, keys = ix.keys, old = order, i, k
+        var stay = Keyed.staying(old, keys)
+        var now = Date.now(), left = {}
+        for (k in gone) if (now - gone[k].at < 600 && map[k] === undefined) left[k] = gone[k]
+        for (i = 0; i < old.length; i++) if (map[old[i]] === undefined && byId[old[i]] !== undefined) left[old[i]] = { at: now, was: byId[old[i]] }
+        gone = left
+        var all = {}
+        for (k in left) all[k] = left[k].was
+        for (k in map) all[k] = map[k]
+        byId = all
+        // filled or emptied as a whole, or mostly other rows than before: the view gets
+        // the list anew and nothing moves; it stays scrolled to where it was
+        if (old.length === 0 || n === 0 || stay === 0 || (old.length - stay) + (n - stay) > 40) {
+            var y = list.contentY
+            list.model = null
+            Keyed.fill(shown, old, keys)
+            list.model = shown
+            if (n && y > 0) { list.forceLayout(); list.contentY = Math.max(0, Math.min(y, n * 36 - list.height)) }
+            return
+        }
+        Keyed.drop(shown, old, keys)
+        Keyed.place(shown, old, keys)
+        // (for the probes) the model must say what the list says
+        if (AppInfo.mock) {
+            var ok = shown.count === n && old.length === n
+            for (i = 0; ok && i < n; i++) ok = shown.get(i).uid === keys[i] && old[i] === keys[i]
+            if (!ok) console.warn("connections: the model does not match the list")
+        }
     }
 
     Item {
@@ -114,22 +170,31 @@ Item {
                 id: list
                 anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; margins: 1; leftMargin: 6; rightMargin: 6 }
                 clip: true
-                model: root.rows
+                model: shown
+                add: rowMotion.add
+                remove: rowMotion.remove
+                move: rowMotion.move
+                displaced: rowMotion.displaced
                 boundsBehavior: Flickable.StopAtBounds
                 reuseItems: true
                 ScrollBar.vertical: ScrollBar { id: sb; width: 8; visible: size < 1; contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } } }
 
                 delegate: Item {
                     id: row
-                    required property var modelData
+                    required property string uid
+                    readonly property var modelData: root.byId[uid] || root.blank
                     width: list.width - 8
                     height: 36
+                    // off while the view hands the row to another connection (see NextboxTint)
+                    property bool live: true
+                    ListView.onPooled: live = false
+                    ListView.onReused: Qt.callLater(function () { row.live = true })
                     HoverHandler { id: hover }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
                         onTapped: ev => root.openMenu(row, row.modelData, ev.position.x, ev.position.y)
                     }
-                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: hover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                    NextboxTint { live: row.live; radius: Theme.radiusSm; color: Theme.hover; shown: hover.hovered }
                     readonly property real inner: width - 16
                     Item {
                         x: 8; width: row.inner; height: parent.height
@@ -174,15 +239,19 @@ Item {
                         Figure { x: row.inner - table.wAge - 3 * table.wNum; text: Format.speed(row.modelData.upSpeed); color: row.modelData.upSpeed > 0 ? Theme.chartUp : Theme.text3 }
                         Figure { x: row.inner - table.wAge - 2 * table.wNum; text: Format.bytes(row.modelData.down); font.weight: Theme.semiBold }
                         Figure { x: row.inner - table.wAge - table.wNum; text: Format.bytes(row.modelData.up); color: Theme.text2 }
+                        // under the pointer the age gives way to the button that closes the connection
                         NextboxText {
-                            visible: !hover.hovered
+                            opacity: hover.hovered ? 0 : 1
+                            visible: opacity > 0
+                            Behavior on opacity { enabled: row.live; NumberAnimation { duration: Motion.fast } }
                             x: row.inner - table.wAge; width: table.wAge; horizontalAlignment: Text.AlignRight
                             anchors.verticalCenter: parent.verticalCenter
                             text: Format.duration(Session.now - row.modelData.start)
                             font.family: Theme.mono; font.pixelSize: Theme.fsFaint; font.weight: Theme.semiBold
                         }
                         NextboxButton {
-                            visible: hover.hovered
+                            opacity: hover.hovered ? 1 : 0
+                            visible: opacity > 0
                             x: row.inner - width + 6
                             anchors.verticalCenter: parent.verticalCenter
                             kind: "ghost"; small: true; icon: "close"
@@ -277,5 +346,9 @@ Item {
                 { label: I18n.t("断开这条连接"), icon: "close", danger: true, run: () => Api.closeConnection(connMenu.conn.id).catch(Session.fail) }
             ])
     }
-    function probe(what) { if (what === "menu") openMenu(root, { id: "x", host: "api.chat.example.com:443", process: "chrome.exe" }, 420, 90) }
+    function probe(what) {
+        if (what === "menu") openMenu(root, { id: "x", host: "api.chat.example.com:443", process: "chrome.exe" }, 420, 90)
+        else if (what === "churn") churn = 1
+        else if (what.indexOf("sort:") === 0) sortBy = what.slice(5)
+    }
 }

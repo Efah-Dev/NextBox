@@ -12,10 +12,10 @@ NextboxCard {
     title: I18n.t("落地与解锁")
     actions: [
         // when the services were last checked, and a button to check them again
-        NextboxText {
+        NextboxSwapText {
             visible: root.h > 126 && Session.hasNode
-            text: Session.unlockBusy ? I18n.t("检测中…") : Session.checkedShort
-            color: Theme.text3
+            value: Session.unlockBusy ? I18n.t("检测中…") : Session.checkedShort
+            tone: Theme.text3
             font.pixelSize: Theme.fsSmall
             anchors.verticalCenter: parent.verticalCenter
         },

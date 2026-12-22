@@ -125,36 +125,52 @@ Column {
         }
     }
     // a numbered step of a dialog: what to do, and what belongs to it under that
-    component Step: Rectangle {
+    // A step of a dialog that is done in order: its number on a line that runs
+    // down to the next step, and what belongs to it beside the line. The dot
+    // fills with a tick once the step is done.
+    component Step: Item {
         id: stepBox
         property string no
         property string title
         property string note
+        property bool done: false
+        property bool last: false
         default property alias content: stepBody.data
-        property alias side: stepSide.data
         width: parent ? parent.width : 0
-        height: stepCol.height + 24
-        radius: Theme.radiusSm + 2
-        color: Theme.fill
+        height: stepCol.height + (last ? 0 : 18)
+        Rectangle { visible: !stepBox.last; x: 11; y: 28; width: 2; height: parent.height - 32; radius: 1; color: Theme.inputBorder }
+        Rectangle {
+            width: 24; height: 24; radius: 12
+            color: stepBox.done ? Theme.accent : Theme.accentSoft
+            Behavior on color { ColorAnimation { duration: Motion.base } }
+            NextboxText { anchors.centerIn: parent; text: stepBox.no; color: Theme.dark ? Theme.mix(Theme.accent, Theme.white, 0.75) : Theme.btnAccent; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold; opacity: stepBox.done ? 0 : 1; Behavior on opacity { NumberAnimation { duration: Motion.fast } } }
+            NextboxIcon { anchors.centerIn: parent; name: "check"; size: 14; stroke: 2.6; color: Theme.white; opacity: stepBox.done ? 1 : 0; scale: stepBox.done ? 1 : 0.6; Behavior on opacity { NumberAnimation { duration: Motion.fast } } Behavior on scale { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeBounce } } }
+        }
         Column {
             id: stepCol
-            x: 14; y: 12
-            width: parent.width - 28
-            spacing: 8
-            Item {
-                width: parent.width
-                height: Math.max(22, stepSide.height)
-                Rectangle {
-                    id: stepNo
-                    width: 20; height: 20; radius: 10; anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.accentSoft
-                    NextboxText { anchors.centerIn: parent; text: stepBox.no; color: Theme.accent; font.pixelSize: Theme.fsFaint; font.weight: Font.Bold }
-                }
-                NextboxText { anchors { left: stepNo.right; leftMargin: 8; right: stepSide.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: stepBox.title; font.weight: Theme.semiBold; elide: Text.ElideRight }
-                Row { id: stepSide; anchors { right: parent.right; verticalCenter: parent.verticalCenter } spacing: 6 }
-            }
-            NextboxText { visible: stepBox.note !== ""; x: 28; width: parent.width - 28; text: stepBox.note; color: Theme.text3; font.pixelSize: Theme.fsSmall; wrapMode: Text.Wrap; lineHeight: 1.25 }
+            x: 38
+            width: parent.width - 38
+            spacing: 6
+            NextboxText { width: parent.width; height: 24; verticalAlignment: Text.AlignVCenter; text: stepBox.title; font.weight: Theme.semiBold; elide: Text.ElideRight }
+            NextboxText { visible: stepBox.note !== ""; width: parent.width; text: stepBox.note; color: Theme.text3; font.pixelSize: Theme.fsSmall; wrapMode: Text.Wrap; lineHeight: 1.25 }
             Column { id: stepBody; width: parent.width; spacing: 8; visible: children.length > 0 }
+        }
+    }
+    // a quiet action in a line of text: a word, with an icon when it is the one to reach for
+    component Quiet: NextboxPressable {
+        id: quiet
+        property string text
+        property string icon
+        property bool strong: false
+        readonly property color tone: strong || hovered ? (Theme.dark ? Theme.mix(Theme.accent, Theme.white, 0.75) : Theme.btnAccent) : Theme.text3
+        width: quietRow.width; height: 22
+        Accessible.name: text
+        Row {
+            id: quietRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 4
+            NextboxIcon { visible: quiet.icon !== ""; anchors.verticalCenter: parent.verticalCenter; name: quiet.icon; size: 13; color: quiet.tone }
+            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: quiet.text; color: quiet.tone; font.pixelSize: Theme.fsSmall; font.weight: quiet.strong ? Theme.semiBold : Font.Normal; Behavior on color { ColorAnimation { duration: Motion.fast } } }
         }
     }
 
@@ -297,31 +313,44 @@ Column {
         property bool sending: true
         property var found: []
         property bool searching: false
+        property bool searched: false     // a search has ended (so "none found" can be said)
         property var device: null
-        property bool manual: false
-        property string failure: ""
+        property bool typing: false       // the address is typed in although phones were found
+        property string searchProblem: "" // the search itself failed
+        property string failure: ""       // the transfer failed
         readonly property string want: sending ? "receive" : "share"
         readonly property var shown: found.filter(d => d.mode === want)
-        readonly property string code: lanCode.text.replace(/\s/g, "")
+        readonly property bool none: searched && !searching && shown.length === 0
+        readonly property bool manual: typing || none
+        readonly property string code: lanCode.text
         function hostsOf(m) { return [m.host].concat((m.addrs || []).map(a => a + ":" + m.port).filter(h => h !== m.host)) }
         function said(e) { return String(e && e.message ? e.message : e).split("\n")[0] }
+        // what a found phone has to give, or that it waits
+        function about(m) {
+            if (m.mode !== "share") return I18n.t("正在等待接收")
+            var u = m.summary || {}, parts = []
+            if (u.nodes) parts.push(I18n.tf("{0} 个节点", u.nodes))
+            if (u.rules) parts.push(I18n.t("规则"))
+            if (u.settings) parts.push(I18n.t("设置"))
+            return parts.length ? I18n.t("正在分享") + " · " + parts.join(I18n.t("、")) : I18n.t("正在分享")
+        }
         function start(send) {
-            sending = send; found = []; device = null; manual = false; failure = ""
+            sending = send; found = []; device = null; typing = false; searched = false; searchProblem = ""; failure = ""
             lanCode.text = ""; lanAddr.text = ""
             open()
             search()
         }
         function search() {
-            failure = ""
-            if (AppInfo.mock) { found = [{ host: "192.168.1.37:47100", device: "示例手机", mode: want, addrs: ["192.168.1.37"], port: 47100, summary: { nodes: 56 } }]; device = found[0]; return }
+            searchProblem = ""; failure = ""
+            if (AppInfo.mock) { found = [{ host: "192.168.1.37:47100", device: "示例手机", mode: want, addrs: ["192.168.1.37"], port: 47100, summary: { nodes: 56, rules: 14, settings: true } }, { host: "192.168.1.52:47100", device: "另一台手机", mode: want, addrs: ["192.168.1.52"], port: 47100, summary: { nodes: 12 } }]; device = found[0]; searched = true; lanCode.forceActiveFocus(); return }
             searching = true
             Api.findShares().then(function (l) {
-                lanDialog.searching = false
+                lanDialog.searching = false; lanDialog.searched = true
                 lanDialog.found = l || []
                 var s = lanDialog.shown
                 lanDialog.device = s.length ? s[0] : null
-                if (!s.length) lanDialog.failure = lanDialog.sending ? I18n.t("没有找到等待接收的手机：请确认手机已打开「从电脑接收」，并且和电脑连着同一个 Wi‑Fi") : I18n.t("没有找到正在分享的手机：请确认手机已打开「分享到电脑」，并且和电脑连着同一个 Wi‑Fi")
-            }, function (e) { lanDialog.searching = false; lanDialog.failure = I18n.tf("查找手机时出错：{0}", lanDialog.said(e)) })
+                if (s.length) lanCode.forceActiveFocus(); else lanAddr.forceActiveFocus()
+            }, function (e) { lanDialog.searching = false; lanDialog.searched = true; lanDialog.found = []; lanDialog.device = null; lanDialog.searchProblem = lanDialog.said(e) })
         }
         width: 480
         title: sending ? I18n.t("发送到手机") : I18n.t("从手机接收")
@@ -338,62 +367,153 @@ Column {
             else Api.receiveShare(d.host, hosts, code).then(function (p) { lanDialog.busy = false; lanDialog.close(); root.importFrom(p, false, "") },
                                                             function (e) { lanDialog.busy = false; lanDialog.failure = lanDialog.said(e) })
         }
-        Step {
-            no: "1"
-            title: lanDialog.sending ? I18n.t("在手机上打开「从电脑接收」") : I18n.t("在手机上打开「分享到电脑」")
-            note: lanDialog.sending ? I18n.t("手机上的 NextBox → 节点 → 添加 → 从电脑接收。手机会显示 6 位数字。") : I18n.t("手机上的 NextBox → 设置 → 备份与恢复 → 分享到电脑。手机会显示 6 位数字。")
-        }
-        Step {
-            no: "2"
-            title: I18n.t("选择手机")
-            side: NextboxButton { small: true; kind: "ghost"; icon: "refresh"; text: lanDialog.searching ? I18n.t("正在查找…") : I18n.t("重新查找"); enabled: !lanDialog.searching && !lanDialog.busy; onClicked: lanDialog.search() }
-            NextboxText { visible: lanDialog.searching && lanDialog.shown.length === 0; x: 28; text: I18n.t("正在查找同一个网络里的手机…"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
-            Repeater {
-                model: lanDialog.manual ? [] : lanDialog.shown
-                NextboxPressable {
-                    id: devRow
-                    required property var modelData
-                    readonly property bool on: !!lanDialog.device && lanDialog.device.host === modelData.host
-                    width: parent.width; height: 40
-                    pressScale: 0.99
-                    Accessible.role: Accessible.RadioButton
-                    Accessible.name: modelData.device || modelData.host
-                    Accessible.checked: on
-                    onClicked: lanDialog.device = modelData
-                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: devRow.on ? Theme.accentSoft : devRow.hovered ? Theme.fillHover : Theme.cardSolid; border.width: 1; border.color: devRow.on ? Theme.accentLine : Theme.line }
-                    NextboxIcon { id: devIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "phone"; size: 16; color: devRow.on ? Theme.accent : Theme.text2 }
-                    NextboxText { anchors { left: devIcon.right; leftMargin: 10; right: devHost.left; rightMargin: 10; verticalCenter: parent.verticalCenter } text: devRow.modelData.device || devRow.modelData.host; font.weight: Theme.semiBold; elide: Text.ElideRight }
-                    NextboxText { id: devHost; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } text: String(devRow.modelData.host).replace(/:\d+$/, ""); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        Column {
+            width: parent.width
+            Step {
+                no: "1"
+                done: lanDialog.shown.length > 0
+                title: lanDialog.sending ? I18n.t("在手机上打开「从电脑接收」") : I18n.t("在手机上打开「分享到电脑」")
+                note: lanDialog.sending ? I18n.t("手机上的 NextBox → 节点 → 添加 → 从电脑接收") : I18n.t("手机上的 NextBox → 设置 → 备份与恢复 → 分享到电脑")
+            }
+            Step {
+                no: "2"
+                done: lanDialog.manual ? lanAddr.text.trim() !== "" : !!lanDialog.device
+                title: I18n.t("选择手机")
+                // looking
+                Row {
+                    visible: lanDialog.searching
+                    spacing: 8
+                    height: 28
+                    NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "refresh"; size: 14; color: Theme.text3; RotationAnimation on rotation { from: 0; to: 360; duration: 900 / Math.max(0.05, Motion.k); loops: Animation.Infinite; running: lanDialog.searching && lanDialog.visible } }
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("正在查找同一个网络里的手机…"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                }
+                // the phones found
+                Repeater {
+                    model: lanDialog.searching || lanDialog.manual ? [] : lanDialog.shown
+                    NextboxPressable {
+                        id: devRow
+                        required property var modelData
+                        readonly property bool on: !!lanDialog.device && lanDialog.device.host === modelData.host
+                        width: parent.width; height: 48
+                        pressScale: 0.99
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: modelData.device || modelData.host
+                        Accessible.checked: on
+                        onClicked: { lanDialog.device = modelData; lanCode.forceActiveFocus() }
+                        Rectangle { anchors.fill: parent; radius: 10; color: Theme.cardSolid; border.width: 1; border.color: Theme.line }
+                        Rectangle { anchors.fill: parent; radius: 10; color: Theme.hover; opacity: devRow.hovered && !devRow.on ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Motion.fast } } }
+                        Rectangle { anchors.fill: parent; radius: 10; color: Theme.accentSoft; border.width: 1; border.color: Theme.accentLine; opacity: devRow.on ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Motion.fast } } }
+                        NextboxIcon { id: devIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "phone"; size: 18; color: devRow.on ? Theme.accent : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                        Column {
+                            anchors { left: devIcon.right; leftMargin: 10; right: devHost.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                            spacing: 1
+                            NextboxText { width: parent.width; text: devRow.modelData.device || devRow.modelData.host; font.weight: Theme.semiBold; elide: Text.ElideRight }
+                            NextboxText { width: parent.width; text: lanDialog.about(devRow.modelData); color: Theme.text3; font.pixelSize: Theme.fsFaint; elide: Text.ElideRight }
+                        }
+                        NextboxText { id: devHost; anchors { right: devTick.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: String(devRow.modelData.host).replace(/:\d+$/, ""); color: Theme.text3; font.pixelSize: Theme.fsSmall; font.family: Theme.mono }
+                        NextboxIcon { id: devTick; anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter } name: "check"; size: 16; stroke: 2.4; color: Theme.accent; opacity: devRow.on ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Motion.fast } } }
+                    }
+                }
+                // none found, or the search failed: why that may be, and the two ways on, right here
+                Rectangle {
+                    visible: lanDialog.none
+                    width: parent.width
+                    height: noneCol.height + 24
+                    radius: 10
+                    color: "transparent"
+                    border.width: 1
+                    border.color: Theme.inputBorder
+                    Column {
+                        id: noneCol
+                        x: 14; y: 12
+                        width: parent.width - 28
+                        spacing: 8
+                        Row {
+                            spacing: 8
+                            NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "warn"; size: 15; color: Theme.mid }
+                            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: lanDialog.searchProblem !== "" ? I18n.t("查找手机时出错") : lanDialog.sending ? I18n.t("没有找到等待接收的手机") : I18n.t("没有找到正在分享的手机"); font.weight: Theme.semiBold }
+                        }
+                        NextboxText {
+                            width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.3; color: Theme.text2; font.pixelSize: Theme.fsSmall
+                            text: lanDialog.searchProblem !== "" ? lanDialog.searchProblem
+                                : "· " + I18n.t("手机和电脑要连着同一个 Wi‑Fi 或热点") + "\n· " + (lanDialog.sending ? I18n.t("手机上要停在「从电脑接收」那一页，并允许它访问本地网络") : I18n.t("手机上要停在「分享到电脑」那一页，并允许它访问本地网络"))
+                        }
+                        Row {
+                            spacing: 10
+                            NextboxButton { small: true; icon: "refresh"; text: I18n.t("重新查找"); enabled: !lanDialog.busy; onClicked: lanDialog.search() }
+                            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("或者输入手机上显示的地址："); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                        }
+                    }
+                }
+                NextboxTextField { id: lanAddr; visible: lanDialog.manual && !lanDialog.searching; width: Math.min(300, parent.width); mono: true; placeholder: I18n.t("例如 192.168.1.8") }
+                // found some: look again, or type the address after all
+                Row {
+                    visible: !lanDialog.searching && !lanDialog.none
+                    spacing: 16
+                    Quiet { strong: true; icon: "refresh"; text: I18n.t("重新查找"); enabled: !lanDialog.busy; onClicked: lanDialog.search() }
+                    Quiet { text: lanDialog.typing ? I18n.t("从找到的手机里选") : I18n.t("手动输入地址"); onClicked: { lanDialog.typing = !lanDialog.typing; if (lanDialog.typing) lanAddr.forceActiveFocus() } }
                 }
             }
-            NextboxTextField { id: lanAddr; visible: lanDialog.manual; width: parent.width; mono: true; placeholder: I18n.t("手机上显示的地址，例如 192.168.1.8") }
-            NextboxPressable {
-                width: manualText.width + 8; height: 24
-                Accessible.name: manualText.text
-                onClicked: lanDialog.manual = !lanDialog.manual
-                NextboxText { id: manualText; anchors.verticalCenter: parent.verticalCenter; text: lanDialog.manual ? I18n.t("改为从找到的手机里选") : I18n.t("没有找到？输入手机上显示的地址"); color: parent.hovered ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall }
+            Step {
+                no: "3"
+                last: true
+                done: lanDialog.code.length === 6
+                title: I18n.t("输入手机上显示的 6 位数字")
+                // six boxes over one field that takes the typing (and a paste, with whatever stands between the digits)
+                Item {
+                    width: 6 * 40 + 5 * 8; height: 46
+                    TextInput {
+                        id: lanCode
+                        anchors.fill: parent
+                        opacity: 0
+                        maximumLength: 6
+                        validator: RegularExpressionValidator { regularExpression: /[0-9]{0,6}/ }
+                        inputMethodHints: Qt.ImhDigitsOnly
+                        activeFocusOnTab: true
+                        enabled: !lanDialog.busy
+                        Accessible.name: I18n.t("输入手机上显示的 6 位数字")
+                        Keys.onPressed: (event) => { if (event.matches(StandardKey.Paste)) { text = AppInfo.clipboardText().replace(/\D/g, "").slice(0, 6); event.accepted = true } }
+                        onAccepted: if (lanDialog.confirmEnabled && !lanDialog.busy) lanDialog.confirmed()
+                    }
+                    Row {
+                        spacing: 8
+                        Repeater {
+                            model: 6
+                            Rectangle {
+                                id: digit
+                                required property int index
+                                readonly property bool filled: index < lanCode.text.length
+                                readonly property bool current: lanCode.activeFocus && index === Math.min(5, lanCode.text.length)
+                                width: 40; height: 46; radius: 10
+                                color: Theme.inputBg
+                                border.width: current ? 2 : 1
+                                border.color: current || filled ? Theme.accent : Theme.inputBorder
+                                Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+                                Rectangle { anchors.fill: parent; anchors.margins: -3; radius: 13; color: "transparent"; border.width: 3; border.color: Theme.accentSoft2; opacity: digit.current ? 1 : 0; Behavior on opacity { NumberAnimation { duration: Motion.fast } } }
+                                NextboxText { anchors.centerIn: parent; text: digit.filled ? lanCode.text.charAt(digit.index) : ""; font.pixelSize: 20; font.weight: Font.Bold }
+                            }
+                        }
+                    }
+                    TapHandler { onTapped: lanCode.forceActiveFocus() }
+                    HoverHandler { cursorShape: Qt.IBeamCursor }
+                }
+                Row {
+                    visible: lanDialog.sending
+                    spacing: 8
+                    NextboxSwitch { id: lanAll; property bool on: true; checked: on; onToggled: v => on = v }
+                    NextboxText { text: I18n.t("连同设置和规则一起发送"); anchors.verticalCenter: parent.verticalCenter }
+                }
+                // what went wrong with the transfer
+                Row {
+                    visible: lanDialog.failure !== ""
+                    width: parent.width
+                    spacing: 6
+                    NextboxIcon { y: 2; name: "warn"; size: 14; color: Theme.bad }
+                    NextboxText { width: parent.width - 20; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: lanDialog.failure }
+                }
             }
         }
-        Step {
-            no: "3"
-            title: I18n.t("输入手机上显示的 6 位数字")
-            NextboxTextField { id: lanCode; width: 180; mono: true; placeholder: "000000"; validator: RegularExpressionValidator { regularExpression: /[0-9 ]{0,7}/ } }
-            Row {
-                visible: lanDialog.sending
-                spacing: 8
-                NextboxSwitch { id: lanAll; property bool on: true; checked: on; onToggled: v => on = v }
-                NextboxText { text: I18n.t("连同设置和规则一起发送"); anchors.verticalCenter: parent.verticalCenter }
-            }
-        }
-        // what went wrong, in the words of the step that failed
-        Row {
-            visible: lanDialog.failure !== ""
-            width: parent.width
-            spacing: 6
-            NextboxIcon { id: failIcon; y: 2; name: "warn"; size: 14; color: Theme.bad }
-            NextboxText { width: parent.width - 20; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: lanDialog.failure }
-        }
-        NextboxText { visible: lanDialog.failure === ""; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint
                       text: I18n.t("6 位数字只在几分钟内有效，请只在可信的网络里使用。Windows 弹出防火墙提示时请点「允许」。") }
     }
 
@@ -423,7 +543,9 @@ Column {
     function probe(what) {
         if (what === "export") { exportDialog.open(); return }
         if (what === "lan") { lanDialog.start(true); return }
-        if (what === "lan-fail") { lanDialog.start(false); lanDialog.found = []; lanDialog.device = null; lanDialog.failure = I18n.t("没有找到正在分享的手机：请确认手机已打开「分享到电脑」，并且和电脑连着同一个 Wi‑Fi"); return }
+        if (what === "lan-take") { lanDialog.start(false); lanCode.text = "4829"; return }
+        if (what === "lan-fail") { lanDialog.start(false); lanDialog.found = []; lanDialog.device = null; return }
+        if (what === "lan-wrong") { lanDialog.start(false); lanCode.text = "482913"; lanDialog.failure = "数字不对，或者已经过期：请看手机上现在显示的数字"; return }
         if (what === "local") { root.locals = [{ name: "auto-2026-12-19.json", time: Date.now() / 1000 - 3600, size: 48211 }, { name: "auto-2026-12-18.json", time: Date.now() / 1000 - 90000, size: 47102 }]; localDialog.open(); return }
         if (what === "webdav") { dav.openSettings(); return }
         if (what !== "import") return
@@ -447,15 +569,7 @@ Column {
         Accessible.checked: checked
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         TapHandler { onTapped: tick.toggled(!tick.checked) }
-        Rectangle {
-            id: box
-            anchors.verticalCenter: parent.verticalCenter
-            width: 18; height: 18; radius: 5
-            color: tick.checked ? Theme.accent : "transparent"
-            border.width: tick.checked ? 0 : 1.5
-            border.color: Theme.text3
-            NextboxIcon { visible: tick.checked; anchors.centerIn: parent; name: "check"; size: 12; stroke: 3; color: Theme.white }
-        }
+        NextboxTick { id: box; anchors.verticalCenter: parent.verticalCenter; size: 18; checked: tick.checked }
         NextboxText { id: tickLabel; anchors { left: box.right; leftMargin: 10; verticalCenter: parent.verticalCenter } text: tick.label; font.weight: Theme.semiBold }
         NextboxText { anchors { left: tickLabel.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter } text: tick.detail; color: Theme.text3; font.pixelSize: Theme.fsSmall }
     }

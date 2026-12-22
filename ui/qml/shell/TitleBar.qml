@@ -61,7 +61,13 @@ Rectangle {
             width: 8; height: 8
             anchors.verticalCenter: parent.verticalCenter
             readonly property color on: Session.proxyMode === "tun" ? "#ff6b6b" : "#6dffb0"
-            Rectangle { anchors.centerIn: parent; width: 14; height: 14; radius: 7; color: Theme.fade(parent.on, 0.25); visible: Session.running }
+            Rectangle {
+                anchors.centerIn: parent; width: 14; height: 14; radius: 7; color: Theme.fade(parent.on, 0.25)
+                // (with the dot it surrounds)
+                opacity: Session.running ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: Motion.slow } }
+            }
             Rectangle {
                 anchors.fill: parent; radius: 4
                 color: Session.running ? parent.on : Qt.rgba(1, 1, 1, 0.35)
@@ -146,7 +152,9 @@ Rectangle {
         id: updPill
         readonly property string phase: Session.updateState.phase || ""
         readonly property int percent: Session.updateState.total > 0 ? Math.round((Session.updateState.done || 0) / Session.updateState.total * 100) : 0
-        visible: phase === "downloading" || phase === "ready" || (!!Session.updateInfo && !!Session.updateInfo.latest)
+        // (it fades in and out: a NextboxPressable eases its opacity)
+        opacity: phase === "downloading" || phase === "ready" || (!!Session.updateInfo && !!Session.updateInfo.latest) ? 1 : 0
+        visible: opacity > 0
         anchors { right: winButtons.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
         width: pillRow.implicitWidth + 20; height: 26
         activeFocusOnTab: false
@@ -155,6 +163,7 @@ Rectangle {
         Rectangle {
             anchors.fill: parent; radius: 13
             color: Qt.rgba(1, 1, 1, updPill.hovered ? 0.30 : 0.20)
+            Behavior on color { ColorAnimation { duration: Motion.fast } }
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.35)
             clip: true
@@ -202,11 +211,9 @@ Rectangle {
                 }
                 Component.onCompleted: report()
                 Connections { target: root; function onWidthChanged() { wb.report() } }
-                Rectangle {
-                    anchors.fill: parent; radius: 6
-                    color: !wb.over ? "transparent" : wb.index === 2 ? Theme.bad : Qt.rgba(1, 1, 1, wb.index === 1 && WindowFrame.maxPressed ? 0.28 : 0.18)
-                    Behavior on color { ColorAnimation { duration: 150 * Motion.k } }
-                }
+                // (layers that fade: from "transparent", which is black, the red came by way of a dark one)
+                NextboxTint { radius: 6; color: wb.index === 2 ? Theme.bad : Qt.rgba(1, 1, 1, 0.18); shown: wb.over }
+                NextboxTint { radius: 6; color: Qt.rgba(1, 1, 1, 0.12); shown: wb.over && wb.index === 1 && WindowFrame.maxPressed; duration: Motion.press }
                 NextboxIcon { anchors.centerIn: parent; name: wb.modelData.icon; size: wb.modelData.size; color: Theme.white }
             }
         }

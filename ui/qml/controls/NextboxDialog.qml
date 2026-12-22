@@ -28,7 +28,7 @@ Popup {
     dim: true
     padding: 0
     closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
-    Overlay.modal: Rectangle { color: Qt.rgba(10 / 255, 20 / 255, 40 / 255, 0.35); Behavior on opacity { NumberAnimation { duration: Motion.base } } }
+    Overlay.modal: Rectangle { color: Qt.rgba(10 / 255, 20 / 255, 40 / 255, 0.35); Behavior on opacity { NumberAnimation { duration: root.opened ? Motion.base : Motion.fast } } }   // (going, it keeps step with the dialog)
     // a dialog holds forms and long texts: about a third as clear as a menu, so what is behind it does not read through
     background: NextboxGlass { radius: 18; shadowBlur: 36; shadowY: 16; tint: 1 - (1 - Theme.glassPane) * 0.25 }
     enter: Transition {
@@ -62,22 +62,30 @@ Popup {
                 // like Esc: where the second button means something of its own (cancelCloses off), this only closes
                 onClicked: { if (root.cancelCloses) root.rejected(); root.close() }
                 Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: parent.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                NextboxIcon { anchors.centerIn: parent; name: "close"; size: 14; color: parent.hovered ? Theme.text : Theme.text3 }
+                NextboxIcon { anchors.centerIn: parent; name: "close"; size: 14; color: parent.hovered ? Theme.text : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
             }
         }
         Flickable {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
-            ScrollBar.vertical: NextboxScrollBar {}
+            ScrollBar.vertical: NextboxScrollBar { visible: bodyFlick.scrolls }
             id: bodyFlick
             width: root.width - 40
-            height: Math.min(body.height, Math.max(160, (root.parent ? root.parent.height : 640) - 168))
+            // the most the content gets; with more than that it scrolls
+            readonly property real room: Math.max(160, (root.parent ? root.parent.height : 640) - 168)
+            readonly property bool scrolls: body.height > room
+            // Content that changes while the dialog is open (a step that follows another,
+            // a hint that appears) does not make the dialog jump to its new height: it
+            // eases there, and being centred, both its edges move.
+            property real shown: Math.min(body.height, room)
+            Behavior on shown { enabled: root.opened; NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
+            height: shown
             contentHeight: body.height
-            clip: body.height > height
+            clip: scrolls || body.height > height + 0.5
             boundsBehavior: Flickable.StopAtBounds
             // room for the scroll bar while there is one
-            Column { id: body; width: bodyFlick.width - (bodyFlick.clip ? 14 : 0); spacing: 10 }
+            Column { id: body; width: bodyFlick.width - (bodyFlick.scrolls ? 14 : 0); spacing: 10 }
             // the edge the content goes on behind
-            Rectangle { visible: bodyFlick.clip && !bodyFlick.atYEnd; parent: bodyFlick; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
+            Rectangle { visible: bodyFlick.scrolls && !bodyFlick.atYEnd; parent: bodyFlick; anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
         }
         // The buttons, on a shade of their own across the dialog's foot (as in
         // NextBox 2): a quiet one may stand at the left, the answer is at the right.
@@ -112,4 +120,22 @@ Popup {
         }
     }
     Shortcut { sequences: ["Return", "Enter"]; enabled: root.opened && root.confirmEnabled && !root.busy; onActivated: root.confirmed() }
+
+    // What the dialog shows is replaced by something else while it is open (the
+    // next step, another form): swap(change) lets the old content go, runs
+    // `change`, and the new content comes; the height follows (see above).
+    property var swapping: null
+    function swap(change) {
+        if (!opened || Motion.reduced) { change(); return }
+        swapping = change
+        if (!swapMotion.running) swapMotion.start()
+    }
+    function swapNow() { var f = swapping; swapping = null; if (f) f() }
+    onClosed: { swapMotion.stop(); swapNow(); body.opacity = 1 }
+    SequentialAnimation {
+        id: swapMotion
+        NumberAnimation { target: body; property: "opacity"; to: 0; duration: Motion.leave; easing.type: Easing.InQuad }
+        ScriptAction { script: root.swapNow() }
+        NumberAnimation { target: body; property: "opacity"; to: 1; duration: Motion.appear; easing.type: Easing.OutCubic }
+    }
 }

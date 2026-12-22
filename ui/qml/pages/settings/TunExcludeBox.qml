@@ -6,16 +6,11 @@ import NextBox
 // computer's adapters to pick from. They are kept as the lines of
 // Settings.tunExclude, one range a line; what follows a "#" on a line says
 // where it came from.
-Item {
+NextboxReveal {
     id: root
-    property bool shown: true
-    property real reveal: shown ? 1 : 0
-    Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
+    grow: Motion.morph
     width: parent ? parent.width : 0
-    implicitHeight: (col.height + 14) * reveal
-    visible: reveal > 0
-    opacity: reveal
-    clip: reveal < 1
+    contentHeight: col.height + 14
 
     readonly property string text: Session.settings.tunExclude || ""
     property var badLines: []
@@ -135,7 +130,15 @@ Item {
                 }
                 NextboxButton { id: addButton; icon: "plus"; text: I18n.t("添加"); onClicked: root.addTyped() }
             }
-            NextboxText { visible: root.fieldError !== ""; text: root.fieldError; color: Theme.bad; font.pixelSize: Theme.fsFaint }
+            NextboxReveal {
+                id: fieldTrouble
+                // (what it said stays while it closes)
+                property string said: ""
+                readonly property string says: root.fieldError
+                onSaysChanged: if (says !== "") said = says
+                shown: root.fieldError !== ""
+                NextboxText { text: fieldTrouble.said; color: Theme.bad; font.pixelSize: Theme.fsFaint }
+            }
         }
         // the networks of this computer's adapters
         Rectangle {
@@ -189,10 +192,12 @@ Item {
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: Theme.radiusSm
-                                            color: chip.on ? Theme.accentSoft : chip.hovered ? Theme.fillHover : "transparent"
-                                            border.width: chip.on ? 0 : 1
+                                            // (the pointer's tint and the chosen one's are layers that fade, see NextboxTint)
+                                            color: Theme.fade(Theme.fillHover, 0)
+                                            border.width: 1
                                             border.color: Theme.inputBorder
-                                            Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                            NextboxTint { radius: Theme.radiusSm; color: Theme.fillHover; shown: chip.hovered && !chip.on }
+                                            NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: chip.on }
                                         }
                                         NextboxText {
                                             id: chipText
@@ -202,6 +207,7 @@ Item {
                                             font.pixelSize: Theme.fsBody
                                             font.weight: chip.on ? Theme.semiBold : Font.Medium
                                             color: chip.on ? Theme.accent : Theme.text
+                                            Behavior on color { ColorAnimation { duration: Motion.fast } }
                                         }
                                         NextboxIcon { id: chipIcon; anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } name: chip.on ? "check" : "plus"; size: 13; color: chip.on ? Theme.accent : Theme.text3 }
                                         NextboxTip { visible: chip.hovered && chipText.truncated; text: chip.modelData }

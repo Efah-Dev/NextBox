@@ -12,6 +12,8 @@ Item {
     signal clicked()
 
     opacity: enabled ? 1 : 0.5
+    // (a control that turns usable, or stops being so, does not blink)
+    Behavior on opacity { NumberAnimation { duration: Motion.fast } }
     activeFocusOnTab: true
     Keys.onSpacePressed: clicked()
     Keys.onReturnPressed: clicked()
@@ -43,6 +45,9 @@ Item {
         color: "transparent"
         border.width: 2
         border.color: Theme.accent
-        visible: root.activeFocus && root.focusReason !== Qt.MouseFocusReason
+        readonly property bool on: root.activeFocus && root.focusReason !== Qt.MouseFocusReason
+        opacity: on ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
     }
 }

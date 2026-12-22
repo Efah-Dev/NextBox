@@ -24,7 +24,7 @@ Rectangle {
     color: Theme.inputBg
     border.width: 1
     border.color: input.activeFocus ? Theme.accent : Theme.inputBorder
-    Behavior on border.color { ColorAnimation { duration: 150 * Motion.k } }
+    Behavior on border.color { ColorAnimation { duration: Motion.fast } }
 
     // the focus ring
     Rectangle {
@@ -33,7 +33,9 @@ Rectangle {
         color: "transparent"
         border.width: 3
         border.color: Theme.accentSoft2
-        visible: input.activeFocus
+        opacity: input.activeFocus ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
         z: -1
     }
     TextInput {

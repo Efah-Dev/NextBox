@@ -4,7 +4,7 @@ import NextBox
 // 开机自启, checked against what Windows will really do: how NextBox is
 // registered, what is wrong with it and the fix for it, and what happened
 // the last time Windows started it (or should have).
-Item {
+NextboxReveal {
     id: root
     property var status: null
     property bool fixing: false
@@ -81,12 +81,9 @@ Item {
     function ink(tone) { return tone === "good" ? Theme.good : tone === "bad" ? Theme.bad : tone === "mid" ? Theme.mid : Theme.text2 }
 
     width: parent ? parent.width : 0
-    property real reveal: open ? 1 : 0
-    Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
-    implicitHeight: (box.height + 12) * reveal
-    visible: reveal > 0
-    opacity: reveal
-    clip: reveal < 1
+    shown: open
+    grow: Motion.morph
+    contentHeight: box.height + 12
 
     // the short name of how Windows starts it, and what that way means
     readonly property string methodName: !status ? "" : status.method === "service" ? I18n.t("NextBox 服务") : status.method === "task" ? I18n.t("计划任务") : I18n.t("注册表启动项")
@@ -133,10 +130,10 @@ Item {
                 }
             }
             // what is wrong, and the way out
-            Item {
-                visible: !!root.problem || root.place !== "" || (!!root.last && root.last.note !== "")
+            NextboxReveal {
+                shown: !!root.problem || root.place !== "" || (!!root.last && root.last.note !== "")
                 width: parent.width
-                height: visible ? trouble.height + 10 : 0
+                contentHeight: trouble.height + 10
                 Column {
                     id: trouble
                     width: parent.width - (fixes.visible ? fixes.width + 12 : 0)

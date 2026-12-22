@@ -4,24 +4,20 @@ import NextBox
 // A task that is running (a latency test, a download test): what it is, how
 // far it has come, which node it is at, and a bar of its progress under that. It
 // opens when the task starts and closes when it is over.
-Item {
+NextboxReveal {
     id: root
-    property bool shown: false
+    shown: false
     property string icon
     property string title
     property string count
     property string now
     property string note
     property real percent: 0          // 0 … 1
-    default property alias extra: slot.data
+    default property alias extra: tail.data
 
     width: parent ? parent.width : 0
-    property real reveal: shown ? 1 : 0
-    Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
-    visible: reveal > 0
-    height: 60 * reveal
-    opacity: reveal
-    clip: true
+    contentHeight: 60
+    grow: Motion.morph
 
     Rectangle {
         width: parent.width; height: 60
@@ -44,16 +40,18 @@ Item {
                 color: "transparent"
                 border.width: 2
                 border.color: Theme.accent
+                // (not with the system's animations off: a loop cannot be made short, only left out)
+                visible: !Motion.reduced
                 ParallelAnimation {
-                    running: root.shown
+                    running: root.shown && !Motion.reduced
                     loops: Animation.Infinite
-                    NumberAnimation { target: ring; property: "scale"; from: 1; to: 1.7; duration: 1400; easing.type: Easing.OutCubic }
-                    NumberAnimation { target: ring; property: "opacity"; from: 0.6; to: 0; duration: 1400; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: ring; property: "scale"; from: 1; to: 1.7; duration: 1400 * Motion.scale; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: ring; property: "opacity"; from: 0.6; to: 0; duration: 1400 * Motion.scale; easing.type: Easing.OutCubic }
                 }
             }
         }
         Column {
-            anchors { left: ping.right; leftMargin: 12; right: slot.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: -4 }
+            anchors { left: ping.right; leftMargin: 12; right: tail.left; rightMargin: 8; verticalCenter: parent.verticalCenter; verticalCenterOffset: -4 }
             spacing: 2
             Row {
                 width: parent.width
@@ -64,7 +62,7 @@ Item {
             }
             NextboxText { visible: root.note !== ""; width: parent.width; text: root.note; color: Theme.text3; font.pixelSize: Theme.fsFaint }
         }
-        Row { id: slot; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } spacing: 4 }
+        Row { id: tail; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } spacing: 4 }
         Rectangle {
             x: 54; y: parent.height - 11
             width: parent.width - 54 - 14; height: 4; radius: 2

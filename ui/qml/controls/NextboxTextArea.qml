@@ -15,7 +15,20 @@ Rectangle {
     color: Theme.inputBg
     border.width: 1
     border.color: input.activeFocus ? Theme.accent : Theme.inputBorder
+    Behavior on border.color { ColorAnimation { duration: Motion.fast } }
 
+    // the focus ring, as a text field has it
+    Rectangle {
+        anchors.fill: parent; anchors.margins: -3
+        radius: parent.radius + 3
+        color: "transparent"
+        border.width: 3
+        border.color: Theme.accentSoft2
+        opacity: input.activeFocus ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+        z: -1
+    }
     Flickable {
         acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
         ScrollBar.vertical: NextboxScrollBar {}

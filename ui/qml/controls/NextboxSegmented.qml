@@ -29,7 +29,9 @@ Item {
     Rectangle {
         id: thumb
         y: 2
-        visible: !root.noneOk || root.found >= 0
+        opacity: !root.noneOk || root.found >= 0 ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         x: 2 + root.index * root.cell
         width: root.cell
         height: parent.height - 4
@@ -65,7 +67,7 @@ Item {
                     text: cell.modelData.label
                     color: cell.active || hover.hovered ? Theme.text : Theme.text2
                     font.weight: cell.active ? Font.Bold : Font.Medium
-                    Behavior on color { ColorAnimation { duration: Motion.base } }
+                    Behavior on color { ColorAnimation { duration: Motion.fast } }
                 }
             }
         }

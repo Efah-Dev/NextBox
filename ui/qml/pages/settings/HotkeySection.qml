@@ -93,6 +93,7 @@ Column {
                         color: Theme.inputBg
                         border.width: 1
                         border.color: active ? Theme.accent : root.errors[row.modelData.id] ? Theme.bad : Theme.inputBorder
+                        Behavior on border.color { ColorAnimation { duration: Motion.fast } }
                         focus: active
                         Keys.onPressed: event => root.pressed(row.modelData.id, event)
                         TapHandler { onTapped: { root.setError(row.modelData.id, ""); root.recording = row.modelData.id; box.forceActiveFocus() } }

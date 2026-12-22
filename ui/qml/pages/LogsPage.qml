@@ -31,8 +31,68 @@ Item {
         if (q) list = list.filter(l => l.toLowerCase().indexOf(q) >= 0)
         return list
     }
-    onRowsChanged: if (follow) Qt.callLater(list.positionViewAtEnd)
     property bool follow: true
+
+    // ---- The view keeps its lines. rows is a new list whenever a line arrives;
+    // shown as it is, every line on screen was made anew each time. The usual
+    // change is lines dropped at the start and new ones at the end: the model
+    // (shown) is changed by just that, and the new lines come in. Any other
+    // change (a filter, a search, 清空) gives the view the list anew. What the
+    // view shows is, line for line, rows.
+    ListModel { id: shown }
+    NextboxListMotion { id: lineMotion }
+    property var had: []             // the lines in shown
+    onRowsChanged: { sync(); if (follow) Qt.callLater(root.toEnd) }
+    Component.onCompleted: { sync(); if (follow) Qt.callLater(root.toEnd) }
+    function sync() {
+        var list = rows, n = list.length, old = had, m = old.length, cut = -1, i
+        if (list === old) return
+        // how many lines went from the start: the rest of the old ones must be the start of the new list
+        if (m > 0 && n > 0) {
+            for (var c = 0; c < m && cut < 0; c++) {
+                var len = m - c
+                if (len > n) continue
+                for (i = 0; i < len && old[c + i] === list[i]; i++) {}
+                if (i === len) cut = c
+            }
+        }
+        var fresh = cut < 0 ? n : n - (m - cut)
+        if (cut < 0 || fresh > 300) {
+            view.model = null
+            shown.clear()
+            if (n) shown.append(list.map(function (l) { return { entry: l } }))
+            view.model = shown
+        } else {
+            if (cut > 0) shown.remove(0, cut)
+            if (fresh > 0) shown.append(list.slice(n - fresh).map(function (l) { return { entry: l } }))
+        }
+        had = list
+        // (for the probes) the model must say what the list says
+        if (AppInfo.mock) {
+            var ok = shown.count === n
+            for (i = 0; ok && i < n; i++) ok = shown.get(i).entry === list[i]
+            if (!ok) console.warn("logs: the model does not match the list")
+        }
+    }
+    // To the newest line. A few new lines are scrolled to, a long way is not.
+    function toEnd() {
+        if (view.count === 0) return
+        // (where the end is, in the view's own measure as it is now: the lines at the end are made, so it is known)
+        view.forceLayout()
+        var from = view.contentY, to = view.originY + Math.max(0, view.contentHeight - view.height)
+        if (!root.visible || Motion.reduced || to - from < 1 || to - from > view.height) { glide.stop(); view.positionViewAtEnd(); return }
+        glide.from = from; glide.to = to
+        glide.restart()
+    }
+    NumberAnimation { id: glide; target: view; property: "contentY"; duration: Motion.base; easing.type: Easing.OutCubic; onFinished: if (root.follow) view.positionViewAtEnd() }
+    // for the probes: lines keep arriving
+    property int fed: 0
+    Timer {
+        id: feeder
+        interval: 700; repeat: true
+        onTriggered: { root.fed += 1; var t = Qt.formatTime(new Date(), "HH:mm:ss"); Session.appendLogs({ next: Session.logNext + 2, lines: [t + " INFO outbound/vless[Tokyo 01]: outbound connection to example.com:443 #" + root.fed, t + (root.fed % 3 ? " INFO router: found process path: C:\\Program Files\\Example\\example.exe" : " WARN dns: lookup failed for example.org, retrying with the next server; this line is long enough to take two lines in the window as it is")] }) }
+    }
+    function probe(what) { if (what === "feed" && AppInfo.mock) feeder.start() }
 
     Item {
         anchors { fill: parent; leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
@@ -81,7 +141,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
                     NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自动滚动"); color: Theme.text2 }
-                    NextboxSwitch { checked: root.follow; Accessible.name: I18n.t("自动滚动"); onToggled: on => { root.follow = on; if (on) list.positionViewAtEnd() } }
+                    NextboxSwitch { checked: root.follow; Accessible.name: I18n.t("自动滚动"); onToggled: on => { root.follow = on; if (on) view.positionViewAtEnd() } }
                 }
                 Rectangle { width: 1; height: 20; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
                 NextboxButton { text: I18n.t("复制"); icon: "copy"; enabled: root.rows.length > 0; onClicked: { AppInfo.setClipboardText(root.rows.join("\n")); Session.notice(I18n.t("已复制 ") + root.rows.length + I18n.t(" 行日志"), "success") } }
@@ -97,23 +157,29 @@ Item {
             border.color: Theme.cardBorder
             ListView {
                 acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
-                id: list
+                id: view
                 anchors { fill: parent; margins: 10; rightMargin: 4 }
                 clip: true
-                model: root.rows
+                model: shown
+                add: lineMotion.add
+                remove: lineMotion.remove
+                displaced: lineMotion.displaced
                 boundsBehavior: Flickable.StopAtBounds
                 reuseItems: true
+                // (the hand on the list: it is not pulled to the end under it)
+                onMovementStarted: glide.stop()
                 onMovementEnded: root.follow = atYEnd
                 ScrollBar.vertical: ScrollBar {
                     id: sb; width: 8; visible: size < 1
-                    onPressedChanged: if (!pressed) root.follow = list.atYEnd
+                    onPressedChanged: { if (pressed) glide.stop(); else root.follow = view.atYEnd }
                     contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 }
                 delegate: Item {
                     id: line
-                    required property string modelData
+                    required property string entry
+                    readonly property string modelData: entry
                     readonly property string way: root.wayOf(modelData)
-                    width: list.width - 12
+                    width: view.width - 12
                     height: lineText.height
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => { lineMenu.text = line.modelData; lineMenu.openAt(line, ev.position.x, ev.position.y) } }
                     Rectangle {

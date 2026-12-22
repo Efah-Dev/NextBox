@@ -163,11 +163,11 @@ Column {
                     Accessible.name: modelData.label
                     Accessible.description: modelData.url
                     onClicked: Api.openURL(link.modelData.url)
-                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm + 2; color: link.hovered ? Theme.accentSoft : Theme.cardSolid; border.width: 1; border.color: link.hovered ? Theme.accentLine : Theme.inputBorder; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                    Rectangle { anchors.fill: parent; radius: Theme.radiusSm + 2; color: link.hovered ? Theme.accentSoft : Theme.cardSolid; border.width: 1; border.color: link.hovered ? Theme.accentLine : Theme.inputBorder; Behavior on color { ColorAnimation { duration: Motion.fast } } Behavior on border.color { ColorAnimation { duration: Motion.fast } } }
                     Row {
                         anchors.centerIn: parent
                         spacing: 6
-                        NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: link.modelData.icon; size: 14; color: link.hovered ? Theme.accent : Theme.text2 }
+                        NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: link.modelData.icon; size: 14; color: link.hovered ? Theme.accent : Theme.text2; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                         NextboxText { width: Math.min(implicitWidth, link.width - 36); elide: Text.ElideRight; text: link.modelData.label; color: link.hovered ? Theme.accent : Theme.text; font.weight: Theme.semiBold }
                     }
                 }

@@ -71,9 +71,9 @@ Column {
                 label: I18n.t("自动更新订阅"); hint: I18n.t("NextBox 运行期间在后台更新")
                 NextboxSelect {
                     id: hoursSelect
-                    visible: !!Session.settings.subAutoUpdate
-                    onVisibleChanged: if (visible) hoursIn.restart()
-                    NumberAnimation { id: hoursIn; target: hoursSelect; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
+                    // (it fades in and out with the switch: a NextboxPressable eases its opacity)
+                    opacity: Session.settings.subAutoUpdate ? 1 : 0
+                    visible: opacity > 0
                     width: Theme.controlWidth
                     value: Session.settings.subUpdateHours || 24
                     options: testRoot.updateHours.concat(testRoot.updateHours.some(h => h.value === (Session.settings.subUpdateHours || 24)) ? [] : [{ value: Session.settings.subUpdateHours, label: I18n.tf("每 {0} 小时", Session.settings.subUpdateHours) }])

@@ -10,6 +10,12 @@ import NextBox
 Popup {
     id: root
     property var items: []
+    // The entries are made again when `items` changes while the menu is open (a
+    // choice inside it, `keep`): the one under the pointer is then tinted at
+    // once, as it was, and does not fade in a second time.
+    property bool remade: false
+    onItemsChanged: if (visible) { remade = true; remadeOver.restart() }
+    property Timer remadeOver: Timer { interval: 150; onTriggered: root.remade = false }
     property real minWidth: 150
     // with an icon on any item, every label starts at the same place
     readonly property bool icons: items.some(i => !!i.icon)
@@ -59,13 +65,13 @@ Popup {
     enter: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.fast; easing.type: Easing.OutCubic }
-            NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: 240 * Motion.k; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeArrive }
+            NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeArrive }
         }
     }
     exit: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; to: 0; duration: Motion.leave; easing.type: Easing.InQuad }
-            NumberAnimation { property: "scale"; to: 0.97; duration: Motion.leave }
+            NumberAnimation { property: "scale"; to: 0.97; duration: Motion.leave; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeAccel }
         }
     }
 
@@ -98,11 +104,13 @@ Popup {
                 Rectangle { visible: entry.sep; x: 6; y: 4; width: parent.width - 12; height: 1; color: Theme.line }
                 HoverHandler { id: hover; enabled: !entry.sep && !entry.head && !entry.modelData.disabled }
                 TapHandler {
+                    id: tap
                     enabled: !entry.sep && !entry.head && !entry.modelData.disabled
                     // keep: the entry is a choice inside the menu, which stays open
                     onTapped: { if (!entry.modelData.keep) root.close(); entry.modelData.run() }
                 }
-                Rectangle { visible: !entry.sep; anchors.fill: parent; radius: 6; color: hover.hovered ? Theme.hover : "transparent" }
+                NextboxTint { radius: 6; color: Theme.hover; shown: hover.hovered; live: !root.remade }
+                NextboxTint { radius: 6; color: Theme.hover; shown: tap.pressed; duration: Motion.press }
                 Row {
                     id: row
                     visible: !entry.sep

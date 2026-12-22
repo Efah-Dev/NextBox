@@ -46,6 +46,7 @@ qt_add_qml_module(NextBoxUi
         qml/Data.js
         qml/Places.js
         qml/Labels.js
+        qml/Keyed.js
         qml/controls/NextboxText.qml
         qml/controls/NextboxIcon.qml
         qml/controls/NextboxCard.qml
@@ -57,7 +58,6 @@ qt_add_qml_module(NextBoxUi
         qml/controls/NextboxTaskStrip.qml
         qml/controls/NextboxFlag.qml
         qml/controls/NextboxSparkline.qml
-        qml/controls/NextboxRing.qml
         qml/controls/NextboxPressable.qml
         qml/controls/NextboxToasts.qml
         qml/controls/NextboxTextField.qml
@@ -71,6 +71,11 @@ qt_add_qml_module(NextBoxUi
         qml/controls/NextboxSlider.qml
         qml/controls/NextboxGlass.qml
         qml/controls/NextboxTip.qml
+        qml/controls/NextboxTint.qml
+        qml/controls/NextboxTick.qml
+        qml/controls/NextboxReveal.qml
+        qml/controls/NextboxSwapText.qml
+        qml/controls/NextboxListMotion.qml
         qml/shell/TitleBar.qml
         qml/shell/PageStack.qml
         qml/shell/DebugOverlay.qml
@@ -114,13 +119,11 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/TunExcludeBox.qml
         qml/pages/settings/RouteSection.qml
         qml/pages/settings/ProcessPicker.qml
-        qml/pages/settings/PolicySection.qml
         qml/pages/settings/DnsSection.qml
         qml/pages/settings/TestSection.qml
         qml/pages/settings/BackupSection.qml
         qml/pages/settings/LogSection.qml
         qml/pages/settings/AboutSection.qml
-        qml/pages/PlaceholderPage.qml
     RESOURCES
         assets/paw.svg
         assets/icon.ico

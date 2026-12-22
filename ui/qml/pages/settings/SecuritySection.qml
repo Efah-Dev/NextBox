@@ -32,10 +32,12 @@ Column {
         Rectangle {
             anchors.fill: parent
             radius: Theme.radiusSm + 2
-            color: way.on ? Theme.accentSoft : way.hovered ? Theme.fillHover : Theme.cardSolid
+            color: Theme.cardSolid
             border.width: 1
             border.color: way.on ? Theme.accent : Theme.inputBorder
-            Behavior on color { ColorAnimation { duration: Motion.fast } }
+            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+            NextboxTint { anchors.margins: 1; radius: parent.radius - 1; color: Theme.fillHover; shown: way.hovered && !way.on }
+            NextboxTint { anchors.margins: 1; radius: parent.radius - 1; color: Theme.accentSoft; shown: way.on }
         }
         Column {
             id: wayText
@@ -62,15 +64,12 @@ Column {
                 last: root.mode !== "" || root.wantPassword
                 NextboxSwitch { checked: root.mode !== "" || root.wantPassword; onToggled: on => { if (on) root.change("windows", ""); else { root.wantPassword = false; if (root.mode !== "") root.change("", "") } } }
             }
-            Item {
+            NextboxReveal {
                 id: ways
-                property real reveal: root.mode !== "" || root.wantPassword ? 1 : 0
-                Behavior on reveal { NumberAnimation { duration: Motion.morph; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeDecel } }
+                shown: root.mode !== "" || root.wantPassword
+                grow: Motion.morph
                 width: parent.width
-                height: (Math.max(wayA.height, wayB.height) + 12) * reveal
-                visible: reveal > 0
-                opacity: reveal
-                clip: reveal < 1
+                contentHeight: Math.max(wayA.height, wayB.height) + 12
                 Way {
                     id: wayA
                     x: 22; width: (parent.width - 22 - 12) / 2
@@ -97,7 +96,11 @@ Column {
                     spacing: 8
                     NextboxTextField { id: pass1; width: Theme.controlWidth; password: true; placeholder: I18n.t("新密码") }
                     NextboxTextField { id: pass2; width: Theme.controlWidth; password: true; placeholder: I18n.t("再输入一次") }
-                    NextboxText { visible: pass2.text.length > 0 && pass1.text !== pass2.text; text: I18n.t("两次输入的密码不一致"); color: Theme.bad; font.pixelSize: Theme.fsSmall }
+                    NextboxReveal {
+                        shown: pass2.text.length > 0 && pass1.text !== pass2.text
+                        gap: 8
+                        NextboxText { text: I18n.t("两次输入的密码不一致"); color: Theme.bad; font.pixelSize: Theme.fsSmall }
+                    }
                     NextboxButton {
                         kind: "primary"; text: I18n.t("保存密码")
                         enabled: pass1.text.length > 0 && pass1.text === pass2.text

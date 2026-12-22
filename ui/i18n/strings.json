@@ -491,6 +491,10 @@
   "en": "{0} not imported",
   "zh-TW": "{0} 個未匯入"
  },
+ "{0} 个节点": {
+  "en": "{0} nodes",
+  "zh-TW": "{0} 個節點"
+ },
  "{0} 个规则集都已就绪": {
   "en": "All {0} rule-sets are ready",
   "zh-TW": "{0} 個規則集都已就緒"
@@ -562,10 +566,6 @@
  "、{0} 个分组代理": {
   "en": ", {0} policy groups",
   "zh-TW": "、{0} 個分組代理"
- },
- "。分流规则的去向也可以选分组代理：不同的网站走不同的一组节点。": {
-  "en": ". A routing rule can send traffic to a policy group too: different sites through different sets of nodes.",
-  "zh-TW": "。分流規則的去向也可以選分組代理：不同的網站走不同的一組節點。"
  },
  "「{0}」里已经有 {1}": {
   "en": "{1} is already in “{0}”",
@@ -662,6 +662,14 @@
  "下载测速": {
   "en": "Download test",
   "zh-TW": "下載測速"
+ },
+ "下载订阅失败": {
+  "en": "",
+  "zh-TW": "下載訂閱失敗"
+ },
+ "下载订阅失败: Get \"https://example.com/sub\": context deadline exceeded": {
+  "en": "",
+  "zh-TW": "下載訂閱失敗: Get \"https://example.com/sub\": context deadline exceeded"
  },
  "下载速度": {
   "en": "Download speed",
@@ -827,6 +835,10 @@
   "en": "Receive from phone",
   "zh-TW": "從手機接收"
  },
+ "从找到的手机里选": {
+  "en": "Choose from the phones found",
+  "zh-TW": "從找到的手機裡選"
+ },
  "从文件导入…": {
   "en": "Import from a file…",
   "zh-TW": "從檔案匯入…"
@@ -954,6 +966,10 @@
  "使用这个节点": {
   "en": "Use this node",
   "zh-TW": "使用這個節點"
+ },
+ "例如 192.168.1.8": {
+  "en": "For example 192.168.1.8",
+  "zh-TW": "例如 192.168.1.8"
  },
  "例如 公司内网、流媒体": {
   "en": "e.g. Intranet, Streaming",
@@ -1523,10 +1539,6 @@
   "en": "Remove service",
   "zh-TW": "解除安裝服務"
  },
- "原型暂未包含此页": {
-  "en": "",
-  "zh-TW": "原型暫未包含此頁"
- },
  "原来连着的会自动连回；装了服务的会弹一次管理员确认来更新服务。": {
   "en": "A connection that was up comes back by itself; with the service installed, Windows asks once for administrator approval to update it.",
   "zh-TW": "原來連著的會自動連回；裝了服務的會彈一次管理員確認來更新服務。"
@@ -1594,6 +1606,10 @@
  "另一个程序（或另一个 NextBox）正在使用这个端口。关闭它，或在「设置 → 代理端口」换一个端口。": {
   "en": "Another program (or another NextBox) is using this port. Close it, or choose another port under Settings → Proxy port.",
   "zh-TW": "另一個程式（或另一個 NextBox）正在使用這個埠。關閉它，或在「設定 → 代理埠」換一個埠。"
+ },
+ "另一台手机": {
+  "en": "",
+  "zh-TW": "另一臺手機"
  },
  "只供本机使用时保持 127.0.0.1": {
   "en": "Keep 127.0.0.1 when only this computer uses it",
@@ -1963,6 +1979,10 @@
   "en": "Backup remote DNS",
   "zh-TW": "備用遠端 DNS"
  },
+ "备用远程 DNS 的地址不能用：不支持的 DNS 协议 \"abc\"": {
+  "en": "",
+  "zh-TW": "備用遠端 DNS 的地址不能用：不支援的 DNS 協議 \"abc\""
+ },
  "复制": {
   "en": "Copy",
   "zh-TW": "複製"
@@ -2118,6 +2138,10 @@
  "密码至少 6 位": {
   "en": "The password needs at least 6 characters",
   "zh-TW": "密碼至少 6 位"
+ },
+ "对方在限定时间内没有回应。可以换个网络，或稍后再试。": {
+  "en": "The other side did not answer in time. Try another network, or try again later.",
+  "zh-TW": "對方在限定時間內沒有回應。可以換個網路，或稍後再試。"
  },
  "导入": {
   "en": "Import",
@@ -2619,6 +2643,10 @@
   "en": "Slow ×4",
   "zh-TW": "慢放 ×4"
  },
+ "或者输入手机上显示的地址：": {
+  "en": "Or type the address the phone shows:",
+  "zh-TW": "或者輸入手機上顯示的地址："
+ },
  "或输入自定义地址": {
   "en": "or enter a custom URL",
   "zh-TW": "或輸入自定義地址"
@@ -2651,6 +2679,10 @@
   "en": "Set by hand",
   "zh-TW": "手動設定"
  },
+ "手动输入地址": {
+  "en": "Enter the address",
+  "zh-TW": "手動輸入地址"
+ },
  "手动选定": {
   "en": "Chosen by hand",
   "zh-TW": "手動選定"
@@ -2663,17 +2695,25 @@
   "en": "Pick by hand",
   "zh-TW": "手動選擇"
  },
- "手机上显示的地址，例如 192.168.1.8": {
-  "en": "The address the phone shows, e.g. 192.168.1.8",
-  "zh-TW": "手機上顯示的地址，例如 192.168.1.8"
+ "手机上的 NextBox → 节点 → 添加 → 从电脑接收": {
+  "en": "NextBox on the phone → Nodes → Add → Receive from a computer",
+  "zh-TW": "手機上的 NextBox → 節點 → 新增 → 從電腦接收"
  },
- "手机上的 NextBox → 节点 → 添加 → 从电脑接收。手机会显示 6 位数字。": {
-  "en": "NextBox on the phone → Nodes → Add → Receive from a computer. The phone shows 6 digits.",
-  "zh-TW": "手機上的 NextBox → 節點 → 新增 → 從電腦接收。手機會顯示 6 位數字。"
+ "手机上的 NextBox → 设置 → 备份与恢复 → 分享到电脑": {
+  "en": "NextBox on the phone → Settings → Backup & restore → Share to a computer",
+  "zh-TW": "手機上的 NextBox → 設定 → 備份與恢復 → 分享到電腦"
  },
- "手机上的 NextBox → 设置 → 备份与恢复 → 分享到电脑。手机会显示 6 位数字。": {
-  "en": "NextBox on the phone → Settings → Backup & restore → Share to a computer. The phone shows 6 digits.",
-  "zh-TW": "手機上的 NextBox → 設定 → 備份與恢復 → 分享到電腦。手機會顯示 6 位數字。"
+ "手机上要停在「从电脑接收」那一页，并允许它访问本地网络": {
+  "en": "The phone must stay on its “Receive from a computer” page, and be allowed to use the local network",
+  "zh-TW": "手機上要停在「從電腦接收」那一頁，並允許它訪問本地網路"
+ },
+ "手机上要停在「分享到电脑」那一页，并允许它访问本地网络": {
+  "en": "The phone must stay on its “Share to a computer” page, and be allowed to use the local network",
+  "zh-TW": "手機上要停在「分享到電腦」那一頁，並允許它訪問本地網路"
+ },
+ "手机和电脑要连着同一个 Wi‑Fi 或热点": {
+  "en": "The phone and this computer must be on the same Wi‑Fi or hotspot",
+  "zh-TW": "手機和電腦要連著同一個 Wi‑Fi 或熱點"
  },
  "手选": {
   "en": "manual",
@@ -2991,10 +3031,6 @@
   "en": "Hide",
   "zh-TW": "收起"
  },
- "改为从找到的手机里选": {
-  "en": "Choose from the phones found instead",
-  "zh-TW": "改為從找到的手機裡選"
- },
  "改为当前位置": {
   "en": "Use this location",
   "zh-TW": "改為當前位置"
@@ -3026,6 +3062,10 @@
  "故障转移": {
   "en": "Fallback",
   "zh-TW": "故障轉移"
+ },
+ "数字不对，或者已经过期：请看手机上现在显示的数字": {
+  "en": "",
+  "zh-TW": "數字不對，或者已經過期：請看手機上現在顯示的數字"
  },
  "数据": {
   "en": "Data",
@@ -3395,6 +3435,10 @@
   "en": "Last call",
   "zh-TW": "最近呼叫"
  },
+ "有 3 个节点这个版本不支持": {
+  "en": "",
+  "zh-TW": "有 3 個節點這個版本不支援"
+ },
  "有 {0} 个节点没有导入": {
   "en": "{0} nodes were not imported",
   "zh-TW": "有 {0} 個節點沒有匯入"
@@ -3567,9 +3611,9 @@
   "en": "Soft",
   "zh-TW": "柔和"
  },
- "查找手机时出错：{0}": {
-  "en": "Looking for the phone failed: {0}",
-  "zh-TW": "查詢手機時出錯：{0}"
+ "查找手机时出错": {
+  "en": "Looking for phones failed",
+  "zh-TW": "查詢手機時出錯"
  },
  "查看": {
   "en": "View",
@@ -3659,6 +3703,10 @@
   "en": "Fixing…",
   "zh-TW": "正在修復…"
  },
+ "正在分享": {
+  "en": "Sharing",
+  "zh-TW": "正在分享"
+ },
  "正在向 Cloudflare 注册 WARP 设备…": {
   "en": "Registering a WARP device with Cloudflare…",
   "zh-TW": "正在向 Cloudflare 註冊 WARP 裝置…"
@@ -3722,6 +3770,10 @@
  "正在生成…": {
   "en": "Creating…",
   "zh-TW": "正在生成…"
+ },
+ "正在等待接收": {
+  "en": "Waiting to receive",
+  "zh-TW": "正在等待接收"
  },
  "正在获取订阅…": {
   "en": "Fetching the subscription…",
@@ -3867,9 +3919,9 @@
   "en": "No nodes or subscription found to import",
   "zh-TW": "沒有找到可以匯入的節點或訂閱"
  },
- "没有找到正在分享的手机：请确认手机已打开「分享到电脑」，并且和电脑连着同一个 Wi‑Fi": {
-  "en": "No phone that is sharing was found: check that \"Share to a computer\" is open on the phone and that both are on the same Wi‑Fi",
-  "zh-TW": "沒有找到正在分享的手機：請確認手機已開啟「分享到電腦」，並且和電腦連著同一個 Wi‑Fi"
+ "没有找到正在分享的手机": {
+  "en": "No phone that is sharing was found",
+  "zh-TW": "沒有找到正在分享的手機"
  },
  "没有找到相关设置": {
   "en": "No matching settings",
@@ -3879,17 +3931,13 @@
   "en": "No programs found",
   "zh-TW": "沒有找到程式"
  },
- "没有找到等待接收的手机：请确认手机已打开「从电脑接收」，并且和电脑连着同一个 Wi‑Fi": {
-  "en": "No phone waiting to receive was found: check that \"Receive from a computer\" is open on the phone and that both are on the same Wi‑Fi",
-  "zh-TW": "沒有找到等待接收的手機：請確認手機已開啟「從電腦接收」，並且和電腦連著同一個 Wi‑Fi"
+ "没有找到等待接收的手机": {
+  "en": "No phone waiting to receive was found",
+  "zh-TW": "沒有找到等待接收的手機"
  },
  "没有找到节点": {
   "en": "No node found",
   "zh-TW": "沒有找到節點"
- },
- "没有找到？输入手机上显示的地址": {
-  "en": "Not found? Type the address the phone shows",
-  "zh-TW": "沒有找到？輸入手機上顯示的地址"
  },
  "没有换节点、换网络或休眠": {
   "en": "No other node, network change or sleep",
@@ -4270,10 +4318,6 @@
  "生成诊断包": {
   "en": "Create report",
   "zh-TW": "生成診斷包"
- },
- "用一组节点连接，自动或手动选择其中的节点": {
-  "en": "Connect through a group of nodes, picked automatically or by hand",
-  "zh-TW": "用一組節點連線，自動或手動選擇其中的節點"
  },
  "用上面填写的地址和账户试着连一次": {
   "en": "Try a connection with the address and account above",

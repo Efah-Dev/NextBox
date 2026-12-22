@@ -101,6 +101,7 @@ Rectangle {
                         id: hint
                         text: Session.routeMode === "rule" ? I18n.t("按自定义规则分流") : Session.routeMode === "global" ? I18n.t("全部流量走代理") : I18n.t("不使用代理")
                         color: hintHover.hovered && Session.routeMode === "rule" ? Theme.accent : Theme.text3
+                        Behavior on color { ColorAnimation { duration: Motion.fast } }
                         font.pixelSize: 12
                     }
                     NextboxIcon { visible: Session.routeMode === "rule"; name: "chevron"; size: 11; color: hint.color; anchors.verticalCenter: parent.verticalCenter }
@@ -151,6 +152,7 @@ Rectangle {
                             visible: row.modelData.key === "tun" && !Session.elevated && !Session.serviceReady && !AppInfo.mock
                             anchors { right: sw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             name: "admin"; size: 15; color: adminHover.hovered ? Theme.accent : Theme.mid
+                            Behavior on color { ColorAnimation { duration: Motion.fast } }
                             Accessible.role: Accessible.Button; Accessible.name: I18n.t("TUN 模式需要管理员权限")
                             HoverHandler { id: adminHover; cursorShape: Qt.PointingHandCursor }
                             TapHandler { onTapped: { Session.settingsSection = "tun"; Session.goPage("settings") } }
@@ -177,27 +179,32 @@ Rectangle {
         pressScale: 0.98
         enabled: !Session.busy
         opacity: 1
-        Accessible.name: main.text
+        Accessible.name: main.value
         onClicked: Session.toggle()
 
+        // The two faces of the button (to connect: the colours; connected: an
+        // outline) fade into each other.
         Rectangle {
             anchors.fill: parent
             radius: Theme.radius
-            visible: !Session.running
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0; color: Theme.accent }
                 GradientStop { position: 1; color: Theme.launch2 }
             }
-            opacity: Session.busy ? 0.8 : 1
+            opacity: Session.running ? 0 : Session.busy ? 0.8 : 1
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic } }
         }
         Rectangle {
             anchors.fill: parent
             radius: Theme.radius
-            visible: Session.running
             color: Theme.card
             border.width: 1.5
             border.color: Theme.accent
+            opacity: Session.running ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic } }
         }
         // the sheen that crosses the button when the pointer comes over it
         Item {
@@ -209,24 +216,26 @@ Rectangle {
                 height: parent.height * 2
                 y: -parent.height / 2
                 rotation: 20
-                x: launch.hovered ? parent.width * 1.1 : -width * 1.4
+                // once across when the pointer arrives; it does not come back when the pointer leaves
+                x: -width * 1.4
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0) }
                     GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.22) }
                     GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
                 }
-                Behavior on x { NumberAnimation { duration: 600 * Motion.k } }
+                NumberAnimation { id: sweep; target: sheen; property: "x"; from: -sheen.width * 1.4; to: launch.width * 1.1; duration: Motion.spring; easing.type: Easing.OutQuad }
+                Connections { target: launch; function onHoveredChanged() { if (launch.hovered && !Motion.reduced) sweep.restart() } }
             }
         }
         Column {
             anchors.centerIn: parent
             spacing: 3
-            NextboxText {
+            NextboxSwapText {
                 id: main
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: Session.busy ? I18n.t("请稍候") : Session.running ? I18n.t("断开连接") : I18n.t("连接", "action")
-                color: Session.running ? Theme.accent : Theme.white
+                value: Session.busy ? I18n.t("请稍候") : Session.running ? I18n.t("断开连接") : I18n.t("连接", "action")
+                tone: Session.running ? Theme.accent : Theme.white
                 font.pixelSize: Theme.fsLaunch; font.weight: Font.Bold; font.letterSpacing: 2
                 leftPadding: 2.2
             }
@@ -235,7 +244,8 @@ Rectangle {
                 width: Math.min(implicitWidth, launch.width * 0.9)
                 text: Session.running ? (Session.proxyMode === "tun" ? I18n.t("TUN 模式") : Session.proxyMode === "system" ? I18n.t("系统代理") : I18n.t("仅本地端口")) + I18n.t(" · 已运行 ") + Format.duration(Session.now - Session.startedAt)
                     : Session.targetName !== "" ? Session.targetName : Session.routeMode === "direct" ? I18n.t("直连模式") : I18n.t("请先选择节点")
-                color: main.color
+                color: Session.running ? Theme.accent : Theme.white
+                Behavior on color { ColorAnimation { duration: Motion.base } }
                 opacity: 0.85
                 font.pixelSize: Theme.fsSmall
                 tabular: true
@@ -246,7 +256,13 @@ Rectangle {
     // 已切换到规则分流: shown once, over the quick settings below the mode switch
     Rectangle {
         id: tip
-        visible: Session.ruleTip
+        // it comes up a little larger than it rests, and fades away
+        opacity: Session.ruleTip ? 1 : 0
+        visible: opacity > 0
+        scale: Session.ruleTip ? 1 : 0.96
+        transformOrigin: Item.Top
+        Behavior on opacity { NumberAnimation { duration: Session.ruleTip ? Motion.appear : Motion.leave; easing.type: Session.ruleTip ? Easing.OutCubic : Easing.InQuad } }
+        Behavior on scale { NumberAnimation { duration: Session.ruleTip ? Motion.arrive : Motion.leave; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeArrive } }
         z: 30
         x: 16; y: 292
         width: parent.width - 32

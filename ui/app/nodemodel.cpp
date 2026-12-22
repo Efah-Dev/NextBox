@@ -277,6 +277,22 @@ double NodeModel::idAt(int row) const
     return row >= 0 && row < m_nodes.size() ? double(m_nodes[row].id) : 0;
 }
 
+void NodeModel::move(int from, int to)
+{
+    if (from < 0 || from >= m_nodes.size() || to < 0 || to >= m_nodes.size() || from == to)
+        return;
+    beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    m_nodes.move(from, to);
+    endMoveRows();
+    const auto follow = [=](int row) { return row == from ? to : from < row && row <= to ? row - 1 : to <= row && row < from ? row + 1 : row; };
+    if (m_selected >= 0) {
+        m_selected = follow(m_selected);
+        emit selectedChanged();
+    }
+    if (m_anchor >= 0)
+        m_anchor = follow(m_anchor);
+}
+
 void NodeModel::toggleChecked(int row)
 {
     if (row < 0 || row >= m_nodes.size())

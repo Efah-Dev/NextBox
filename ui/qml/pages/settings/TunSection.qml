@@ -146,9 +146,9 @@ Column {
                             spacing: 8
                             NextboxButton {
                                 id: removeButton
-                                visible: !!serviceBox.s && serviceBox.s.installed
-                                onVisibleChanged: if (visible) removeIn.restart()
-                                NumberAnimation { id: removeIn; target: removeButton; property: "opacity"; from: 0; to: 1; duration: Motion.slow }
+                                // (it fades in and out: a NextboxPressable eases its opacity)
+                                opacity: !!serviceBox.s && serviceBox.s.installed ? (enabled ? 1 : 0.5) : 0
+                                visible: opacity > 0
                                 enabled: !root.working
                                 text: I18n.t("卸载服务")
                                 onClicked: uninstallAsk.open()

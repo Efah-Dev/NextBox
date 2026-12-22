@@ -9,6 +9,10 @@ NextboxDialog {
     property var profile: null
     property var ob: ({})              // the outbound being edited
     property string mode: "form"       // "form" or "json"
+    // which of the two is shown: it follows mode, a moment later while the dialog is
+    // open (the form goes, then the JSON comes, and the dialog eases to its height)
+    property string shownMode: "form"
+    onModeChanged: swap(function () { root.shownMode = root.mode })
     property int rev: 0                // bumped when ob changes, so the fields read it again
     property string nic: ""            // the adapter it connects from
     property var nics: []
@@ -267,7 +271,9 @@ NextboxDialog {
             }
         }
         Row {
-            visible: root.mode === "form"
+            opacity: root.mode === "form" ? 1 : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             spacing: 8
             NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("显示密码和密钥"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
@@ -278,7 +284,7 @@ NextboxDialog {
     // ---- the form
     Column {
         id: form
-        visible: root.mode === "form"
+        visible: root.shownMode === "form"
         width: parent.width
         spacing: 12
         NextboxText { visible: !root.protocolFields[root.ob.type || ""]; width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; text: I18n.t("此协议没有表单，请使用“完整 JSON”编辑。") }
@@ -356,11 +362,20 @@ NextboxDialog {
 
     // ---- the whole outbound
     Column {
-        visible: root.mode === "json"
+        visible: root.shownMode === "json"
         width: parent.width
         spacing: 6
         NextboxTextArea { id: json; width: parent.width; height: 300 }
-        NextboxText { visible: root.jsonError !== ""; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: "⚠ " + root.jsonError }
+        NextboxReveal {
+            id: jsonTrouble
+            // (what it said stays while it closes)
+            property string said: ""
+            readonly property string says: root.jsonError
+            onSaysChanged: if (says !== "") said = says
+            shown: root.jsonError !== ""
+            width: parent.width; gap: 6
+            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: "⚠ " + jsonTrouble.said }
+        }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。") }
     }
     NextboxText { visible: !!root.profile && Session.groupList.some(g => g.id === root.profile.groupId && !!g.url); width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("订阅里的节点在下次更新订阅时会被订阅的内容覆盖。") }

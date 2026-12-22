@@ -83,17 +83,9 @@ NextboxDialog {
                 Accessible.role: Accessible.CheckBox; Accessible.name: modelData.name; Accessible.checked: on
                 HoverHandler { id: hover; cursorShape: item.had ? Qt.ArrowCursor : Qt.PointingHandCursor }
                 TapHandler { enabled: !item.had; onTapped: root.toggle(item.modelData.name) }
-                Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: item.on ? Theme.accentSoft : hover.hovered && !item.had ? Theme.hover : "transparent" }
-                Rectangle {
-                    id: box
-                    x: 8; anchors.verticalCenter: parent.verticalCenter
-                    width: 18; height: 18; radius: 5
-                    color: item.on || item.had ? Theme.accent : "transparent"
-                    opacity: item.had ? 0.45 : 1
-                    border.width: item.on || item.had ? 0 : 1.5
-                    border.color: Theme.text3
-                    NextboxIcon { visible: item.on || item.had; anchors.centerIn: parent; name: "check"; size: 12; stroke: 3; color: Theme.white }
-                }
+                NextboxTint { radius: Theme.radiusSm; color: Theme.hover; shown: hover.hovered && !item.had && !item.on }
+                NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: item.on }
+                NextboxTick { id: box; x: 8; anchors.verticalCenter: parent.verticalCenter; size: 18; checked: item.on || item.had; opacity: item.had ? 0.45 : 1 }
                 Column {
                     anchors { left: box.right; leftMargin: 10; right: note.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     NextboxText { width: parent.width; text: item.modelData.name; font.weight: Theme.semiBold; opacity: item.had ? 0.6 : 1 }

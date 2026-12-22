@@ -30,7 +30,11 @@ Rectangle {
         NextboxText { anchors.horizontalCenter: parent.horizontalCenter; text: I18n.t("节点列表已加密"); font.pixelSize: 17; font.weight: Font.Bold }
         NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: Theme.text2; text: I18n.t("输入启动密码后才能查看节点和连接。") }
         NextboxTextField { id: field; width: parent.width; password: true; placeholder: I18n.t("启动密码"); input.onAccepted: root.unlock() }
-        NextboxText { visible: root.error; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.error }
+        NextboxReveal {
+            shown: root.error !== ""
+            width: parent.width; gap: 14
+            NextboxText { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.error }
+        }
         NextboxButton { width: parent.width; kind: "primary"; text: root.busy ? I18n.t("正在解锁…") : I18n.t("解锁"); enabled: field.text.length > 0 && !root.busy; onClicked: root.unlock() }
     }
 }

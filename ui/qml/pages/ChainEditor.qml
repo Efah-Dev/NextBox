@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import NextBox
+import "../Keyed.js" as Keyed
 import "../Places.js" as Places
 
 // 链式代理: traffic leaves through several nodes in a row, the entry first.
@@ -78,6 +79,19 @@ NextboxDialog {
                  type: p ? Session.typeNames[p.type] || p.type : "", group: root.groupOf(p), flag: p ? p.flag || "" : "", last: i === root.hops.length - 1 }
     })
     readonly property var missing: rows.filter(r => !r.p).map(r => r.i + 1)
+    // The rows of the hops are kept (Keyed.js): a hop moved up or down glides to
+    // its place, a new one comes in. A row is known by its node and shows what
+    // rows says of its place.
+    ListModel { id: hopIds }
+    property var hopOrder: []
+    readonly property var noHop: ({ id: 0, i: 0, p: null, name: "", role: "", type: "", group: "", flag: "", last: false })
+    function syncHops() {
+        var keys = Keyed.index(hops.map(function (id) { return { id: id } })).keys
+        Keyed.drop(hopIds, hopOrder, keys)
+        Keyed.place(hopIds, hopOrder, keys)
+    }
+    onHopsChanged: syncHops()
+    Component.onCompleted: syncHops()
     function noUDP(p) { return p.type === "http" || (p.type === "socks" && String((p.outbound || {}).version || "5") !== "5") }
     readonly property var warnings: {
         var out = []
@@ -97,6 +111,10 @@ NextboxDialog {
 
     // ---- the picker: nodes of any group, added at the end or put in place of a hop
     property bool picking: false
+    // which of the two the dialog shows, the hops or the picker: it follows picking, a moment
+    // later while the dialog is open (the one goes, then the other comes, the height eases)
+    property bool pickView: false
+    onPickingChanged: swap(function () { root.pickView = root.picking })
     property int replaceAt: -1
     property double pickGroup: 0
     property string pickQuery: ""
@@ -155,15 +173,22 @@ NextboxDialog {
 
     // ---- the hops
     Column {
-        visible: !root.picking
+        visible: !root.pickView
         width: parent.width
         spacing: 6
+        // (while the dialog is open: a hop that changes its place glides there, what is below a new one makes room)
+        move: root.opened ? hopMove : null
+        add: root.opened ? hopAdd : null
+        Transition { id: hopMove; NumberAnimation { properties: "y"; duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+        Transition { id: hopAdd; NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.appear; easing.type: Easing.OutCubic } }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("节点顺序：拖动或用箭头调整，第一个是入口，最后一个是落地") }
         Repeater {
-            model: root.rows
+            model: hopIds
             Rectangle {
                 id: hop
-                required property var modelData
+                required property string uid
+                required property int index
+                readonly property var modelData: root.rows[index] || root.noHop
                 width: parent.width; height: 44; radius: Theme.radiusSm
                 color: Theme.fill
                 border.width: 1
@@ -213,11 +238,12 @@ NextboxDialog {
             color: "transparent"
             border.width: 1
             border.color: addHover.hovered ? Theme.accent : Theme.stroke
+            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
             Row {
                 anchors.centerIn: parent
                 spacing: 6
-                NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "plus"; size: 14; color: addHover.hovered ? Theme.accent : Theme.text2 }
-                NextboxText { text: root.hops.length ? I18n.t("添加节点") : I18n.t("添加节点到链路"); color: addHover.hovered ? Theme.accent : Theme.text2 }
+                NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "plus"; size: 14; color: addHover.hovered ? Theme.accent : Theme.text2; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                NextboxText { text: root.hops.length ? I18n.t("添加节点") : I18n.t("添加节点到链路"); color: addHover.hovered ? Theme.accent : Theme.text2; Behavior on color { ColorAnimation { duration: Motion.fast } } }
             }
             HoverHandler { id: addHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: root.openPicker(-1) }
@@ -227,7 +253,7 @@ NextboxDialog {
 
     // ---- the picker, in place of the hops while it is open
     Column {
-        visible: root.picking
+        visible: root.pickView
         width: parent.width
         spacing: 8
         Item {
@@ -275,16 +301,13 @@ NextboxDialog {
                     opacity: used ? 0.5 : 1
                     HoverHandler { id: candHover; enabled: !cand.used }
                     TapHandler { enabled: !cand.used; onTapped: root.pick(cand.modelData.id) }
-                    Rectangle { anchors.fill: parent; radius: 6; color: cand.order >= 0 ? Theme.accentSoft : candHover.hovered ? Theme.hover : "transparent" }
-                    Rectangle {
-                        visible: root.replaceAt < 0
-                        x: 8; anchors.verticalCenter: parent.verticalCenter
-                        width: 18; height: 18; radius: 5
-                        color: cand.order >= 0 ? Theme.accent : "transparent"
-                        border.width: cand.order >= 0 ? 0 : 1.5
-                        border.color: Theme.text3
-                        NextboxText { visible: cand.order >= 0; anchors.centerIn: parent; text: cand.order + 1; color: Theme.white; font.pixelSize: 10; font.weight: Font.Bold }
-                    }
+                    NextboxTint { radius: 6; color: Theme.hover; shown: candHover.hovered && cand.order < 0 }
+                    NextboxTint { radius: 6; color: Theme.accentSoft; shown: cand.order >= 0 }
+                    // (the figure it showed stays while the tick fades away)
+                    property int place: 1
+                    onOrderChanged: if (order >= 0) place = order + 1
+                    Component.onCompleted: if (order >= 0) place = order + 1
+                    NextboxTick { visible: root.replaceAt < 0; x: 8; anchors.verticalCenter: parent.verticalCenter; size: 18; checked: cand.order >= 0; label: String(cand.place) }
                     NextboxFlag { id: candFlag; x: root.replaceAt < 0 ? 34 : 10; anchors.verticalCenter: parent.verticalCenter; code: cand.modelData.flag || ""; size: 14 }
                     NextboxText {
                         anchors { left: candFlag.right; leftMargin: 8; right: candNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
@@ -310,12 +333,12 @@ NextboxDialog {
 
     // ---- what is wrong with it, and how it does
     Repeater {
-        model: root.picking ? [] : root.warnings
+        model: root.pickView ? [] : root.warnings
         NextboxText { required property string modelData; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.mid; font.pixelSize: Theme.fsSmall; text: "⚠ " + modelData }
     }
-    NextboxText { visible: !root.picking && root.problem !== "" && root.hops.length > 0; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.problem }
+    NextboxText { visible: !root.pickView && root.problem !== "" && root.hops.length > 0; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.problem }
     Row {
-        visible: !root.picking
+        visible: !root.pickView
         spacing: 10
         NextboxButton {
             icon: "zap"
@@ -335,8 +358,8 @@ NextboxDialog {
             font.weight: Theme.semiBold
         }
     }
-    NextboxText { visible: !root.picking && !!root.result && root.result.latency <= 0 && !!root.result.error; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.result ? root.result.error || "" : "" }
-    NextboxText { visible: !root.picking; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("网站看到的是落地节点的 IP。每多一跳，延迟会增加这一跳到下一跳的往返时间。") }
+    NextboxText { visible: !root.pickView && !!root.result && root.result.latency <= 0 && !!root.result.error; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; font.pixelSize: Theme.fsSmall; text: root.result ? root.result.error || "" : "" }
+    NextboxText { visible: !root.pickView; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("网站看到的是落地节点的 IP。每多一跳，延迟会增加这一跳到下一跳的往返时间。") }
 
     onConfirmed: {
         var send = function (group) {

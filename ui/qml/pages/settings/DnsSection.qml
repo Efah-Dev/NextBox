@@ -228,7 +228,11 @@ Column {
         Column {
             width: parent.width
             NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsSmall; bottomPadding: 6; text: I18n.t("按当前设置，一次 DNS 查询自上而下经过这些步骤，命中的那一步决定由谁回答。") }
-            NextboxText { visible: dnsRoot.pathError; width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; text: dnsRoot.pathError }
+            NextboxReveal {
+                shown: !!dnsRoot.pathError
+                width: parent.width
+                NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.bad; text: dnsRoot.pathError || "" }
+            }
             Repeater {
                 model: dnsRoot.path
                 Item {

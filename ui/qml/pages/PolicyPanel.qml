@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 import NextBox
 import "../Format.js" as Format
 import "../Places.js" as Places
+import "../Keyed.js" as Keyed
 
 // 分组代理: groups of nodes that pick one of their members by themselves
 // (the fastest, the first that works) or by hand. A group can be used for
@@ -43,6 +44,30 @@ Item {
     Timer { id: probeDrag; interval: 700; onTriggered: { root.dragStart(Session.policies[2], 2); later2.start() } }
     Timer { id: later2; interval: 500; onTriggered: { var top = root.mapToItem(null, 0, 0); root.dragMove(top.x + 300, top.y + 70) } }
     Timer { id: probeLater; interval: 1500; onTriggered: if (Session.policies.length) root.testLatency(Session.policies[0]) }
+    // ---- The cards are kept. Session.policies is a new list whenever one group
+    // changes; a card made anew each time lost the pointer on it, and a group
+    // moved to another place was simply there. The cards are a model of the
+    // groups' ids (cardIds), changed to match the list (Keyed.js); a card finds
+    // its group by its id (policyById). A group that moved glides to its place.
+    ListModel { id: cardIds }
+    property var cardOrder: []
+    property var policyById: ({})
+    readonly property var noPolicy: ({ id: 0, name: "", mode: "select", match: "manual", groupId: 0, now: 0, selected: 0, pinned: 0, rules: 0, nodes: [] })
+    readonly property var noNode: ({ id: 0, name: "", country: "", latency: 0, type: "" })
+    property bool reordering: false
+    Timer { id: reordered; interval: Motion.base + 60; onTriggered: root.reordering = false }
+    function syncCards() {
+        var ix = Keyed.index(Session.policies), before = cardOrder.join(" ")
+        // first the cards whose group is gone (while their group is still known), then
+        // the groups as they are now, then the new cards and the new order
+        Keyed.drop(cardIds, cardOrder, ix.keys)
+        var kept = cardOrder.join(" ")
+        policyById = ix.map
+        var moved = kept !== "" && kept !== ix.keys.filter(function (k) { return cardOrder.indexOf(k) >= 0 }).join(" ")
+        if (moved) { reordering = true; reordered.restart() }
+        Keyed.place(cardIds, cardOrder, ix.keys)
+    }
+    Component.onCompleted: syncCards()
     // ---- what a card remembers. The list of groups is replaced whenever one of them
     // changes (a test result, a member picked, the connection), and the cards with it:
     // what a card knew by itself (open or closed) was lost each time.
@@ -75,7 +100,7 @@ Item {
     Connections {
         target: Session
         function onNodeResult(id, latency) { root.lat[id] = latency; root.rev++ }
-        function onPoliciesChanged() { root.lat = ({}); root.rev++ }
+        function onPoliciesChanged() { root.lat = ({}); root.rev++; root.syncCards() }
     }
     function testLatency(p) {
         if (busy || !p.nodes.length) return
@@ -133,7 +158,12 @@ Item {
         anchors.fill: parent
         visible: root.dragId !== 0
         // where it would go
-        Rectangle { visible: root.dragTo !== root.dragFrom; x: 0; y: root.lineY; width: parent.width; height: 3; radius: 1.5; color: Theme.accent }
+        Rectangle {
+            x: 0; y: root.lineY; width: parent.width; height: 3; radius: 1.5; color: Theme.accent
+            opacity: root.dragTo !== root.dragFrom ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+            Behavior on y { enabled: root.dragId !== 0; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+        }
         // the card under the pointer
         Rectangle {
             x: 6; y: root.ghostY; width: parent.width - 6; height: 62
@@ -162,6 +192,9 @@ Item {
     NextboxScroll {
         anchors { left: parent.left; right: parent.right; top: bar.bottom; topMargin: 12; bottom: parent.bottom }
         spacing: 10
+        // (only while the order changes: a card that opens also moves the ones below it, and those must follow it at once)
+        move: root.reordering ? cardMove : null
+        Transition { id: cardMove; NumberAnimation { properties: "y"; duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
         Item {
             visible: Session.policies.length === 0
             width: parent.width
@@ -226,18 +259,26 @@ Item {
             }
         }
         Repeater {
-            model: Session.policies
+            model: cardIds
             Rectangle {
                 id: card
-                required property var modelData
+                required property string uid
+                readonly property var modelData: root.policyById[uid] || root.noPolicy
                 required property int index
                 readonly property double pid: modelData.id
                 readonly property bool used: Session.selectedPolicy === pid
                 readonly property bool open: root.dragId === 0 && root.isOpen(pid, used)
+                // Closing, the card keeps what is in it until it has closed (it does
+                // not shrink around nothing): bodyOn follows open, late on the way out.
+                property bool bodyOn: false
+                onOpenChanged: { if (open) { closed.stop(); bodyOn = true } else closed.restart() }
+                Timer { id: closed; interval: Motion.base; onTriggered: if (!card.open) card.bodyOn = false }
                 function place() { if (index === 0) { root.listItem = parent; root.firstY = y } }
-                Component.onCompleted: place()
+                Component.onCompleted: { bodyOn = open; place() }
                 onYChanged: place()
+                onIndexChanged: place()
                 opacity: root.dragId === pid ? 0.4 : 1
+                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
                 readonly property bool auto: modelData.mode !== "select"
                 // an automatic group held at one member (固定): its tests go on, it does not switch
                 readonly property bool hasPin: auto && !!modelData.pinned && modelData.nodes.some(n => n.id === modelData.pinned)
@@ -259,8 +300,9 @@ Item {
                 color: Theme.card
                 border.width: 1
                 border.color: used ? Theme.accent : Theme.cardBorder
+                Behavior on border.color { ColorAnimation { duration: Motion.fast } }
                 clip: true
-                Behavior on height { NumberAnimation { duration: Motion.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
+                Behavior on height { NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
 
                 Item {
                     id: head
@@ -273,7 +315,7 @@ Item {
                         x: 2; width: 22; height: parent.height
                         Accessible.role: Accessible.Button
                         Accessible.name: I18n.t("拖动调整顺序")
-                        NextboxIcon { anchors.centerIn: parent; name: "grip"; size: 14; color: gripHover.hovered || gripDrag.active ? Theme.accent : Theme.text3 }
+                        NextboxIcon { anchors.centerIn: parent; name: "grip"; size: 14; color: gripHover.hovered || gripDrag.active ? Theme.accent : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                         HoverHandler { id: gripHover; cursorShape: gripDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
                         DragHandler {
                             id: gripDrag
@@ -320,10 +362,13 @@ Item {
                     id: body
                     y: head.height
                     x: 12; width: parent.width - 24
+                    // (it fades with the card's opening and closing)
+                    opacity: card.open ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: card.open ? Motion.base : Motion.fast } }
                     Rectangle { width: parent.width; height: 1; color: Theme.line }
                     // the tests of this group and the order its members are shown in
                     Item {
-                        visible: card.open
+                        visible: card.bodyOn
                         width: parent.width; height: 44
                         NextboxText {
                             anchors.verticalCenter: parent.verticalCenter
@@ -355,20 +400,23 @@ Item {
                     }
                     // how far this card's test is
                     Rectangle {
-                        visible: card.open && card.mine
+                        visible: card.bodyOn && card.mine
                         width: parent.width; height: 3; radius: 1.5; color: Theme.line
                         Rectangle {
                             readonly property real part: root.ownerKind === "speed" ? (Session.speedTotal ? Session.speedDone / Session.speedTotal : 0) : (Session.testTotal ? Session.testDone / Session.testTotal : 0)
                             width: parent.width * part; height: 3; radius: 1.5; color: Theme.accent
-                            Behavior on width { NumberAnimation { duration: 200 * Motion.k } }
+                            Behavior on width { NumberAnimation { duration: Motion.base } }
                         }
                     }
-                    Item { visible: card.open; width: 1; height: 4 }
+                    Item { visible: card.bodyOn; width: 1; height: 4 }
                     Repeater {
-                        model: card.open ? card.shown : []
+                        // (as many rows as there are members, each finding its member by its place:
+                        // the rows stay when the list is read again, and so does the pointer's tint)
+                        model: card.bodyOn ? card.shown.length : 0
                         Item {
                             id: member
-                            required property var modelData
+                            required property int index
+                            readonly property var modelData: card.shown[index] || root.noNode
                             readonly property bool now: card.nowId === modelData.id
                             readonly property bool pinned: card.hasPin && card.modelData.pinned === modelData.id
                             readonly property int latency: root.latencyOf(modelData)
@@ -384,13 +432,15 @@ Item {
                                 text: !card.auto ? (member.now ? I18n.t("正在使用这个节点") : I18n.t("使用这个节点"))
                                     : member.pinned ? I18n.t("已固定，点一下恢复自动选择") : I18n.t("固定使用这个节点（测试照常进行，但不自动切换）")
                             }
-                            Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: member.now ? Theme.accentSoft : mh.hovered ? Theme.hover : "transparent" }
+                            NextboxTint { radius: Theme.radiusSm; color: Theme.hover; shown: mh.hovered && !member.now }
+                            NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: member.now }
                             NextboxIcon { visible: member.pinned; x: 8; anchors.verticalCenter: parent.verticalCenter; name: "pin"; size: 14; color: Theme.accent }
                             NextboxFlag { id: mf; visible: !member.pinned; x: 8; code: member.modelData.country || Places.guess(member.modelData.name); size: 14; anchors.verticalCenter: parent.verticalCenter }
                             NextboxText {
                                 anchors { left: parent.left; leftMargin: 30; right: mright.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                                 text: Session.bareName(member.modelData.name)
                                 color: member.now ? Theme.accent : Theme.text
+                                Behavior on color { ColorAnimation { duration: Motion.fast } }
                                 font.weight: member.now ? Font.Bold : Font.Medium
                             }
                             Row {
@@ -414,7 +464,7 @@ Item {
                             }
                         }
                     }
-                    NextboxText { visible: card.open && card.modelData.nodes.length === 0; text: I18n.t("现在没有符合条件的节点"); color: Theme.text3; topPadding: 8 }
+                    NextboxText { visible: card.bodyOn && card.modelData.nodes.length === 0; text: I18n.t("现在没有符合条件的节点"); color: Theme.text3; topPadding: 8 }
                 }
             }
         }
@@ -646,16 +696,16 @@ Item {
                 }
             }
             // how far the test is
-            Item {
-                visible: editor.waitingNow && editor.waitTotal > 0
-                width: parent.width; height: 30
+            NextboxReveal {
+                shown: editor.waitingNow && editor.waitTotal > 0
+                width: parent.width; contentHeight: 30; gap: 6
                 NextboxText { text: editor.waitKind === "speed" ? I18n.t("正在测下载速度") : I18n.t("正在测延迟"); font.weight: Font.Bold; font.pixelSize: Theme.fsSmall }
                 NextboxText { anchors.right: parent.right; text: (editor.waitTotal - editor.waitLeft) + " / " + editor.waitTotal; color: Theme.text3; font.pixelSize: Theme.fsSmall; tabular: true }
                 Rectangle {
                     y: 22; width: parent.width; height: 5; radius: 2.5; color: Theme.line
                     Rectangle {
                         width: parent.width * (editor.waitTotal > 0 ? (editor.waitTotal - editor.waitLeft) / editor.waitTotal : 0); height: 5; radius: 2.5; color: Theme.accent
-                        Behavior on width { NumberAnimation { duration: 200 * Motion.k } }
+                        Behavior on width { NumberAnimation { duration: Motion.base } }
                     }
                 }
             }
@@ -669,24 +719,23 @@ Item {
                     id: memberView
                     anchors { fill: parent; margins: 4 }
                     clip: true
-                    model: editor.listed
+                    // (as many rows as there are nodes, each finding its node by its place: the rows
+                    // stay when a tick or a result changes the list, so a tick can be seen to come)
+                    model: editor.listed.length
                     boundsBehavior: Flickable.StopAtBounds
                     delegate: Item {
                         id: pick
-                        required property var modelData
+                        required property int index
+                        readonly property var modelData: editor.listed[index] || root.noNode
                         readonly property bool manual: editor.match === "manual"
                         readonly property bool on: editor.picked.indexOf(modelData.id) >= 0
                         readonly property double speed: { editor.rev; var r = Session.speeds[modelData.id]; return r ? (r.speed > 0 ? r.speed : -1) : 0 }
                         width: memberView.width; height: 30
                         HoverHandler { id: pickHover; enabled: pick.manual }
                         TapHandler { enabled: pick.manual; onTapped: { var l = editor.picked.slice(), i = l.indexOf(pick.modelData.id); if (i >= 0) l.splice(i, 1); else l.push(pick.modelData.id); editor.picked = l } }
-                        Rectangle { anchors.fill: parent; radius: 6; color: pick.manual && pick.on ? Theme.accentSoft : pickHover.hovered ? Theme.hover : "transparent" }
-                        Rectangle {
-                            visible: pick.manual
-                            x: 6; width: 16; height: 16; radius: 5; anchors.verticalCenter: parent.verticalCenter
-                            color: pick.on ? Theme.accent : "transparent"; border.width: pick.on ? 0 : 1.5; border.color: Theme.text3
-                            NextboxIcon { visible: pick.on; anchors.centerIn: parent; name: "check"; size: 11; stroke: 3; color: Theme.white }
-                        }
+                        NextboxTint { radius: 6; color: Theme.hover; shown: pickHover.hovered && !(pick.manual && pick.on) }
+                        NextboxTint { radius: 6; color: Theme.accentSoft; shown: pick.manual && pick.on }
+                        NextboxTick { visible: pick.manual; x: 6; anchors.verticalCenter: parent.verticalCenter; checked: pick.on }
                         NextboxFlag { id: pickFlag; x: pick.manual ? 30 : 8; anchors.verticalCenter: parent.verticalCenter; code: pick.modelData.flag || ""; size: 14 }
                         NextboxText { anchors { left: pickFlag.right; leftMargin: 8; right: pickNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: pick.modelData.shown || pick.modelData.name }
                         readonly property bool waits: editor.waitingNow && !!editor.waiting[modelData.id]
@@ -697,7 +746,7 @@ Item {
                             NextboxIcon {
                                 anchors.verticalCenter: parent.verticalCenter
                                 name: "refresh"; size: 12; color: Theme.accent
-                                RotationAnimator on rotation { running: pick.waits; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                                RotationAnimator on rotation { running: pick.waits; from: 0; to: 360; duration: 900 * Motion.scale; loops: Animation.Infinite }   // (a sign of work going on: it also turns with the system's animations off)
                             }
                             NextboxText { text: I18n.t("测试中"); color: Theme.accent; font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
                         }

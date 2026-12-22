@@ -19,10 +19,10 @@ Column {
             width: root.width
             height: body.height + 20
             radius: Theme.radiusSm
-            color: on ? Theme.accentSoft : hover.hovered ? Theme.hover : Theme.fill
-            border.width: 1
-            border.color: on ? Theme.accentLine : "transparent"
-            Behavior on color { ColorAnimation { duration: Motion.fast } }
+            color: Theme.fill
+            // the pointer's tint and the chosen one's are layers that fade (see NextboxTint)
+            NextboxTint { radius: opt.radius; color: Theme.hover; shown: hover.hovered && !opt.on }
+            NextboxTint { radius: opt.radius; color: Theme.accentSoft; border.width: 1; border.color: Theme.accentLine; shown: opt.on }
             Accessible.role: Accessible.RadioButton
             Accessible.name: modelData.label
             Accessible.checked: on
@@ -34,7 +34,8 @@ Column {
                 color: "transparent"
                 border.width: opt.on ? 5 : 1.5
                 border.color: opt.on ? Theme.accent : Theme.text3
-                Behavior on border.width { NumberAnimation { duration: Motion.fast } }
+                Behavior on border.width { NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
+                Behavior on border.color { ColorAnimation { duration: Motion.fast } }
             }
             Column {
                 id: body

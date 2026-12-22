@@ -8,6 +8,8 @@ Flickable {
     id: root
     default property alias content: column.data
     property alias spacing: column.spacing
+    // how what is in it moves to a new place (unset: at once), see Column.move
+    property alias move: column.move
     clip: true
     contentHeight: column.height + 8
     boundsBehavior: Flickable.StopAtBounds

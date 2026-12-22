@@ -44,6 +44,9 @@ public:
     Q_INVOKABLE void setBusy(double id, int busy);
     Q_INVOKABLE void setSelectedId(double id);
     Q_INVOKABLE double idAt(int row) const;
+    // A row dragged to another place: it is shown there at once (the core's
+    // own list follows and says the same). "to" is the row it is afterwards.
+    Q_INVOKABLE void move(int from, int to);
     // Multi-select: Ctrl+click ticks one row, Shift+click the rows from the last one ticked.
     int checkedCount() const { return m_checkedCount; }
     Q_INVOKABLE void toggleChecked(int row);
