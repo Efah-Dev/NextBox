@@ -1,6 +1,7 @@
 # Copies the Go code NextBox for Windows shares with NextBox for Android into
 # ..\NextBoxAndroid\core\nextbox\internal, so both apps build configs, read
-# subscriptions and handle backups the same way.
+# subscriptions and handle backups the same way; and the tables in shared\
+# (translations, place names) into ..\NextBoxAndroid\core\nextbox\mobile.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\sync-android.ps1          # copy
 #   powershell -ExecutionPolicy Bypass -File scripts\sync-android.ps1 -Check   # only report differences (exit 1)
@@ -12,7 +13,8 @@ if (-not (Test-Path $Android)) { throw "NextBox for Android not found at $Androi
 $Android = (Resolve-Path $Android).Path
 
 # whole packages, and single files of packages that also have app-specific files
-$dirs = @('autotest', 'backups', 'clash', 'config', 'gost', 'lanshare', 'link', 'ruleset', 'speedtest', 'stall', 'store', 'sub', 'unlock', 'update', 'vault', 'warp', 'webdav')
+# (not "update": the phone looks for new versions in its own way)
+$dirs = @('autotest', 'backups', 'clash', 'config', 'errtext', 'gost', 'lanshare', 'link', 'ruleset', 'speedtest', 'stall', 'store', 'sub', 'unlock', 'vault', 'warp', 'webdav')
 $files = @(
     'geo\trace.go', 'geo\trace_test.go', 'geo\asn.go', 'geo\asn_test.go', 'geo\probe.go', 'geo\probe_test.go', 'geo\guess.go',
     'i18n\i18n.go'
@@ -37,6 +39,17 @@ foreach ($rel in $list) {
         New-Item -ItemType Directory -Force (Split-Path $dst) | Out-Null
         Copy-Item $src $dst -Force
     }
+}
+# the tables both apps read: the English and Traditional Chinese of the shared
+# code's messages, and the words in node names that point to a country
+$data = @{ 'i18n\en.json' = 'i18n\en.json'; 'i18n\zh-TW.json' = 'i18n\zh-TW.json'; 'places.json' = 'places.json' }
+$Mobile = (Resolve-Path (Join-Path $Android '..\mobile')).Path
+foreach ($rel in $data.Keys) {
+    $src = Join-Path $Root "shared\$rel"
+    $dst = Join-Path $Mobile $data[$rel]
+    if ((Test-Path $dst) -and ((Get-FileHash $src).Hash -eq (Get-FileHash $dst).Hash)) { continue }
+    $different += "shared\$rel"
+    if (-not $Check) { Copy-Item $src $dst -Force }
 }
 # files the Android copy has that Windows no longer has, in the whole packages
 foreach ($d in $dirs) {

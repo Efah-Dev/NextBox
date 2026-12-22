@@ -422,8 +422,9 @@ func keepParts(raw []byte, o BackupOptions) ([]byte, error) {
 }
 
 // importKeys lists the settings keys of a backup to apply for the parts o
-// asks for. From the other system only what means the same here is taken,
-// and the routing mode stays the home page's choice.
+// asks for. From the other system only what means the same here is taken:
+// the routing mode stays the home page's choice, and how the rules page
+// looks there (its view, steps that are off hidden) is not this page's look.
 func importKeys(doc backupDoc, o BackupOptions) []string {
 	var in map[string]json.RawMessage
 	json.Unmarshal(doc.Settings, &in)
@@ -432,7 +433,7 @@ func importKeys(doc backupDoc, o BackupOptions) []string {
 	for k := range in {
 		switch settingsPart(k) {
 		case "rules":
-			if o.Rules && (same || k != "routeMode") {
+			if o.Rules && (same || (k != "routeMode" && k != "routeView" && k != "routeHideOff")) {
 				keys = append(keys, k)
 			}
 		case "appearance":
