@@ -3,6 +3,7 @@
 #
 #   NextBox.exe          NextBox: the core process, which starts the interface
 #   core/                the proxy core (NextBoxCore.exe, built from NextBox-core), libcronet, the service program
+#                        (built here, and checked to be this version's)
 #   runtime/             the interface (NextBoxUi.exe) with Qt's files
 #   licenses/, LICENSE, THIRD_PARTY_NOTICES.md
 #
@@ -15,6 +16,25 @@ BIN=../build/bin
 OUT=dist
 # the core, always built here: with the flags that make it a program without a console
 bash ./build-core.sh
+# the service program, always built here too: a copy left from an earlier
+# version is "outdated" to this NextBox for ever, however often it is installed
+powershell -NoProfile -ExecutionPolicy Bypass -File ../scripts/build-service.ps1
+WANT=$("$BIN/nextbox-core.exe" --describe-service | tr -d '\r')
+HAVE=$("$BIN/core/NextBoxService.exe" --describe | tr -d '\r')
+if [ -z "$WANT" ] || [ "$WANT" != "$HAVE" ]; then
+  echo "the service program does not belong to this NextBox: it is $HAVE, NextBox works with $WANT"; exit 1
+fi
+echo "service: $HAVE"
+# the proxy core is built by scripts/build-core.ps1 from ../NextBox-core: the
+# one in the package must be that source as it is committed now
+if [ -d ../../NextBox-core/.git ] || [ -f ../../NextBox-core/.git ]; then
+  SRC=$(git -C ../../NextBox-core rev-parse HEAD)
+  if [ -n "$(git -C ../../NextBox-core status --porcelain)" ]; then echo "NextBox-core has changes that are not committed: the package would hold a core nobody can name"; exit 1; fi
+  if ! "$BIN/core/NextBoxCore.exe" version | tr -d '\r' | grep -q "^Revision: $SRC$"; then
+    echo "core/NextBoxCore.exe was not built from NextBox-core as it is now ($SRC): run scripts/build-core.ps1"; exit 1
+  fi
+fi
+"$BIN/core/NextBoxCore.exe" version | head -1
 if [ -e "$OUT/config" ]; then echo "dist/config exists: remove it first (it is somebody's data)"; exit 1; fi
 rm -rf "$OUT"
 mkdir -p "$OUT/runtime" "$OUT/core"

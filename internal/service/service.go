@@ -93,6 +93,18 @@ type Status struct {
 	Autostart string `json:"autostart"`
 }
 
+// About is what a build says about the service: the one a NextBoxService.exe
+// is, or the one a NextBox.exe works with. A package must hold two that agree
+// (ui/package.sh checks it): a service of another version is "outdated" for
+// ever, and one of another protocol is never used.
+type About struct {
+	Version  string `json:"version"`
+	Protocol int    `json:"protocol"`
+}
+
+// Describe is the About of a build of this version.
+func Describe(version string) About { return About{Version: version, Protocol: Protocol} }
+
 // ---------------------------------------------------------------- config checks
 
 // The core runs as LocalSystem, so the config NextBox sends must not make it

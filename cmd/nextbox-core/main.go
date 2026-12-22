@@ -9,6 +9,9 @@
 //	NextBox --minimized     started by Windows: no window is asked for
 //	NextBox --no-window     started by the interface, which is open already
 //	NextBox --describe      print the methods the interface can call, as JSON
+//	NextBox --describe-service
+//	                        print the service this program works with, in the
+//	                        words of "NextBoxService --describe"
 //
 // ui/build-core.sh builds it, with its icon; ui/package.sh names it NextBox.exe:
 //
@@ -31,6 +34,7 @@ import (
 	"nextbox/internal/i18n"
 	"nextbox/internal/ipc"
 	"nextbox/internal/selfupdate"
+	"nextbox/internal/service"
 	"nextbox/internal/sys"
 	"nextbox/shared"
 )
@@ -60,6 +64,10 @@ func main() {
 		switch {
 		case arg == "--describe":
 			b, _ := json.MarshalIndent(ipc.Describe(app.NewApp()), "", "  ")
+			fmt.Println(string(b))
+			return
+		case arg == "--describe-service":
+			b, _ := json.Marshal(service.Describe(app.Version))
 			fmt.Println(string(b))
 			return
 		case arg == "--service-install" || arg == "--service-uninstall":
