@@ -8,6 +8,26 @@ Item {
     id: root
     property bool entrance: true
     signal openPage(string page)
+    // for the probes: 落地与解锁 while it is checked and when the answer comes (the sample figures are Mock's)
+    function probe(what) {
+        if (what === "unlocking") Session.unlockBusy = true
+        else if (what === "unlocked") {
+            Session.unlockBusy = true
+            probeLater.run(function () {
+                Mock.services = [{ name: "Netflix", text: "可用 · US", kind: "good" }, { name: "Disney+", text: "不可用", kind: "bad" }, { name: "YouTube Premium", text: "可用 · US", kind: "good" },
+                                 { name: "ChatGPT", text: "部分可用 · US", kind: "mid" }, { name: "Gemini", text: I18n.t("未知"), kind: "none" }, { name: "TikTok", text: "可用 · US", kind: "good" }]
+                Mock.checkedAgo = "刚刚检测"
+                Session.unlockBusy = false
+                Session.syncMock()
+            }, 400)
+        }
+        else if (what === "exitcheck") { Mock.exit = Object.assign({}, Mock.exit, { checking: true }); Session.syncMock() }
+        else if (what === "exitchecked") { probe("exitcheck"); probeLater.run(function () { Mock.exit = Object.assign({}, Mock.exit, { checking: false, ip: "198.51.100.24" }); Session.syncMock() }, 400) }
+        else if (what === "autofail") Session.applyAutoFailed({ code: "NB-TUN-001", message: "TUN 模式需要管理员权限：NextBox 服务没有安装。", title: "TUN 模式缺少权限", detail: "在「设置 → TUN 模式」安装服务，或以管理员身份运行 NextBox，或先关闭 TUN 模式。", retry: true })
+        else if (what === "autofail2") Session.applyAutoFailed({ code: "NB-CORE-003", message: "sing-box exited: FATAL[0000] decode config: outbounds[3].server: missing", retry: true })
+        else if (what === "longnet") { Mock.exit = Object.assign({}, Mock.exit, { org: "Example Cloud Services International Holdings LLC" }); Session.syncMock() }
+    }
+    Timer { id: probeLater; property var fn; function run(f, ms) { fn = f; interval = ms; restart() } onTriggered: fn() }
 
     HomeSide {
         id: side
@@ -347,6 +367,9 @@ Item {
         Component.onCompleted: if (errLive) errKept = errLive
         readonly property var err: errLive || errKept
         readonly property var help: err ? (Session.errorHelp[err.code] || { title: I18n.t("连接失败"), fix: "", page: "logs" }) : null
+        // 打开时自动连接 that did not work: the same card under its own title, with what
+        // the core says about it, and the way to try again
+        readonly property bool auto: !!err && !!err.auto
         width: parent.width
         height: bannerText.height + 24
         radius: Theme.radius
@@ -361,19 +384,24 @@ Item {
             spacing: 3
             Row {
                 spacing: 8
-                NextboxText { text: banner.help ? banner.help.title : ""; font.weight: Font.Bold }
+                NextboxText { text: banner.auto ? I18n.t("打开时自动连接没有成功") : banner.help ? banner.help.title : ""; font.weight: Font.Bold }
                 NextboxText { visible: !!banner.err && banner.err.code !== ""; text: banner.err ? banner.err.code : ""; color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsFaint; anchors.verticalCenter: parent.verticalCenter }
             }
-            NextboxText { visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall; text: banner.help ? banner.help.fix : "" }
+            NextboxText {
+                visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall
+                text: !banner.help ? "" : banner.auto ? [banner.err.title || (Session.errorHelp[banner.err.code] ? banner.help.title : ""), banner.err.detail || banner.help.fix].filter(x => x).join("：") : banner.help.fix
+            }
             NextboxText { width: parent.width; maximumLineCount: 2; wrapMode: Text.WrapAnywhere; color: Theme.text3; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint; text: banner.err ? banner.err.message.split("\n").slice(0, 2).join(" ") : "" }
         }
         Row {
             id: bannerButtons
             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 6
-            NextboxButton { small: true; text: I18n.t("去处理"); kind: "primary"; onClicked: { if (banner.help.section) Session.settingsSection = banner.help.section; root.openPage(banner.help.page) } }
-            NextboxButton { small: true; text: I18n.t("复制"); onClicked: { AppInfo.setClipboardText(banner.err.code + " " + banner.err.message); Session.notice(I18n.t("已复制错误信息"), "success") } }
-            NextboxButton { small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.connectError = null }
+            NextboxButton { visible: banner.auto; small: true; kind: "primary"; text: I18n.t("重试"); enabled: !Session.busy; onClicked: Session.toggle() }
+            NextboxButton { visible: !banner.auto || (banner.help ? banner.help.page : "") !== "logs"; small: true; text: I18n.t("去处理"); kind: banner.auto ? "normal" : "primary"; onClicked: { if (banner.help.section) Session.settingsSection = banner.help.section; root.openPage(banner.help.page) } }
+            NextboxButton { visible: banner.auto; small: true; text: I18n.t("看日志"); onClicked: root.openPage("logs") }
+            NextboxButton { visible: !banner.auto; small: true; text: I18n.t("复制"); onClicked: { AppInfo.setClipboardText(banner.err.code + " " + banner.err.message); Session.notice(I18n.t("已复制错误信息"), "success") } }
+            NextboxButton { small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.closeConnectError() }
         }
     }
     }

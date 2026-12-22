@@ -188,7 +188,7 @@ Column {
                 Big { id: bigOut; width: (parent.width - 12) / 2; height: Math.max(wanted, bigIn.wanted); icon: "upload"; title: I18n.t("导出备份…"); sub: I18n.t("节点、规则和设置存成一个文件，可加密码"); onClicked: exportDialog.open() }
                 Big { id: bigIn; width: (parent.width - 12) / 2; height: Math.max(wanted, bigOut.wanted); icon: "download"; title: I18n.t("导入备份…"); sub: I18n.t("也能导入 NextBox for Android 的备份"); onClicked: root.importFromFile(false) }
             }
-            Row { width: parent.width; clip: true; spacing: 4; Repeater { model: Math.max(0, Math.ceil(root.width / 8)); Rectangle { width: 4; height: 1; color: Theme.line } } }
+            NextboxDashes { width: parent.width }
             NextboxSettingRow {
                 label: I18n.t("本机自动备份"); hint: I18n.t("每天第一次运行时保存一份，保留最近 7 份，用于误操作后找回")
                 NextboxButton { text: I18n.t("查看和恢复…"); onClicked: { root.refresh(); localDialog.open() } }

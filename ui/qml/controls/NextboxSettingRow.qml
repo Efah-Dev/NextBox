@@ -38,12 +38,5 @@ NextboxReveal {
         layoutDirection: Qt.LeftToRight
     }
     // the dashed rule between rows
-    Row {
-        visible: !root.last
-        anchors.bottom: parent.bottom
-        width: parent.width
-        clip: true
-        spacing: 4
-        Repeater { model: Math.max(0, Math.ceil(root.width / 8)); Rectangle { width: 4; height: 1; color: Theme.line } }
-    }
+    NextboxDashes { visible: !root.last; anchors.bottom: parent.bottom; width: parent.width }
 }

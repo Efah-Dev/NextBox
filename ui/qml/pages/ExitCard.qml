@@ -12,15 +12,30 @@ NextboxCard {
     title: I18n.t("落地与解锁")
     actions: [
         // when the services were last checked, and a button to check them again
+        // (both stand on the title's line: NextboxCard places them)
         NextboxSwapText {
             visible: root.h > 126 && Session.hasNode
-            value: Session.unlockBusy ? I18n.t("检测中…") : Session.checkedShort
+            value: root.pending ? I18n.t("检测中…") : Session.checkedShort
             tone: Theme.text3
             font.pixelSize: Theme.fsSmall
-            anchors.verticalCenter: parent.verticalCenter
         },
-        NextboxButton { visible: Session.hasNode; kind: "ghost"; small: true; icon: "refresh"; text: I18n.t("检测"); enabled: !Session.unlockBusy; onClicked: Session.checkUnlock() }
+        NextboxButton { visible: Session.hasNode; kind: "ghost"; small: true; icon: "refresh"; text: I18n.t("检测"); enabled: !Session.unlockBusy; spinning: root.pending; onClicked: Session.checkUnlock() }
     ]
+
+    // ---- 检测 was pressed: until the answer is here every service waits (a
+    // grey light, 检测中), and the button's icon turns. The core answers for
+    // the node as a whole, so the results come together: each row's text is
+    // exchanged and its light fades in, all at the same moment.
+    // (The answer is two steps a moment apart: the check ends, then the node
+    // is read again with its results. `pending` lasts until the second, or,
+    // when a check failed and nothing new comes, a little after the first.)
+    property bool pending: Session.unlockBusy
+    Connections {
+        target: Session
+        function onUnlockBusyChanged() { if (Session.unlockBusy) { settle.stop(); root.pending = true } else settle.restart() }
+        function onServicesChanged() { if (root.pending && !Session.unlockBusy) { settle.stop(); root.pending = false } }
+    }
+    Timer { id: settle; interval: 800; onTriggered: root.pending = false }
 
     readonly property real h: bodyHeight
     readonly property bool full: h > 126
@@ -38,6 +53,9 @@ NextboxCard {
         : waiting ? I18n.t("检测中…") : Session.exit.failed === "test" ? I18n.t("节点连不上")
         : Session.exit.error ? I18n.t("落地未知") : reveal ? Session.exit.ip : masked(Session.exit.ip)
     readonly property string network: known ? [Session.exit.place, Session.exit.asn ? "AS" + Session.exit.asn + " " + Session.exit.org : ""].filter(x => x).join(" · ") : ""
+    // (the line goes on showing what it said while it fades away)
+    property string networkKept: network
+    onNetworkChanged: if (network !== "") networkKept = network
     readonly property color light: !Session.running || waiting ? Theme.text3 : Session.exit.failed === "test" || Session.exit.latency < 0 ? Theme.bad
         : Session.exit.error || Session.exit.latency >= 300 ? Theme.mid : Theme.good
     // the result in a word: a service that works says where it thinks one is
@@ -45,6 +63,18 @@ NextboxCard {
     function brief(s) { var i = s.text.indexOf(" · "); return s.kind === "good" && i >= 0 ? s.text.slice(i + 3) : s.text }
     function tone(kind) { return kind === "good" ? Theme.good : kind === "mid" ? Theme.mid : kind === "bad" ? Theme.bad : Theme.text3 }
 
+    readonly property var noService: ({ name: "", text: "", kind: "none" })
+    // The light of a service: grey while there is nothing to say (not checked,
+    // being checked), and its colour over that, which only fades (a grey that
+    // is half clear turning into a solid colour would pass through a dark one).
+    component Light: Rectangle {
+        id: light
+        property color tint
+        property bool lit: false
+        width: 7; height: 7; radius: 3.5
+        color: Theme.fade(Theme.text3, 0.45)
+        NextboxTint { radius: light.radius; color: light.tint; shown: light.lit }
+    }
     component Tool: NextboxPressable {
         id: tool
         property string icon
@@ -101,25 +131,36 @@ NextboxCard {
                 Row {
                     width: parent.width
                     spacing: 6
-                    NextboxText {
+                    // checked again (a tap on the panel): 检测中… takes the address's place and the
+                    // light turns grey; the answer is exchanged for it, and the network line fades in
+                    NextboxSwapText {
                         id: addr
-                        text: root.address
-                        color: root.known ? Theme.text2 : Theme.text3
+                        value: root.address
+                        tone: root.known ? Theme.text2 : Theme.text3
                         font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
                         width: Math.min(implicitWidth, parent.width)
                     }
+                    // place · AS number · operator; cut short, the whole of it shows while the pointer rests on it
                     NextboxText {
-                        visible: root.network !== "" && width > 30
+                        id: net
+                        readonly property bool shown: root.network !== ""
+                        visible: opacity > 0 && width > 30
+                        opacity: shown ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: net.shown ? Motion.appear : Motion.leave; easing.type: net.shown ? Easing.OutCubic : Easing.InQuad } }
                         width: parent.width - addr.width - 6
-                        text: root.network
+                        text: root.networkKept
                         color: Theme.text3
                         font.pixelSize: Theme.fsFaint
+                        HoverHandler { id: netHover }
+                        NextboxTip { visible: netHover.hovered && net.truncated && net.shown; text: root.network; x: 0; y: net.height + 6 }   // (under the line: above it is the node's name)
                     }
                 }
             }
             Row {
                 id: tools
-                visible: root.known
+                opacity: root.known ? 1 : 0
+                visible: opacity > 0
+                Behavior on opacity { NumberAnimation { duration: root.known ? Motion.appear : Motion.leave } }
                 anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                 spacing: 2
                 Tool { icon: root.reveal ? "eye-off" : "eye"; tip: root.reveal ? I18n.t("隐藏") : I18n.t("显示"); onClicked: root.reveal = !root.reveal }
@@ -135,22 +176,27 @@ NextboxCard {
             columnSpacing: 14
             rowSpacing: 2
             Repeater {
-                model: Session.services
+                // (by their number, each row reading its own service: the list is given anew
+                // with every answer, and rows that were made again could not show a change)
+                model: Session.services.length
                 Item {
                     id: svc
-                    required property var modelData
+                    required property int index
+                    readonly property var modelData: Session.services[index] || root.noService
+                    readonly property bool has: !root.pending && modelData.kind !== "none"
                     width: (parent.width - 14 * (root.columns - 1)) / root.columns
                     height: root.rowH
-                    Rectangle { id: dot; x: 2; width: 7; height: 7; radius: 3.5; anchors.verticalCenter: parent.verticalCenter; color: svc.modelData.kind === "none" ? Theme.fade(Theme.text3, 0.45) : root.tone(svc.modelData.kind) }
+                    Light { id: dot; x: 2; anchors.verticalCenter: parent.verticalCenter; tint: root.tone(svc.modelData.kind); lit: svc.has }
                     NextboxText { anchors { left: dot.right; leftMargin: 9; right: result.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: svc.modelData.name }
-                    NextboxText {
+                    NextboxSwapText {
                         id: result
                         anchors { right: parent.right; rightMargin: 2; verticalCenter: parent.verticalCenter }
                         width: Math.min(implicitWidth, parent.width * 0.5)
-                        text: root.brief(svc.modelData)
-                        color: root.tone(svc.modelData.kind)
+                        value: root.pending ? I18n.t("检测中") : root.brief(svc.modelData)
+                        tone: root.pending ? Theme.text3 : root.tone(svc.modelData.kind)
                         font.pixelSize: Theme.fsSmall
-                        font.weight: svc.modelData.kind === "none" ? Font.Medium : Theme.semiBold
+                        // (the weight belongs to the text: it changes when the text does, not before)
+                        onTextChanged: font.weight = svc.has ? Theme.semiBold : Font.Medium
                     }
                 }
             }
@@ -163,13 +209,15 @@ NextboxCard {
             spacing: 14
             clip: true
             Repeater {
-                model: Session.services
+                model: Session.services.length
                 Row {
-                    required property var modelData
+                    id: mini
+                    required property int index
+                    readonly property var modelData: Session.services[index] || root.noService
                     height: 20
                     spacing: 6
-                    Rectangle { width: 7; height: 7; radius: 3.5; anchors.verticalCenter: parent.verticalCenter; color: modelData.kind === "none" ? Theme.fade(Theme.text3, 0.45) : root.tone(modelData.kind) }
-                    NextboxText { text: modelData.name; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
+                    Light { anchors.verticalCenter: parent.verticalCenter; tint: root.tone(mini.modelData.kind); lit: !root.pending && mini.modelData.kind !== "none" }
+                    NextboxText { text: mini.modelData.name; font.pixelSize: Theme.fsSmall; anchors.verticalCenter: parent.verticalCenter }
                 }
             }
         }

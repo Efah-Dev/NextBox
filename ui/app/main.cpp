@@ -3,10 +3,11 @@
 //
 //   --page home|nodes|connections|logs|settings   the page to open
 //   --dark                                        dark theme
-//   --size WxH                                    window size
+//   --size WxH                                    window size (the window's place is then neither restored nor kept)
 //   --text qt|native|curve                        text rendering to compare
 //   --mica                                        with --mock: Mica behind the window
 //   --mock                                        no core process: made-up figures, to work on the interface alone
+//   --ui-state <file>                             with --mock: keep the interface's own state (column widths, searches, notices read) in this file
 //   --pipe <name>                                 the core's pipe (default: the current user's); none is started
 //   --debug                                       open with the debug overlay
 //   --offline                                     start disconnected
@@ -27,6 +28,7 @@
 #include "coreclient.h"
 #include "trayicon.h"
 #include "windowframe.h"
+#include "windowplace.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -319,18 +321,34 @@ int main(int argc, char *argv[])
     info->setTextRendering(text);
 
     QQmlApplicationEngine engine;
+    // The window opens where it was and as large as it was (WindowPlace); the first
+    // time, 1080 x 680 where Windows puts it. Not for the probes, which photograph
+    // one size, and not with --size.
     QSize size(1080, 680);
-    if (const QStringList wh = option(args, u"--size"_s).split(u'x'); wh.size() == 2)
+    bool sizeAsked = false;
+    if (const QStringList wh = option(args, u"--size"_s).split(u'x'); wh.size() == 2) {
         size = QSize(wh[0].toInt(), wh[1].toInt());
-    engine.setInitialProperties({
+        sizeAsked = true;
+    }
+    const bool keepPlace = !sizeAsked && !args.contains(u"--probe"_s);
+    WindowPlace::Start place;
+    if (keepPlace)
+        place = WindowPlace::read(installRoot, QSize(0, 0));
+    QVariantMap initial{
         {u"startPage"_s, option(args, u"--page"_s, u"home"_s)},
         {u"startSection"_s, option(args, u"--section"_s)},
         {u"startDark"_s, args.contains(u"--dark"_s)},
         {u"startDebug"_s, args.contains(u"--debug"_s)},
         {u"startOffline"_s, args.contains(u"--offline"_s)},
-        {u"width"_s, size.width()},
-        {u"height"_s, size.height()},
-    });
+        {u"width"_s, place.known ? place.geometry.width() : size.width()},
+        {u"height"_s, place.known ? place.geometry.height() : size.height()},
+        {u"startMaximized"_s, place.known && place.maximized},
+    };
+    if (place.known) {
+        initial.insert(u"x"_s, place.geometry.x());
+        initial.insert(u"y"_s, place.geometry.y());
+    }
+    engine.setInitialProperties(initial);
     app.installEventFilter(new HalfPixelGuard(&app));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { writeCrashNote("the interface could not be loaded\r\n"); QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
@@ -340,6 +358,15 @@ int main(int argc, char *argv[])
 
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
     info->attach(window, started);
+    if (keepPlace) {
+        // (the smallest the window may be is Main.qml's to say: known only now)
+        if (place.known) {
+            const WindowPlace::Start fitted = WindowPlace::read(installRoot, window->minimumSize());
+            if (fitted.known && fitted.geometry != place.geometry)
+                window->setGeometry(fitted.geometry);
+        }
+        WindowPlace::instance()->attach(window, installRoot, place);
+    }
 
     // The scene graph stays when the window hides: letting it go and making it
     // again lost the icons of the title bar and the weight of the text. Hidden

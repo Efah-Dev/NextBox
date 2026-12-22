@@ -27,6 +27,8 @@ NextboxText {
         if (!live || !visible || text === "" || value === "" || Motion.reduced) settle()
         else if (!swap.running) swap.start()     // one on its way takes the newest text when it gets there
     }
+    // (a value that came while the text before it was already on its way in: it is next)
+    function follow() { if (ready && !swap.running && text !== value) { if (!live || !visible || value === "" || Motion.reduced) settle(); else swap.start() } }
     // (later: when the text changes in the same moment, the colour waits for it)
     onToneChanged: if (ready) Qt.callLater(root.takeTone)
     onLiveChanged: if (ready && !live) settle()
@@ -37,5 +39,6 @@ NextboxText {
         NumberAnimation { target: root; property: "opacity"; to: 0; duration: Motion.press; easing.type: Easing.InQuad }
         ScriptAction { script: root.take() }
         NumberAnimation { target: root; property: "opacity"; to: 1; duration: Motion.fast; easing.type: Easing.OutCubic }
+        onFinished: Qt.callLater(root.follow)
     }
 }

@@ -90,6 +90,7 @@ NextboxDialog {
     NextboxText {
         visible: root.comeBack
         width: parent.width; wrapMode: Text.Wrap; color: Theme.mid; font.pixelSize: Theme.fsFaint; lineHeight: 1.25
-        text: I18n.t("订阅里的节点在下次更新订阅时会重新出现。同一个订阅里的重复节点，更新时会自动去掉。")
+        // (what an update does with duplicates is a setting: 设置 → 订阅与测试 → 更新订阅时去掉重复节点)
+        text: I18n.t("订阅里的节点在下次更新订阅时会重新出现。") + (Session.settings.keepDuplicates ? I18n.t("「更新订阅时去掉重复节点」现在是关着的，同一个订阅里的重复节点更新后也会留下。") : I18n.t("同一个订阅里的重复节点，更新时会自动去掉。"))
     }
 }

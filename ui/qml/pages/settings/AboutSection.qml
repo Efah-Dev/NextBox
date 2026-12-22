@@ -17,7 +17,7 @@ Column {
         Api.getCoreInfo().then(i => core = i, function () {})
         Api.getServiceInfo().then(i => service = i, function () {})
     }
-    function probe(what) { if (what === "licenses") licenseDialog.open() }
+    function probe(what) { if (what === "licenses") licenseDialog.open(); else if (what === "privacy") Session.privacyWanted() }
     function check() {
         checking = true
         Api.checkUpdate().then(function (u) { checking = false; update = u; if (u.app.hasUpdate) { Session.updateInfo = u.app; Session.updateWanted() } }, function (e) { checking = false; Session.fail(e) })
@@ -133,7 +133,7 @@ Column {
                     required property var modelData
                     required property int index
                     width: parent.width; height: 44
-                    Row { visible: comp.index > 0; width: parent.width; clip: true; spacing: 4; Repeater { model: Math.max(0, Math.ceil(comp.width / 8)); Rectangle { width: 4; height: 1; color: Theme.line } } }
+                    NextboxDashes { visible: comp.index > 0; width: parent.width }
                     NextboxText { id: compName; anchors.verticalCenter: parent.verticalCenter; width: 150; elide: Text.ElideRight; text: comp.modelData.name; font.weight: Theme.semiBold }
                     NextboxText { anchors { left: compName.right; leftMargin: 8; right: compVersion.left; rightMargin: 12; verticalCenter: parent.verticalCenter } elide: Text.ElideRight; text: comp.modelData.what; color: Theme.text3; font.pixelSize: Theme.fsSmall }
                     NextboxText { id: compVersion; anchors { right: compState.left; rightMargin: 12; verticalCenter: parent.verticalCenter } text: comp.modelData.version || "—"; font.weight: Theme.semiBold }
@@ -193,6 +193,11 @@ Column {
             NextboxSettingRow {
                 label: I18n.t("运行权限")
                 hint: (Session.elevated ? I18n.t("管理员") : I18n.t("普通用户")) + " · " + (Session.serviceReady ? I18n.t("TUN 模式通过 NextBox 服务运行") : Session.elevated ? I18n.t("TUN 模式由本程序直接运行") : I18n.t("TUN 模式需要先安装 NextBox 服务，或以管理员身份运行"))
+            }
+            NextboxSettingRow {
+                label: I18n.t("隐私说明")
+                hint: I18n.t("数据放在哪、NextBox 自己会联网做什么、不做什么")
+                NextboxButton { text: I18n.t("查看"); onClicked: Session.privacyWanted() }
             }
             NextboxSettingRow {
                 label: I18n.t("开源许可"); last: true

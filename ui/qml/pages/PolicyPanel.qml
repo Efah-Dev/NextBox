@@ -10,8 +10,18 @@ import "../Keyed.js" as Keyed
 // the connection instead of a single node, or be the target of routing rules.
 Item {
     id: root
+    // a group was saved in the editor (new or changed): the group as the core keeps it
+    signal saved(var policy)
+    // the editor for a new group, from elsewhere (分流规则 → 去向 → 新建分组代理…)
+    function create(startMode) { editor.edit(null, startMode || "auto") }
     function probe(what) {
         if (what === "edit") { editor.edit(null); editor.setMode("speed") }
+        // the two kinds of 节点来源 that came later: by words (with the regions among them), and a whole group
+        else if (what === "keyword") { editor.edit(null); editor.match = "keyword"; keyword.text = "jp,香港 iepl"; editor.keywordText = keyword.text; editor.suggest() }
+        else if (what === "all") { editor.edit(null); editor.match = "all"; editor.scope = 1; editor.suggest() }
+        // a group whose members are picked by hand; manual:<words> with that typed into the search of the nodes
+        else if (what === "manual") editor.edit(null, "select")
+        else if (what.indexOf("manual:") === 0) { editor.edit(null, "select"); editor.search = what.slice(7); memberSearch.text = editor.search }
         else if (what === "test") probeLater.start()
         else if (what === "drag") { probe("cards"); owner = 0; Session.testing = false; probeDrag.start() }
         else if (what === "cards") {
@@ -37,6 +47,7 @@ Item {
         var scope = p.groupId ? "「" + (Session.groupName(Session.groupList.find(g => g.id === p.groupId) || { name: I18n.t("已删除的分组") })) + I18n.t("」里") : I18n.t("全部分组里")
         if (p.match === "country") return scope + I18n.t("位于") + Places.name(p.country, Session.language) + I18n.t("的节点")
         if (p.match === "keyword") return scope + I18n.t("名称包含「") + p.keyword + I18n.t("」的节点")
+        if (p.match === "all") return scope + I18n.t("的全部节点")
         return I18n.t("手动选定的节点")
     }
 
@@ -535,15 +546,47 @@ Item {
         property string keywordText: ""
         property bool nameTyped: false
         readonly property var inScope: (all || []).filter(p => p.type !== "chain" && !p.info && (!scope || p.groupId === scope))
+        // Picked by hand, a chain proxy can be a member too (the core takes it as one);
+        // not one with a hop that is gone, which the core would leave out.
+        readonly property var pickable: (all || []).filter(p => !p.info && p.special !== 3 && (!scope || p.groupId === scope))
         readonly property var countries: {
             var n = {}
             inScope.forEach(function (p) { if (p.flag) n[p.flag] = (n[p.flag] || 0) + 1 })
             return Object.keys(n).map(c => ({ code: c, count: n[c] })).sort((x, y) => y.count - x.count)
         }
-        readonly property var keywords: keywordText.toLowerCase().split(/[\s,，|]+/).filter(k => k)
+        // The nodes the group would hold. Picked by hand: the picked ones. By a
+        // condition: what the core finds for the group as it stands in the editor
+        // (Api.previewPolicy), asked a moment after the last change, so that the list
+        // here is the list the group will have (the rule for words is the core's:
+        // a comma for any, a space for all, a region by its code or name).
+        property var previewed: []
+        property int previewNo: 0
+        readonly property string previewKey: match === "manual" ? "" : [match, scope, countryCode, keywordText.trim(), all === null ? 0 : all.length].join("\u0001")
+        onPreviewKeyChanged: if (previewKey !== "") previewSoon.restart()
+        property Timer previewSoon: Timer { interval: 250; onTriggered: editor.preview() }
+        function draft() {
+            return { id: policy ? policy.id : 0, name: name.text.trim() || "-", match: match, mode: mode, groupId: match === "manual" ? 0 : scope,
+                     country: match === "country" ? countryCode.toUpperCase() : "", keyword: match === "keyword" ? keywordText.trim() : "", members: [] }
+        }
+        function preview() {
+            if (match === "manual" || !visible) return
+            var by = {}; (all || []).forEach(p => by[p.id] = p)
+            if (AppInfo.mock) {
+                // (the sample interface has no core: the same rule, from Search.js)
+                previewed = match === "all" ? (all || []).filter(p => !p.info && p.groupId === scope) : match === "country" ? inScope.filter(p => !!countryCode && p.flag === countryCode) : keywordText.trim() ? Search.filter(inScope, keywordText) : []
+                return
+            }
+            if ((match === "all" && !scope) || (match === "country" && !countryCode) || (match === "keyword" && !keywordText.trim())) { previewed = []; return }
+            var no = ++previewNo
+            Api.previewPolicy(draft()).then(function (list) {
+                if (no !== editor.previewNo) return
+                // (the node as the editor knows it where it does: its test results arrive there)
+                editor.previewed = (list || []).map(m => by[m.id] || { id: m.id, name: m.name, shown: Session.bareName(m.name), type: m.type, latency: m.latency, flag: m.country || "" })
+            }, function () { if (no === editor.previewNo) editor.previewed = [] })
+        }
         readonly property var matched: {
             if (match === "manual") { var by = {}; (all || []).forEach(p => by[p.id] = p); return picked.map(id => by[id]).filter(p => p) }
-            return inScope.filter(p => match === "country" ? !!countryCode && p.flag === countryCode : keywords.some(k => p.name.toLowerCase().indexOf(k) >= 0))
+            return previewed
         }
         function ordered(list) {
             rev
@@ -555,14 +598,16 @@ Item {
         }
         readonly property var listed: {
             if (match !== "manual") return ordered(matched).slice(0, 100)
-            var q = search.trim().toLowerCase()
-            return ordered(inScope.filter(p => !q || p.name.toLowerCase().indexOf(q) >= 0)).slice(0, 400)
+            // looked for as on the node page: a comma between words for any of them, a space for all (Search.js)
+            return ordered(Search.filter(pickable, search)).slice(0, 400)
         }
         // the name follows what was chosen until one is typed
         function suggest() {
             if (policy || nameTyped) return
             var how = mode === "auto" ? I18n.t("自动") : mode === "speed" ? I18n.t("下载最快") : mode === "fallback" ? I18n.t("按顺序") : I18n.t("手选")
-            name.text = match === "country" && countryCode ? Places.name(countryCode, Session.language) + " " + how : match === "keyword" && keywordText.trim() ? keywordText.trim() + " " + how : ""
+            var whole = match === "all" ? Session.groupList.find(g => g.id === scope) : null
+            name.text = match === "country" && countryCode ? Places.name(countryCode, Session.language) + " " + how : match === "keyword" && keywordText.trim() ? keywordText.trim() + " " + how
+                : whole ? Session.groupName(whole) + " " + how : ""
         }
         Connections {
             target: Session
@@ -576,6 +621,7 @@ Item {
             if (AppInfo.mock) {
                 all = [["Hong Kong 01", "HK", 48], ["Hong Kong 02", "HK", 55], ["Tokyo 01", "JP", 62], ["Tokyo 02", "JP", 71], ["Osaka 01", "JP", 80], ["Singapore 02", "SG", 85], ["Los Angeles 01", "US", 160]]
                     .map((n, i) => ({ id: i + 1, groupId: 1, name: n[0], shown: n[0], type: "vless", flag: n[1], latency: n[2] }))
+                    .concat([{ id: 8, groupId: 1, name: "Hong Kong 01 → Los Angeles 01", shown: "Hong Kong 01 → Los Angeles 01", type: "chain", flag: "US", latency: 212, special: 1 }])
                 if (!countryCode && countries.length) countryCode = countries[0].code
                 return
             }
@@ -625,8 +671,10 @@ Item {
             keywordText = keyword.text
             nameTyped = !!p
             search = ""
+            memberSearch.text = ""
             sortKey = ""
             all = null
+            previewed = []
             loadAll()
             picked = p && p.members ? p.members.slice() : []
             customEvery = intervals.indexOf(interval) < 0
@@ -636,7 +684,7 @@ Item {
         title: policy ? I18n.t("编辑分组代理") : I18n.t("新建分组代理")
         confirmText: I18n.t("保存")
         width: 580
-        confirmEnabled: name.text.trim() !== "" && (match === "country" ? /^[A-Za-z]{2}$/.test(countryCode) : match === "keyword" ? keywordText.trim() !== "" : picked.length > 0)
+        confirmEnabled: name.text.trim() !== "" && (match === "country" ? /^[A-Za-z]{2}$/.test(countryCode) : match === "keyword" ? keywordText.trim() !== "" : match === "all" ? scope !== 0 : picked.length > 0)
 
         NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: name; width: parent.width; placeholder: I18n.t("例如：日本 自动"); onEdited: t => editor.nameTyped = t.trim() !== "" }
@@ -644,8 +692,9 @@ Item {
         NextboxSegmented {
             width: parent.width
             value: editor.match
-            options: [{ value: "country", label: I18n.t("按地区") }, { value: "keyword", label: I18n.t("按名称关键词") }, { value: "manual", label: I18n.t("手动选定") }]
-            onChosen: v => { editor.match = v; editor.suggest() }
+            options: [{ value: "country", label: I18n.t("按地区") }, { value: "keyword", label: I18n.t("按名称关键词") }, { value: "all", label: I18n.t("整个分组") }, { value: "manual", label: I18n.t("手动选定") }]
+            // (a whole group is one group: the open one unless another was chosen)
+            onChosen: v => { if (v === "all" && !editor.scope) editor.scope = Session.groupList.some(g => g.id === Session.currentGroupId) ? Session.currentGroupId : (Session.groupList.length ? Session.groupList[0].id : AppInfo.mock ? 1 : 0); editor.match = v; editor.suggest() }
         }
         // ---- which nodes: a region or words in the name (new nodes of the subscriptions join by themselves), or picked by hand
         Row {
@@ -659,18 +708,22 @@ Item {
                 onChosen: v => { editor.countryCode = v; country.text = v; editor.suggest() }
             }
             NextboxTextField { id: country; visible: false; width: 90; mono: true }
-            NextboxTextField { id: keyword; visible: editor.match === "keyword"; width: 230; placeholder: I18n.t("例如：IPLC 洛杉矶"); onEdited: t => { editor.keywordText = t; editor.suggest() } }
+            NextboxTextField { id: keyword; visible: editor.match === "keyword"; width: 230; placeholder: I18n.t("例如：IPLC,洛杉矶"); onEdited: t => { editor.keywordText = t; editor.suggest() } }
+            NextboxText { visible: editor.match === "all"; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("范围"); color: Theme.text2 }
             NextboxSelect {
-                width: 200
+                width: editor.match === "all" ? 260 : 200
                 value: editor.scope
-                options: [{ value: 0, label: I18n.t("全部分组") }].concat(Session.groupList.map(g => ({ value: g.id, label: Session.groupName(g) })))
-                onChosen: v => editor.scope = v
+                // (整个分组 is one group; the other kinds may look through all of them)
+                readonly property var groups: AppInfo.mock ? [{ value: 1, label: I18n.t("示例订阅") }, { value: 2, label: I18n.t("手动添加") }] : Session.groupList.map(g => ({ value: g.id, label: Session.groupName(g) }))
+                options: (editor.match === "all" ? [] : [{ value: 0, label: I18n.t("全部分组") }]).concat(groups)
+                onChosen: v => { editor.scope = v; editor.suggest() }
             }
         }
         NextboxText {
             visible: editor.match !== "manual"
             width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint
-            text: editor.match === "keyword" ? I18n.t("空格分隔，包含任意一个即匹配") + " · " + I18n.t("订阅更新后自动包含新节点") : I18n.t("订阅更新后自动包含新节点")
+            text: editor.match === "keyword" ? I18n.t("多个词用逗号隔开表示任意一个；一个词里的空格表示同时满足；可以写地区，如 JP、日本") + " · " + I18n.t("订阅更新后自动包含新节点")
+                : editor.match === "all" ? I18n.t("这个分组里的每一个节点") + " · " + I18n.t("订阅更新后自动包含新节点") : I18n.t("订阅更新后自动包含新节点")
         }
         // ---- the nodes it has now (or the ones to pick from), with their results
         Column {
@@ -687,7 +740,7 @@ Item {
                 Row {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                     spacing: 6
-                    NextboxTextField { visible: editor.match === "manual"; width: 130; small: true; placeholder: I18n.t("搜索"); onEdited: t => editor.search = t }
+                    NextboxTextField { id: memberSearch; visible: editor.match === "manual"; width: 130; small: true; placeholder: I18n.t("搜索"); onEdited: t => editor.search = t }
                     // (with 手动选定 the list shows every node there is to choose from: the test is of the ticked ones)
                     NextboxButton { small: true; icon: "zap"; text: Session.testing ? I18n.t("停止测试") : editor.match === "manual" ? I18n.t("测已选的延迟") : I18n.t("测延迟"); enabled: Session.testing || (editor.matched.length > 0 && !Session.speedTesting); Accessible.description: I18n.t("测这个分组包含的节点的延迟"); onClicked: { if (Session.testing) Api.stopTest(); else { var ids = editor.matched.map(p => p.id); editor.startWait("latency", ids); Session.testNodes(ids, false) } } }
                     NextboxButton { small: true; icon: "download"; text: Session.speedTesting ? I18n.t("停止测速") : editor.match === "manual" ? I18n.t("测已选的下载") : I18n.t("测下载"); enabled: Session.speedTesting || (editor.matched.length > 0 && !Session.testing); Accessible.description: I18n.t("测这个分组包含的节点的下载速度"); onClicked: { if (Session.speedTesting) Api.stopTest(); else root.askSpeed(editor.matched.map(p => p.id), function (ids) { editor.startWait("speed", ids); Api.testSpeed(ids).catch(Session.fail) }) } }
@@ -737,9 +790,12 @@ Item {
                         NextboxTint { radius: 6; color: Theme.accentSoft; shown: pick.manual && pick.on }
                         NextboxTick { visible: pick.manual; x: 6; anchors.verticalCenter: parent.verticalCenter; checked: pick.on }
                         NextboxFlag { id: pickFlag; x: pick.manual ? 30 : 8; anchors.verticalCenter: parent.verticalCenter; code: pick.modelData.flag || ""; size: 14 }
-                        NextboxText { anchors { left: pickFlag.right; leftMargin: 8; right: pickNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: pick.modelData.shown || pick.modelData.name }
+                        NextboxText { anchors { left: pickFlag.right; leftMargin: 8; right: chainMark.visible ? chainMark.left : pickNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: pick.modelData.shown || pick.modelData.name }
+                        // a chain proxy among the nodes: said, as the node list says it
+                        NextboxBadge { id: chainMark; visible: pick.modelData.type === "chain"; anchors { right: pick.waits ? waitNote.left : pickNote.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: I18n.t("链式") }
                         readonly property bool waits: editor.waitingNow && !!editor.waiting[modelData.id]
                         Row {
+                            id: waitNote
                             visible: pick.waits
                             anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                             spacing: 6
@@ -859,7 +915,13 @@ Item {
             p.interval = mode === "select" || schedule === "daily" ? 0 : Math.max(minEvery, interval)
             p.times = mode !== "select" && schedule === "daily" ? times : []
             p.speedTop = mode === "speed" ? speedTop : 0
-            Api.savePolicy(p).then(function () { close(); Session.loadPolicies() }, Session.fail)
+            if (AppInfo.mock) {
+                // (the sample interface keeps it itself, so that what follows a save can be seen)
+                var made = Object.assign({ id: 900 + Session.policies.length, now: 0, selected: 0, pinned: 0, rules: 0 }, p, { nodes: matched.slice(0, 60).map(n => ({ id: n.id, name: n.name, country: n.flag || "", latency: n.latency || 0, type: n.type || "" })) })
+                Session.policies = Session.policies.filter(x => x.id !== made.id).concat([made])
+                close(); root.saved(made); return
+            }
+            Api.savePolicy(p).then(function (kept) { close(); Session.loadPolicies(); root.saved(kept || p) }, Session.fail)
         }
     }
 }

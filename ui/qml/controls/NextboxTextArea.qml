@@ -41,6 +41,7 @@ Rectangle {
         TextEdit {
             id: input
             width: flick.width
+            height: Math.max(flick.height, contentHeight)     // the whole box takes the click, not only the lines that hold text
             wrapMode: TextEdit.WrapAnywhere
             selectByMouse: true
             color: Theme.text

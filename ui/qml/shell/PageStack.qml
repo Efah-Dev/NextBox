@@ -32,7 +32,7 @@ Item {
     Timer {
         interval: 350
         repeat: true
-        running: !root.suspended && root.warmed < root.order.length
+        running: !Theme.xNoWarm && !root.suspended && root.warmed < root.order.length
         onTriggered: {
             // not while a page is on its way in
             for (var i = 0; i < slots.count; i++) if (slots.itemAt(i).busy) return

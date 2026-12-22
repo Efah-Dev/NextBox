@@ -20,6 +20,11 @@ Popup {
     // the other button: it closes the dialog unless cancelCloses is off
     signal rejected()
     property bool cancelCloses: true
+    // Its frame (the glass, the title line, the buttons) is made when the dialog is first
+    // shown, and kept from then on: the interface holds some fifty dialogs, nearly all
+    // of them never opened in a run, and each held its frame from the start.
+    property bool made: false
+    onAboutToShow: made = true
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -30,7 +35,12 @@ Popup {
     closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
     Overlay.modal: Rectangle { color: Qt.rgba(10 / 255, 20 / 255, 40 / 255, 0.35); Behavior on opacity { NumberAnimation { duration: root.opened ? Motion.base : Motion.fast } } }   // (going, it keeps step with the dialog)
     // a dialog holds forms and long texts: about a third as clear as a menu, so what is behind it does not read through
-    background: NextboxGlass { radius: 18; shadowBlur: 36; shadowY: 16; tint: 1 - (1 - Theme.glassPane) * 0.25 }
+    background: Item {
+        Loader { anchors.fill: parent; active: root.made; sourceComponent: NextboxGlass { radius: 18; shadowBlur: 36; shadowY: 16; tint: 1 - (1 - Theme.glassPane) * 0.25 } }
+        // A click in the dialog is the dialog's alone: a row in it that is chosen by a
+        // click (a node to pick) also chose what lay under the dialog (see NextboxMenu).
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; grabPermissions: PointerHandler.ApprovesTakeOverByAnything }
+    }
     enter: Transition {
         ParallelAnimation {
             NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.appear; easing.type: Easing.OutCubic }
@@ -48,9 +58,11 @@ Popup {
         padding: 20
         bottomPadding: 0
         spacing: 14
-        Item {
+        Loader {
             width: root.width - 40
             height: 24
+            active: root.made
+            sourceComponent: Item {
             NextboxText { anchors { left: parent.left; right: closeButton.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: root.title; font.pixelSize: 16; font.weight: Font.Bold }
             NextboxPressable {
                 id: closeButton
@@ -63,6 +75,7 @@ Popup {
                 onClicked: { if (root.cancelCloses) root.rejected(); root.close() }
                 Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: parent.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 NextboxIcon { anchors.centerIn: parent; name: "close"; size: 14; color: parent.hovered ? Theme.text : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+            }
             }
         }
         Flickable {
@@ -105,8 +118,10 @@ Popup {
                 anchors { left: parent.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
                 spacing: 8
             }
-            Row {
+            Loader {
                 anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                active: root.made
+                sourceComponent: Row {
                 spacing: 8
                 // no second button where there is nothing to say no to (cancelText "")
                 NextboxButton { visible: root.cancelText !== ""; text: root.cancelText; enabled: !root.busy; onClicked: { root.rejected(); if (root.cancelCloses) root.close() } }
@@ -115,6 +130,7 @@ Popup {
                     text: root.busy ? I18n.t("请稍候…") : root.confirmText
                     enabled: root.confirmEnabled && !root.busy
                     onClicked: root.confirmed()
+                }
                 }
             }
         }

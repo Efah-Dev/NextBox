@@ -17,6 +17,14 @@ QtObject {
     readonly property bool mock: AppInfo.mock
     property bool ready: false            // the first state has arrived
     property bool windowVisible: true     // hidden to the tray: nothing is polled
+    property bool windowMinimized: false  // minimised: nobody sees it either
+    // Something of the interface can be seen. While nothing can, the figures that arrive
+    // every second are kept aside (quiet) and reach the pages when it is back: each change
+    // of them redraws the pages' texts and the graph, and that work, done for nobody,
+    // also takes back the memory handed to the system when the window left (AppInfo.rest).
+    readonly property bool onScreen: (windowVisible && !windowMinimized) || trayOpen
+    property var quiet: ({ up: 0, down: 0, history: [] })
+    onOnScreenChanged: if (onScreen && !mock) { up = quiet.up; down = quiet.down; history = quiet.history.slice() }
 
     // ---- the connection
     property bool running: false
@@ -75,6 +83,32 @@ QtObject {
         busy = true
         Api.disconnect().then(function () { return Api.connect() }).then(function () { busy = false; connectError = null; notice(I18n.t("已重新连接"), "success") },
             function (e) { busy = false; connectError = { code: e.code || "", message: String(e.message) } })
+    }
+    // 打开时自动连接 that failed: the home page's card for a failed connection, under
+    // its own title, with 重试. It is there as long as the state has it (a connection
+    // that is tried again, or switched off, takes it away) unless it was closed.
+    property string autoFailedClosed: ""
+    function applyAutoFailed(f) {
+        if (!f) { autoFailedClosed = ""; if (connectError && connectError.auto) connectError = null; return }
+        var key = (f.code || "") + " " + (f.message || "")
+        if (key === autoFailedClosed || (connectError && !connectError.auto)) return
+        if (!connectError || connectError.key !== key) connectError = { code: f.code || "", message: String(f.message || ""), auto: true, key: key, title: f.title || "", detail: f.detail || "" }
+    }
+    function closeConnectError() { if (connectError && connectError.auto) autoFailedClosed = connectError.key; connectError = null }
+    // Rule sets the last connection went without (a file that could not be had, a
+    // name there is none of): [{ name, tag, reason }], said once per connection.
+    property var unusedSets: []
+    signal unusedNotice()
+    property string unusedSaid: ""
+    property double unusedSaidAt: 0
+    function applyUnused(items, say) {
+        var list = items || [], key = JSON.stringify(list)
+        var same = key === JSON.stringify(unusedSets)
+        unusedSets = list
+        // (the event and the state that follows it say the same thing: said once)
+        if (!list.length || (same && !say) || (key === unusedSaid && Date.now() - unusedSaidAt < 5000)) return
+        unusedSaid = key; unusedSaidAt = Date.now()
+        unusedNotice()
     }
     // a serious error to show, or an error the user reports: see shell/ReportDialog.qml
     property var crash: null
@@ -136,6 +170,15 @@ QtObject {
     readonly property string targetName: usedPolicy ? usedPolicy.name : hasNode ? node.name : ""
     function usePolicy(id) { if (!mock) Api.usePolicy(id).catch(fail) }
     property string dataDir: ""
+    // The file the interface keeps its own small state in (what was searched for in each group, the
+    // widths of the node list's columns, that the privacy notice was read): config\ui.ini, read and
+    // written by the interface alone. The sample interface keeps none, unless it is given a file to
+    // try this with (--ui-state <file>). "" while there is none.
+    readonly property string uiStateFile: {
+        if (!mock) return dataDir !== "" ? dataDir.replace(/\\/g, "/") + "/ui.ini" : ""
+        var a = Qt.application.arguments, i = a.indexOf("--ui-state")
+        return i >= 0 && i + 1 < a.length ? String(a[i + 1]).replace(/\\/g, "/") : ""
+    }
     property string corePath: ""
     // the sing-box program is where it belongs (false: nothing can connect until it is put there)
     property bool coreFound: true
@@ -207,6 +250,8 @@ QtObject {
     property bool unlockRunning: false
     property var unlockIds: []
     signal nodeUnlock(double id)
+    // 隐私说明 is asked for (设置 → 关于): Main.qml shows it
+    signal privacyWanted()
     // The first time nodes are added: where the flags before the names come from, asked once
     signal countryAsk()
     // after nodes were added: a new Clash subscription is asked what else of it to take, then (once) where the flags come from
@@ -266,6 +311,17 @@ QtObject {
     // the list itself, opened (the button of a message, the mark of a subscription)
     signal skippedOpen()
     function showSkipped(summary) { if (summary) { skipped = summary; skippedOpen() } }
+    // An update or an import left duplicate nodes out (更新订阅时去掉重复节点):
+    // { group, groupId, count, items: [{ name, same }] }. Offered with 查看 on the
+    // message of an update the user started; one the core made by itself says
+    // nothing here (the last one can still be looked at: Api.getDeduped(0)).
+    property var deduped: null
+    signal dedupedOffer()
+    signal dedupedOpen()
+    function showDeduped() {
+        if (mock) { dedupedOpen(); return }
+        Api.getDeduped(0).then(function (d) { if (d && d.count > 0) { deduped = d; dedupedOpen() } }, fail)
+    }
     function tracked(promise) {
         if (userImports === 0) gathered = null
         userImports++
@@ -453,7 +509,6 @@ QtObject {
     // group, the address of a subscription becomes a group of its own.
     property bool importing: false
     signal subOrNode(string url, string text)          // an address that may be either: asked
-    signal subNameWanted(string url, string suggest)   // a subscription without a name
     signal goPage(string page)
     property string tryHost: ""                        // an address to put to 试一试 (from a connection)
     property string backupPassword: ""                 // its password, when the one who hands it over knows it
@@ -475,9 +530,11 @@ QtObject {
     function addSubscriptionFrom(c, text) {
         var url = c.url || ""
         if (c.likelyProxy) { subOrNode(url, text); return }
-        notice(c.name ? I18n.tf("正在获取订阅「{0}」…", c.name) : I18n.t("正在获取订阅…"), "info")
-        tracked(Api.addSubscriptionAuto(url, c.name || "")).then(function (r) {
-            if (r.needName) { subNameWanted(url, r.suggest || ""); return }
+        // A name goes along only when the link itself carries one (c.named): without one
+        // the core names the group after what the provider calls the subscription.
+        var name = c.named && c.name ? c.name : ""
+        notice(name ? I18n.tf("正在获取订阅「{0}」…", name) : I18n.t("正在获取订阅…"), "info")
+        tracked(Api.addSubscriptionAuto(url, name)).then(function (r) {
             notice(r.message || I18n.t("订阅已添加"), "success")
             nodesAdded()
         }, fail)
@@ -601,6 +658,8 @@ QtObject {
         settings = st.settings
         running = st.running
         if (running) connectError = null
+        applyAutoFailed(st.autoConnectFailed || null)
+        applyUnused(st.ruleSetsUnused || null, !ready)
         proxyMode = st.proxyMode
         startedAt = st.startedAt || 0
         routeMode = st.settings.routeMode
@@ -675,6 +734,8 @@ QtObject {
             if (r.status === "yes") return { name: sv.name, text: I18n.t("可用") + region, kind: "good" }
             if (r.status === "partial") return { name: sv.name, text: (r.note === "originals" ? I18n.t("仅自制剧") : I18n.t("部分可用")) + region, kind: "mid" }
             if (r.status === "no") return { name: sv.name, text: I18n.t("不可用"), kind: "bad" }
+            // (the check could not tell: neither works nor fails)
+            if (r.status === "unknown") return { name: sv.name, text: I18n.t("未知"), kind: "none" }
             return { name: sv.name, text: I18n.t("检测失败"), kind: "none" }
         })
     }
@@ -734,8 +795,10 @@ QtObject {
         case "state": applyState(data); break
         case "profiles": loadProfiles(); loadNode(); loadPolicies(); break
         case "traffic":
-            down = data.down; up = data.up
-            var h = history.slice(-59); h.push({ up: data.up, down: data.down }); history = h
+            quiet.up = data.up; quiet.down = data.down
+            quiet.history.push({ up: data.up, down: data.down })
+            if (quiet.history.length > 60) quiet.history.shift()
+            if (onScreen) { down = data.down; up = data.up; history = quiet.history.slice() }
             break
         case "latency":
             if (data.skipped) break
@@ -784,6 +847,11 @@ QtObject {
             break
         case "logs": appendLogs(data); break
         case "import-skipped": gatherSkipped(data); break
+        case "deduped": if (data && data.count > 0) { deduped = data; if (userImports > 0) dedupedOffer() } break
+        // 打开时自动连接 did not work (also in the state: applyAutoFailed)
+        case "auto-connect-failed": applyAutoFailed(data); break
+        // rule sets the connection went without: { items: [{ name, tag, reason }] }
+        case "rulesets-unused": applyUnused(data ? data.items : null, true); break
         case "navigate": goPage(String(data)); break
         // a node's server name could not be looked up with the direct DNS: its subscription may need a DNS of its own
         case "node-dns-failed":
@@ -842,7 +910,7 @@ QtObject {
     property Timer poll: Timer {
         interval: 2000
         repeat: true
-        running: !session.mock && session.running && session.windowVisible
+        running: !session.mock && session.running && session.windowVisible && !session.windowMinimized
         triggeredOnStart: true
         onTriggered: Api.getConnections().then(session.applyConnections, function () {})
     }
@@ -850,10 +918,11 @@ QtObject {
     property bool trayOpen: false
     onTrayOpenChanged: if (trayOpen) now = Date.now()
     onWindowVisibleChanged: if (windowVisible) now = Date.now()
+    onWindowMinimizedChanged: if (!windowMinimized) now = Date.now()
     property Timer clock: Timer {
         interval: 1000
         repeat: true
-        running: session.mock || session.windowVisible || session.trayOpen
+        running: session.mock || session.onScreen
         onTriggered: { session.now = Date.now(); if (session.mock) session.syncMock() }
     }
 

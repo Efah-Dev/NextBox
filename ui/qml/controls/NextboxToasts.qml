@@ -6,6 +6,11 @@ import NextBox
 // itself (an error and one with a button stay longer), by its ✕ or by a click
 // on it, and none leaves while the pointer rests on one of them.
 //
+// kind: "info", "success", "error", or "warn" (amber: something went on
+// without a part of it, and can be put right). A message may carry one or two
+// buttons of its own: { action, actionText, action2, action2Text }; pressed,
+// `acted` says which.
+//
 // A failure is shown as what failed with, underneath, why and what can be
 // done (internal/errtext says it for the calls of the core; a text that only
 // has "…：…" is parted here). It has 报告问题, and 重试 when the same call
@@ -27,7 +32,11 @@ Item {
     signal again(var call)
     property string offered: ""
     property string offeredText: ""
-    function offer(what, text) { offered = what; offeredText = text; offerAlone.restart() }
+    // (a second offer while one waits: the first becomes a message of its own at once)
+    function offer(what, text) {
+        if (offered && offered !== what) push({ title: offeredText, kind: "info", action: offered })
+        offered = what; offeredText = text; offerAlone.restart()
+    }
     Timer { id: offerAlone; interval: 1500; onTriggered: if (root.offered) { var w = root.offered; root.offered = ""; root.push({ title: root.offeredText, kind: "info", action: w }) } }
 
     function show(text, kind) {
@@ -52,8 +61,9 @@ Item {
     function push(o) {
         serial += 1
         if (o.call) calls[serial] = o.call
-        var long = o.kind === "error" || !!o.action
-        list.insert(0, { uid: serial, title: o.title || "", detail: o.detail || "", raw: o.raw || o.title || "", kind: o.kind, action: o.action || "", retry: !!o.call, left: long ? 8000 : 3500 })
+        var long = o.kind === "error" || o.kind === "warn" || !!o.action
+        list.insert(0, { uid: serial, title: o.title || "", detail: o.detail || "", raw: o.raw || o.title || "", kind: o.kind, action: o.action || "", actionText: o.actionText || "",
+                         action2: o.action2 || "", action2Text: o.action2Text || "", retry: !!o.call, left: o.kind === "warn" ? 12000 : long ? 8000 : 3500 })
         while (list.count > 4) drop(list.count - 1)
     }
     function drop(i) { delete calls[list.get(i).uid]; list.remove(i) }
@@ -107,8 +117,11 @@ Item {
             required property string raw
             required property string kind
             required property string action
+            required property string actionText
+            required property string action2
+            required property string action2Text
             required property bool retry
-            readonly property color tone: kind === "error" ? Theme.bad : kind === "success" ? Theme.good : Theme.accent
+            readonly property color tone: kind === "error" ? Theme.bad : kind === "success" ? Theme.good : kind === "warn" ? Theme.mid : Theme.accent
             width: view.width
             height: Math.max(52, body.height + 24)
 
@@ -131,7 +144,7 @@ Item {
                 color: Theme.fade(toast.tone, Theme.dark ? 0.20 : 0.13)
                 NextboxIcon {
                     anchors.centerIn: parent
-                    name: toast.kind === "error" ? "close" : toast.kind === "success" ? "check" : "info"
+                    name: toast.kind === "error" ? "close" : toast.kind === "success" ? "check" : toast.kind === "warn" ? "warn" : "info"
                     size: 15; stroke: 2.4
                     color: toast.tone
                 }
@@ -177,8 +190,14 @@ Item {
                     NextboxButton {
                         visible: toast.action !== ""
                         small: true; kind: "soft"
-                        text: I18n.t("查看")
+                        text: toast.actionText !== "" ? toast.actionText : I18n.t("查看")
                         onClicked: { var w = toast.action, id = toast.uid; root.acted(w); root.dismiss(id) }
+                    }
+                    NextboxButton {
+                        visible: toast.action2 !== ""
+                        small: true
+                        text: toast.action2Text
+                        onClicked: { var w = toast.action2, id = toast.uid; root.acted(w); root.dismiss(id) }
                     }
                     NextboxButton {
                         visible: toast.kind === "error"

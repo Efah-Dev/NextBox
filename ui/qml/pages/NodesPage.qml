@@ -21,14 +21,29 @@ Item {
         else if (what.indexOf("search:") === 0) query = what.slice(7)
         else if (what === "import") { importText.text = "vless://…"; importDialog.open() }
         else if (what === "policies") { view = "policies"; Session.loadPolicies() }
-        else if (what === "policyedit") { view = "policies"; policyPanel.probe("edit") }
-        else if (what === "policycards") { view = "policies"; policyPanel.probe("cards") }
-        else if (what === "policydrag") { view = "policies"; policyPanel.probe("drag") }
-        else if (what === "policytest") { view = "policies"; Session.loadPolicies(); policyPanel.probe("test") }
+        else if (what === "policyedit") { view = "policies"; policyLoader.item.probe("edit") }
+        else if (what === "policycards") { view = "policies"; policyLoader.item.probe("cards") }
+        else if (what === "policydrag") { view = "policies"; policyLoader.item.probe("drag") }
+        else if (what === "policytest") { view = "policies"; Session.loadPolicies(); policyLoader.item.probe("test") }
         else if (what === "edit" && Session.profiles.length) editNode(Session.profiles[0].id)
         else if (what === "chain") chainEditor.create(AppInfo.mock ? [4, 2, 5] : Session.profiles.slice(0, 2).map(p => p.id))
         else if (what === "chainpick") chainEditor.create([])
+        else if (what.indexOf("chainpick:") === 0) { chainEditor.create([]); chainEditor.probeFind(what.slice(10)) }
+        else if (what.indexOf("policymanual") === 0) { view = "policies"; policyLoader.item.probe(what.slice(6)) }
+        // policy:<act>: an act of the policy panel (policy:keyword, policy:all)
+        else if (what.indexOf("policy:") === 0) { view = "policies"; policyLoader.item.probe(what.slice(7)) }
         else if (what === "select") { nodes.toggleChecked(0); nodes.toggleChecked(2) }
+        // a few nodes of every kind in place of the thousand: long names and addresses, chains, a TCP result, an adapter
+        else if (what === "variety") { sampleGroups = sampleGroups.slice(0, 2).concat([{ id: 3, name: "自建线路和朋友分享的节点（家里和公司两处）", url: "" }]); nodes.setProfiles([
+            { id: 1, name: "香港 IEPL 专线 06 | 3 倍率 | 流媒体解锁 | 电信联通移动优化", type: "vless", flag: "HK", latency: 98, latencyKind: "url", transport: "Reality", outbound: { server: "hk-iepl-06.long-name.cdn.example-provider.net", server_port: 443 }, download: 3.2e9 },
+            { id: 2, name: "Tokyo 01", type: "tuic", flag: "JP", latency: 271, latencyKind: "url", transport: "", outbound: { server: "node1.example.net", server_port: 443 } },
+            { id: 3, name: "Singapore 02", type: "shadowsocks", flag: "SG", latency: 31, latencyKind: "tcp", transport: "", interface: "以太网 2", outbound: { server: "2001:db8:85a3::8a2e:370:7334", server_port: 8443 } },
+            { id: 4, name: "机场 → 自建 JP → WARP", type: "chain", flag: "JP", latency: 412, latencyKind: "url", special: 1, route: "香港 IEPL 专线 06 → Tokyo 01 → WARP MASQUE 1218-101 → Los Angeles 01 家宽 → Frankfurt 02" },
+            { id: 5, name: "旧链路", type: "chain", flag: "", latency: 0, special: 3, route: "Tokyo 01 → （已删除）" },
+            { id: 6, name: "Seoul 01", type: "vmess", flag: "KR", latency: -1, latencyKind: "url", transport: "gRPC · TLS", outbound: { server: "node6.example.net", server_port: 443 } },
+            { id: 7, name: "Los Angeles 01", type: "hysteria2", flag: "US", latency: 1508, latencyKind: "url", transport: "", outbound: { server: "node4.example.net", server_port: 8443 } },
+            { id: 8, name: "剩余流量：120.5 GB", type: "vless", flag: "", latency: 0, special: 2, outbound: { server: "info.example.net", server_port: 443 } },
+            { id: 9, name: "Frankfurt 01", type: "trojan", flag: "DE", latency: 0, transport: "WS · TLS", outbound: { server: "node7.example.net", server_port: 443 } }], 2) }
         else if (what === "grid") Session.patch({ nodeView: "grid" })
         else if (what === "list") Session.patch({ nodeView: "list" })
         else if (what === "menu") moreMenu.openAt(root, 820, 70)
@@ -53,46 +68,46 @@ Item {
         else if (what === "editwarp") nodeEditor.edit({ id: 11, groupId: 1, name: "WARP MASQUE 1218-101", type: "masque-client", interface: "", outbound: { type: "masque-client", server: "162.159.198.1", server_port: 443, cloudflare: { private_key: "c2FtcGxlLWRldmljZS1rZXk=", public_key: "c2FtcGxlLWVuZHBvaW50LWtleQ==" }, address: ["172.16.0.2/32", "2606:4700:110:8a36::1/128"], mtu: 1280 } })
         else if (what === "edittrusttunnel") nodeEditor.edit({ id: 10, groupId: 1, name: "Frankfurt 02", type: "trusttunnel", interface: "", outbound: { type: "trusttunnel", server: "frankfurt02.example.net", server_port: 443, username: "sample", password: "sample-password", upstream_protocol: "http3", tls: { enabled: true, server_name: "frankfurt02.example.net" } } })
         else if (what === "editnaive") nodeEditor.edit({ id: 6, groupId: 1, name: "Seoul 01", type: "naive", interface: "", outbound: { type: "naive", server: "seoul01.example.net", server_port: 443, username: "user", password: "sample", extra_headers: { "X-Client": "nextbox" }, tls: { enabled: true } } })
-        else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I18n.t("可用") + " · US", kind: "good" }, { name: "Disney+", text: I18n.t("不可用"), kind: "bad" }, { name: "YouTube Premium", text: I18n.t("可用") + " · JP", kind: "good" }, { name: "ChatGPT", text: I18n.t("部分可用"), kind: "mid" }, { name: "Gemini", text: I18n.t("检测失败"), kind: "none" }]; unlockDialog.open() }
+else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I18n.t("可用") + " · US", kind: "good" }, { name: "Disney+", text: I18n.t("不可用"), kind: "bad" }, { name: "YouTube Premium", text: I18n.t("可用") + " · JP", kind: "good" }, { name: "ChatGPT", text: I18n.t("部分可用"), kind: "mid" }, { name: "Gemini", text: I18n.t("未知"), kind: "none" }, { name: "TikTok", text: I18n.t("检测失败"), kind: "none" }]; unlockDialog.open() }
         else if (what === "dup") { dupDialog.sets = [{ keep: { name: "香港 01 IEPL", groupId: 1 }, drop: [{ name: "HK-01", groupId: 2 }, { name: "Hong Kong 1 (copy)", groupId: 2 }], running: true }, { keep: { name: "日本 03", groupId: 2 }, drop: [{ name: "JP 03 | Tokyo", groupId: 1 }] }]; dupDialog.open() }
         else if (what === "dead") { deadDialog.info = { count: 12, names: ["美国 01", "美国 02", "德国 01", "新加坡 05", "台湾 02"], untested: 3 }; deadDialog.gid = 1; deadDialog.open() }
         else if (what === "nic") { nicDialog.ids = [1, 2, 3]; nicDialog.list = [{ name: "以太网", addrs: ["192.168.1.20"] }, { name: "WLAN", addrs: ["192.168.31.8", "240e:3b0::1"] }]; nicDialog.nic = "WLAN"; nicDialog.open() }
         else if (what === "confirm") confirm.ask(I18n.t("删除节点「Tokyo 01」？"), I18n.t("删除后无法恢复。"), I18n.t("删除"), function () {})
     }
 
+    // (the groups of the sample interface)
+    property var sampleGroups: [{ id: 1, name: I18n.t("示例订阅"), url: "x", updatedAt: 0 }, { id: 2, name: I18n.t("手动添加"), url: "" }]
     readonly property bool grid: Session.settings.nodeView === "grid"
+    property bool policiesMade: false
+    // Only the view that is shown (the list or the cards, both while one gives way to the
+    // other) holds the nodes: a view that is not shown makes its rows all the same. Where
+    // each stood is kept for when it is shown again.
+    property real listAt: 0
+    property real cardsAt: 0
     // 0 = the list, 1 = the cards; in between while one view gives way to the other
     property real gridShown: grid ? 1 : 0
     Behavior on gridShown { NumberAnimation { duration: Motion.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
     readonly property var group: Session.groupList.find(g => g.id === Session.currentGroupId) || null
     // The search: a comma (also ， ; ； |) between words means any of them, a
-    // space all of them. "JP,SG,TW,HK" is the nodes of four regions,
-    // "香港 IEPL" the ones with both words. A word is looked for in the name,
-    // the protocol, the server and the region (its code and its names, so
-    // "JP" finds a node that only says 东京, or says nothing but has the flag).
-    readonly property var terms: query.split(/[,，;；|]+/).map(t => t.trim().toLowerCase().split(/\s+/).filter(w => w !== "")).filter(t => t.length > 0)
+    // space all of them (Search.js, which the small pickers of nodes use too).
+    readonly property var terms: Search.terms(query)
     // one of several terms looked at alone (a click on its count); -1 = all of them
     property int onlyTerm: -1
     // (the list is filled again here and not when the text changes: at that moment the
     // terms are still the ones of the text before)
     onTermsChanged: { onlyTerm = -1; if (!AppInfo.mock) reload() }
-    function hay(p) {
-        var code = p.flag || ""
-        return [p.name, p.type, (p.outbound || {}).server || "", code, code ? Places.name(code, "zh-CN") : "", code ? Places.name(code, "en") : ""].join(" ").toLowerCase()
-    }
-    function termMatches(term, h) { return term.every(w => h.indexOf(w) >= 0) }
     function shownProfiles() {
         if (terms.length === 0) return Session.profiles
         var use = onlyTerm >= 0 && onlyTerm < terms.length ? [terms[onlyTerm]] : terms
-        return Session.profiles.filter(p => { var h = hay(p); return use.some(t => termMatches(t, h)) })
+        return Session.profiles.filter(p => Search.matches(use, Search.hay(p)))
     }
     // how many nodes each term finds, for the counts beside the search summary
     readonly property var termCounts: {
         if (terms.length < 2) return []
-        var hs = Session.profiles.map(hay)
+        var hs = Session.profiles.map(Search.hay)
         // shown as typed (the search itself does not mind the case)
-        var typed = query.split(/[,，;；|]+/).map(t => t.trim().replace(/\s+/g, " ")).filter(t => t !== "")
-        return terms.map((t, i) => ({ text: typed[i] || t.join(" "), count: hs.filter(h => termMatches(t, h)).length }))
+        var typed = Search.typed(query)
+        return terms.map((t, i) => ({ text: typed[i] || t.join(" "), count: hs.filter(h => Search.termMatches(t, h)).length }))
     }
     onOnlyTermChanged: if (!AppInfo.mock) reload()
     function reload() { nodes.setProfiles(shownProfiles(), Session.selectedNode); nodes.setSpeeds(Object.values(Session.speeds)) }
@@ -101,15 +116,17 @@ Item {
     // (a file in the data folder, not the registry), until it is cleared.
     Loader {
         id: kept
-        active: Session.dataDir !== "" && !AppInfo.mock
+        active: Session.uiStateFile !== ""
         sourceComponent: Component {
             Settings {
-                location: "file:///" + Session.dataDir.replace(/\\/g, "/") + "/ui.ini"
+                location: "file:///" + Session.uiStateFile
                 category: "nodes"
                 property string queries: "{}"
+                // the widths of the list's columns that were changed, {"server":180,…} (see colWidths)
+                property string columns: ""
             }
         }
-        onLoaded: root.takeQuery()
+        onLoaded: { root.takeQuery(); root.takeColumns() }
     }
     function savedQueries() { try { return kept.item ? JSON.parse(kept.item.queries) || {} : {} } catch (e) { return {} } }
     property bool taking: false
@@ -177,7 +194,7 @@ Item {
             clip: true
             spacing: 2
             boundsBehavior: Flickable.StopAtBounds
-            model: AppInfo.mock ? [{ id: 1, name: I18n.t("示例订阅"), url: "x", updatedAt: 0 }, { id: 2, name: I18n.t("手动添加"), url: "" }] : Session.groupList
+            model: AppInfo.mock ? root.sampleGroups : Session.groupList
             Rectangle {
                 readonly property bool on: root.groupFrom >= 0 && root.groupTo >= 0
                 opacity: on ? 1 : 0
@@ -221,11 +238,14 @@ Item {
                 Mark { shown: group.active }
                 NextboxIcon { id: gi; x: 12; anchors.verticalCenter: parent.verticalCenter; name: group.modelData.url ? "rss" : "folder"; size: 16; color: group.active ? Theme.accent : Theme.text2; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 NextboxText {
+                    id: groupLabel
                     anchors { left: gi.right; leftMargin: 10; right: tail.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                     text: AppInfo.mock ? group.modelData.name : Session.groupName(group.modelData)
                     color: group.active ? Theme.accent : Theme.text2
                     font.weight: group.active ? Theme.semiBold : Font.Medium
                     Behavior on color { ColorAnimation { duration: Motion.fast } }
+                    // a long name is cut short: the whole of it while the pointer rests on it
+                    HoverHandler { onHoveredChanged: groupTip.rest(groupLabel, hovered) }
                 }
                 // what its last update left out, then how many nodes it has
                 Row {
@@ -245,6 +265,7 @@ Item {
                 }
             }
         }
+        NextboxTip { id: groupTip }
         // 分组代理, under the groups
         Item {
             id: policyEntry
@@ -532,7 +553,51 @@ Item {
         along: ""; slide: 8; grow: Motion.arrive; wait: Motion.handover
         shown: root.view === "policies"
         anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 20; rightMargin: 10; topMargin: 18; bottomMargin: 8 }
-        PolicyPanel { id: policyPanel; anchors.fill: parent }
+        // (made when this tab is first opened, and kept: most runs never open it)
+        Loader { id: policyLoader; anchors.fill: parent; active: root.view === "policies" || root.policiesMade; onLoaded: root.policiesMade = true; sourceComponent: PolicyPanel {} }
+    }
+
+    // ---- The widths of the list's columns. Every column but the name has a
+    // divider at its left edge, between the headings: dragging it changes that
+    // column's width, and the name, which takes what is left, gives or takes
+    // the difference (so the divider stays under the pointer and the columns
+    // further right stay where they are). A double click on it makes the column
+    // as wide as what the rows on screen show in it. Only widths that were
+    // changed are kept ({ type, trans, server, lat, speed }, in ui.ini); the
+    // others are the usual ones (see `main`).
+    property var colWidths: ({})
+    function takeColumns() {
+        var c = {}
+        try { var saved = kept.item && kept.item.columns ? JSON.parse(kept.item.columns) : {}; ["type", "trans", "server", "lat", "speed"].forEach(function (k) { var w = Number(saved[k]); if (w >= 40 && w <= 2000) c[k] = Math.round(w) }) } catch (e) {}
+        colWidths = c
+    }
+    function keepColumns() { if (kept.item) kept.item.columns = Object.keys(colWidths).length ? JSON.stringify(colWidths) : "" }
+    function setColumn(col, width) { var c = Object.assign({}, colWidths); c[col] = Math.round(width); colWidths = c }
+    function resetColumns() { colWidths = ({}); keepColumns() }
+    // the divider that is being dragged, or has the pointer on it
+    property string colGrip: ""
+    property string colGripLast: ""
+    onColGripChanged: if (colGrip !== "") colGripLast = colGrip
+    property string colDragged: ""
+    property real colFrom: 0
+    property real colMost: 0
+    // (from the first change on the server column has a width of its own too: until then it
+    // shares what is left with the name, and would move with every change)
+    function pinServer() { if (!colWidths.server) setColumn("server", main.serverW) }
+    function colStart(col) { pinServer(); colDragged = col; colFrom = main.widthOf(col); colMost = colFrom + Math.max(0, main.nameW - main.nameLeast) }
+    // (to the left makes it wider)
+    function colDrag(dx) { if (colDragged !== "") setColumn(colDragged, Math.max(main.least[colDragged], Math.min(colMost, colFrom - dx))) }
+    function colEnd() { if (colDragged === "") return; colDragged = ""; keepColumns() }
+    // as wide as its content in the rows on screen and its heading need
+    function colFit(col) {
+        pinServer()
+        var want = main.headNeeds(col)
+        var first = Math.max(0, list.indexAt(10, list.contentY + 1)), last = list.indexAt(10, list.contentY + list.height - 2)
+        if (last < 0) last = nodes.count - 1
+        for (var i = first; i <= last; i++) { var it = list.itemAtIndex(i); if (it) want = Math.max(want, it.wants(col)) }
+        var now = main.widthOf(col)
+        setColumn(col, Math.max(main.least[col], Math.min(now + Math.max(0, main.nameW - main.nameLeast), Math.ceil(want))))
+        keepColumns()
     }
 
     // ------------------------------------------------------------ nodes
@@ -663,6 +728,11 @@ Item {
         id: sortMenu
         items: root.sortKeys.map(k => ({ label: k.label, icon: root.sortBy === k.key ? "check" : "sort", hint: root.sortBy === k.key ? I18n.t("再点一次关闭排序") : "", run: () => root.chooseSort(k.key) }))
     }
+    // on the headings of the list: the order, and the columns' widths as they were
+    NextboxMenu {
+        id: headMenu
+        items: sortMenu.items.concat([{ separator: true }, { label: I18n.t("恢复默认列宽"), icon: "refresh", disabled: Object.keys(root.colWidths).length === 0, run: () => root.resetColumns() }])
+    }
     NextboxMenu {
         id: moreMenu
         items: [
@@ -693,11 +763,20 @@ Item {
         property string whyFull: ""
         // off while the view hands the row to another node
         property bool live: true
+        // (its tip is made when the pointer first rests on a failed test: one for each row was a popup for each row)
+        property bool tipMade: false
+        // in the list: the room the figure of the latency has, at whose right edge it ends, so
+        // that the tag before it stands at the same place in every row (0: as wide as it is)
+        property real slot: 0
+        // what the latency and what the speed need, for a column made to fit them
+        readonly property real latencyNeeds: (kindTag.visible ? kindTag.width + 5 : 0) + Math.max(slot, Math.ceil(figure.implicitWidth))
+        readonly property real speedNeeds: Math.ceil(speedText.implicitWidth)
         spacing: 1
         Row {
             visible: showLatency
             spacing: 5
             Rectangle {
+                id: kindTag
                 visible: latency !== 0 && kind !== "" && busy !== 1 && busy !== 3
                 anchors.verticalCenter: parent.verticalCenter
                 width: kindText.implicitWidth + 8; height: 14; radius: 4
@@ -706,20 +785,24 @@ Item {
                 NextboxText { id: kindText; anchors.centerIn: parent; text: kind; color: Theme.text3; font.pixelSize: 9; font.weight: Font.Bold; font.family: Theme.mono }
             }
             NextboxSwapText {
+                id: figure
                 live: result.live
                 value: busy === 1 ? I18n.t("测试中") : busy === 3 ? I18n.t("等待中") : latency > 0 ? latency + " ms" : latency < 0 ? (note === I18n.t("解析失败") ? note : I18n.t("超时")) : I18n.t("未测试")
                 tone: busy === 1 ? Theme.accent : busy === 3 ? Theme.text3 : Theme.latencyColor(latency)
                 font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: latency !== 0 && busy !== 3 ? Font.Bold : Font.Normal
+                width: Math.max(result.slot, Math.ceil(implicitWidth))
+                horizontalAlignment: Text.AlignRight
             }
         }
         NextboxSwapText {
+            id: speedText
             live: result.live
             visible: showSpeed && value !== ""
             value: busy === 4 ? I18n.t("等待中") : busy === 2 && speed <= 0 ? I18n.t("测速中") : speed > 0 ? (showLatency ? "↓ " : "") + Format.speed(speed) : speed < 0 ? (why !== "" ? why : I18n.t("失败")) : showLatency ? "" : "—"
             tone: busy === 2 ? Theme.accent : speed < 0 ? Theme.bad : busy === 4 ? Theme.text3 : Theme.text2
             font.family: Theme.monoFor(text); font.pixelSize: showLatency ? Theme.fsFaint : Theme.fsSmall; font.weight: speed > 0 ? Theme.semiBold : Font.Medium
-            HoverHandler { id: whyHover; enabled: speed < 0 && whyFull !== "" }
-            NextboxTip { visible: whyHover.hovered; text: whyFull }
+            HoverHandler { id: whyHover; enabled: speed < 0 && whyFull !== ""; onHoveredChanged: if (hovered) result.tipMade = true }
+            Loader { anchors.fill: parent; active: result.tipMade; sourceComponent: NextboxTip { visible: whyHover.hovered; text: result.whyFull } }
         }
     }
     // A button of the toolbar that is there in one state only (nodes chosen, a
@@ -761,18 +844,55 @@ Item {
         anchors.fill: parent
         readonly property bool narrow: list.width < 700
         readonly property real nameX: 44
-        readonly property real typeW: 108
-        readonly property real transW: narrow ? 0 : 96
-        readonly property real latW: 88
-        readonly property real speedW: 92
-        readonly property real flex: Math.max(200, list.width - nameX - typeW - transW - latW - speedW)
-        readonly property real nameW: Math.round(flex * 0.54)
+        // ---- the columns. Each is as wide as the user made it (root.colWidths) or
+        // as usual: 协议 108, 传输 96 (none in a narrow window), 延迟 what its two
+        // slots need, 速度 92, and of what is left 54 % for the name and the rest
+        // for the server. With a server column of a set width the name takes all
+        // that is left. In a window too narrow for that the server column gives
+        // way first, then the others, each down to its least (`fitted`).
+        readonly property real nameLeast: 110
+        readonly property var least: ({ type: 64, trans: 56, server: 84, lat: latNeed, speed: 72 })
+        // 延迟: the small tag of how it was measured and the figure have a slot each, so
+        // the tags stand in one line under each other and the figures end at one edge
+        readonly property real latSlot: Math.ceil(Math.max(latFigure.implicitWidth, latWordA.implicitWidth, latWordB.implicitWidth))
+        readonly property real latTag: Math.ceil(latTagText.implicitWidth) + 8
+        readonly property real latNeed: latTag + 5 + latSlot + 12
+        readonly property var fitted: {
+            var c = root.colWidths
+            var w = { type: c.type || 108, trans: narrow ? 0 : c.trans || 96, lat: c.lat || Math.max(88, latNeed), speed: c.speed || 92 }
+            var flex = Math.max(200, list.width - nameX - w.type - w.trans - w.lat - w.speed)
+            w.server = c.server ? c.server : flex - Math.round(flex * 0.54)
+            var short = nameLeast - (flex - w.server)
+            var order = ["server", "trans", "type", "speed", "lat"]
+            for (var i = 0; i < order.length && short > 0; i++) {
+                var k = order[i], give = Math.min(short, Math.max(0, w[k] - (k === "trans" && narrow ? 0 : least[k])))
+                w[k] -= give; short -= give
+            }
+            return w
+        }
+        function widthOf(col) { return fitted[col] }
+        readonly property real typeW: fitted.type
+        readonly property real transW: fitted.trans
+        readonly property real serverW: fitted.server
+        readonly property real latW: fitted.lat
+        readonly property real speedW: fitted.speed
+        readonly property real nameW: Math.max(60, list.width - nameX - typeW - transW - serverW - latW - speedW)
         readonly property real typeX: nameX + nameW
         readonly property real transX: typeX + typeW
         readonly property real serverX: transX + transW
-        readonly property real serverW: flex - nameW
         readonly property real latX: serverX + serverW
         readonly property real speedX: latX + latW
+        // Where each column's cell begins: its divider, in the middle of the room between
+        // two columns' contents. What is centred in a column is centred between two of these.
+        readonly property var edge: ({ name: nameX - 7, type: typeX - 6, trans: transX - 6, server: serverX - 6, lat: latX - 6, speed: speedX - 6, end: speedX + speedW - 10 })
+        readonly property var after: ({ name: "type", type: narrow ? "server" : "trans", trans: "server", server: "lat", lat: "speed", speed: "end" })
+        function mid(col) { return (edge[col] + edge[after[col]]) / 2 }
+        // what a heading needs: its text, the mark of the order beside it, and the room between columns
+        function headNeeds(col) { for (var i = 0; i < headCells.count; i++) { var h = headCells.itemAt(i); if (h && h.modelData === col) return h.needs } return 0 }
+        NextboxText { id: latFigure; visible: false; text: "9999 ms"; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+        NextboxText { id: latWordA; visible: false; text: I18n.t("超时"); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+        NextboxText { id: latWordB; visible: false; text: I18n.t("解析失败"); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+        NextboxText { id: latTagText; visible: false; text: "URL"; font.pixelSize: 9; font.weight: Font.Bold; font.family: Theme.mono }
         // with little room the buttons keep their icons only
         readonly property bool tight: width < 750 || (root.picked && width < 900)
 
@@ -804,8 +924,13 @@ Item {
                 spacing: 8
                 NextboxTextField {
                     id: search
-                    width: Math.max(110, Math.min(170, bar.width - barTitle.width - tools.rest - 24))
-                    placeholder: I18n.t("搜索节点")
+                    width: Math.max(110, Math.min(260, bar.width - barTitle.width - tools.rest - 24))
+                    // Empty, it says how several words are searched for (Search.js): the longest
+                    // of these that the field has room for (it gives way to the buttons).
+                    readonly property var hints: [I18n.t("搜索节点；多个词用逗号隔开，如 JP,SG"), I18n.t("搜索，逗号隔开多个词"), I18n.t("搜索节点")]
+                    placeholder: hintLong.implicitWidth + 22 <= width ? hints[0] : hintShort.implicitWidth + 22 <= width ? hints[1] : hints[2]
+                    NextboxText { id: hintLong; visible: false; text: search.hints[0] }
+                    NextboxText { id: hintShort; visible: false; text: search.hints[1] }
                     onEdited: t => root.query = t
                     // kept until cleared: said, with the way to clear it
                     NextboxPressable {
@@ -999,30 +1124,84 @@ Item {
                 TapHandler { onTapped: { if (parent.all) nodes.clearChecked(); else nodes.checkAll() } }
             }
             Repeater {
-                // each heading starts, or for figures ends, where its column's content does
-                model: [{ key: "name", label: I18n.t("名称"), x: main.nameX - 1, w: main.nameW - 12, mid: false, show: true }, { key: "type", label: I18n.t("协议"), x: main.typeX - 1, w: main.typeW - 12, mid: false, show: true },
-                        { key: "", label: I18n.t("传输"), x: main.transX - 1, w: main.transW - 12, mid: false, show: !main.narrow },
-                        { key: "", label: I18n.t("服务器"), x: main.serverX - 1, w: main.serverW - 12, mid: false, show: true },
-                        { key: "latency", label: I18n.t("延迟"), x: main.latX - 1, w: main.latW - 12, mid: true, show: true },
-                        { key: root.sortKeys.some(k => k.key === "speed") ? "speed" : "", label: I18n.t("速度"), x: main.speedX - 1, w: main.speedW - 16, mid: true, show: true }]
+                id: headCells
+                // Each heading stands as its column's content does: the name and the server
+                // at the left, 协议 and 传输 in the middle, the figures at the right.
+                // (The columns by name, their places looked up: a model of the places
+                // themselves would make the headings anew with every step of a drag.)
+                model: ["name", "type", "trans", "server", "lat", "speed"]
                 Item {
                     id: col
-                    required property var modelData
-                    visible: modelData.show
-                    x: modelData.x; width: Math.max(0, modelData.w); height: head.height
-                    Row {
-                        x: col.modelData.mid ? parent.width - width : 0
-                        layoutDirection: col.modelData.mid ? Qt.RightToLeft : Qt.LeftToRight
+                    required property string modelData
+                    readonly property string key: modelData === "name" || modelData === "type" ? modelData : modelData === "lat" ? "latency" : modelData === "speed" && root.sortKeys.some(k => k.key === "speed") ? "speed" : ""
+                    readonly property string side: modelData === "type" || modelData === "trans" ? "mid" : modelData === "lat" || modelData === "speed" ? "right" : "left"
+                    readonly property bool sorted: key !== "" && root.sortBy === key
+                    readonly property bool marked: key !== "" && (colHover.hovered || sorted)
+                    readonly property real needs: Math.ceil(colLabel.implicitWidth) + (key !== "" ? 16 : 0) + 12
+                    visible: modelData !== "trans" || !main.narrow
+                    x: main.edge[modelData] + 6; width: Math.max(0, main.edge[main.after[modelData]] - main.edge[modelData] - 12); height: head.height
+                    NextboxText {
+                        id: colLabel
+                        // (the mark of the order comes beside the text, which stays where it is)
+                        width: Math.min(Math.ceil(implicitWidth), Math.max(0, col.width - (col.key !== "" && col.side !== "mid" ? 16 : 0)))
+                        x: col.side === "mid" ? (col.width - width) / 2 : col.side === "right" ? col.width - width : 0
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-                        NextboxText { text: col.modelData.label; color: root.sortBy === col.modelData.key && col.modelData.key ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
-                        NextboxIcon { visible: !!col.modelData.key && (colHover.hovered || root.sortBy === col.modelData.key); anchors.verticalCenter: parent.verticalCenter; name: root.sortIcon(root.sortBy === col.modelData.key ? root.sortDir : ""); size: 12; color: root.sortBy === col.modelData.key ? Theme.accent : Theme.text3 }
+                        text: col.modelData === "name" ? I18n.t("名称") : col.modelData === "type" ? I18n.t("协议") : col.modelData === "trans" ? I18n.t("传输") : col.modelData === "server" ? I18n.t("服务器") : col.modelData === "lat" ? I18n.t("延迟") : I18n.t("速度")
+                        color: col.sorted ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold
                     }
-                    HoverHandler { id: colHover; enabled: !!col.modelData.key; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { enabled: !!col.modelData.key; onTapped: root.headerSort(col.modelData.key) }
-                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => sortMenu.openAt(col, ev.position.x, ev.position.y) }
+                    NextboxIcon {
+                        visible: col.marked
+                        x: col.side === "right" ? colLabel.x - 16 : colLabel.x + colLabel.width + 4
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: root.sortIcon(col.sorted ? root.sortDir : ""); size: 12; color: col.sorted ? Theme.accent : Theme.text3
+                    }
+                    HoverHandler { id: colHover; enabled: col.key !== ""; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { enabled: col.key !== ""; onTapped: root.headerSort(col.key) }
                 }
             }
+            // the order, and the widths as they were (a right click anywhere on the headings)
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => headMenu.openAt(head, ev.position.x, ev.position.y) }
+            // ---- the dividers: one at the left edge of every column but the name
+            Repeater {
+                model: ["type", "trans", "server", "lat", "speed"]
+                Item {
+                    id: grip
+                    required property string modelData
+                    readonly property bool on: root.colDragged === modelData || (root.colDragged === "" && gripHover.hovered)
+                    onOnChanged: { if (on) root.colGrip = modelData; else if (root.colGrip === modelData) root.colGrip = "" }
+                    visible: modelData !== "trans" || !main.narrow
+                    x: main.edge[modelData] - 5; width: 11; height: head.height
+                    z: 2
+                    Accessible.role: Accessible.Separator
+                    Accessible.name: I18n.t("调整列宽")
+                    Accessible.description: I18n.t("拖动改变列宽，双击按内容调整")
+                    Rectangle { x: 5; y: 11; width: 1; height: parent.height - 22; color: Theme.line }
+                    HoverHandler { id: gripHover; cursorShape: Qt.SplitHCursor }
+                    DragHandler {
+                        target: null
+                        yAxis.enabled: false
+                        dragThreshold: 1
+                        cursorShape: Qt.SplitHCursor
+                        onActiveChanged: { if (active) root.colStart(grip.modelData); else root.colEnd() }
+                        // (how far the pointer went in the window: the divider itself moves with it, so
+                        // measured from the divider the pointer would seem to stand still)
+                        onCentroidChanged: if (active) root.colDrag(centroid.scenePosition.x - centroid.scenePressPosition.x)
+                    }
+                    TapHandler { onDoubleTapped: root.colFit(grip.modelData) }
+                }
+            }
+        }
+        // the divider in hand, drawn down through the rows
+        Rectangle {
+            z: 15
+            readonly property bool on: root.colGrip !== "" && head.visible
+            // (it fades away where it was)
+            x: head.x + (root.colGripLast !== "" ? main.edge[root.colGripLast] : 0); y: head.y
+            width: 1; height: table.height
+            color: Theme.accent
+            opacity: on ? (root.colDragged !== "" ? 1 : 0.55) : 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
 
         ListView {
@@ -1035,7 +1214,10 @@ Item {
             transform: Translate { y: 10 * root.gridShown }
             anchors { left: parent.left; right: parent.right; top: head.bottom; bottom: parent.bottom; leftMargin: 1; rightMargin: 1; bottomMargin: 6 }
             clip: true
-            model: nodes
+            readonly property bool wanted: root.gridShown < 1
+            model: wanted ? nodes : null
+            onWantedChanged: if (wanted) Qt.callLater(function () { list.contentY = Math.max(0, Math.min(root.listAt, list.contentHeight - list.height)) })
+            onContentYChanged: if (wanted && count > 0) root.listAt = contentY
             spacing: 0
             boundsBehavior: Flickable.StopAtBounds
             cacheBuffer: 240
@@ -1128,48 +1310,57 @@ Item {
                     Row {
                         x: main.nameX; width: main.nameW - 12; height: parent.height
                         spacing: 8
-                        clip: true
+                        // (its texts are cut to the room they have: nothing to clip unless the column is narrower than the flag)
+                        clip: width < flag.width + 8
                         NextboxFlag { id: flag; anchors.verticalCenter: parent.verticalCenter; code: row.country; size: 16 }
                         NextboxText {
+                            id: rowName
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.min(implicitWidth, parent.width - flag.width - 8 - (used.visible ? used.implicitWidth + 8 : 0))
                             text: row.name
                             color: row.on ? Theme.accent : Theme.text
                             Behavior on color { enabled: row.live; ColorAnimation { duration: Motion.fast } }
                             font.weight: Font.Bold
+                            // (cut short, the whole of it shows while the pointer rests on it: one tip for the list)
+                            HoverHandler { onHoveredChanged: listTip.rest(rowName, hovered) }
                         }
                         NextboxText { id: used; visible: row.traffic > 0 && main.nameW >= 240; anchors.verticalCenter: parent.verticalCenter; text: Format.bytes(row.traffic); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                     }
-                    // ---- protocol
-                    Kind { x: main.typeX; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, main.typeW - 12); special: row.special; type: row.type }
-                    // ---- what it adds to the protocol: a column of its own while the window has the room
+                    // ---- protocol, in the middle of its column
+                    Kind { id: rowKind; x: Math.round(main.mid("type") - width / 2); anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, main.typeW - 12); special: row.special; type: row.type }
+                    // ---- what it adds to the protocol: a column of its own while the window has the room; in the middle too
                     Item {
                         visible: !main.narrow && row.special !== 1 && row.special !== 3
                         x: main.transX; width: main.transW - 12; height: parent.height
-                        clip: true
-                        Chip { visible: row.transport !== ""; anchors.verticalCenter: parent.verticalCenter; text: row.transport }
-                        NextboxText { visible: row.transport === ""; anchors.verticalCenter: parent.verticalCenter; text: "—"; color: Theme.text3 }
+                        clip: rowChip.visible && rowChip.implicitWidth > width
+                        Chip { id: rowChip; visible: row.transport !== ""; x: Math.round(Math.max(0, (parent.width - width) / 2)); anchors.verticalCenter: parent.verticalCenter; text: row.transport }
+                        NextboxText { visible: row.transport === ""; anchors.centerIn: parent; text: "—"; color: Theme.text3 }
                     }
                     // ---- server: what it adds to the protocol, its adapter, the address; a chain shows its hops
                     NextboxText {
+                        id: rowRoute
                         visible: row.special === 1 || row.special === 3
                         x: main.narrow ? main.serverX : main.transX; width: main.serverX + main.serverW - 12 - x; anchors.verticalCenter: parent.verticalCenter
                         text: row.route
                         color: row.special === 3 ? Theme.bad : Theme.text2
                         font.pixelSize: Theme.fsSmall
+                        HoverHandler { onHoveredChanged: listTip.rest(rowRoute, hovered) }
                     }
                     Row {
                         visible: row.special !== 1 && row.special !== 3
                         x: main.serverX; width: main.serverW - 12; height: parent.height
                         spacing: 6
-                        clip: true
+                        // (the address is cut to the room that is left: clipped only where even 30 px of it do not fit)
+                        clip: (nicChip.visible ? nicChip.width + 6 : 0) + 30 + (copyHost.visible ? 28 : 0) > width
                         Chip { id: nicChip; visible: row.nic !== ""; anchors.verticalCenter: parent.verticalCenter; text: row.nic; icon: "ethernet"; Accessible.name: I18n.tf("从网卡 {0} 连接", row.nic) }
                         NextboxText {
+                            id: rowServer
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.max(30, parent.width - (nicChip.visible ? nicChip.width + 6 : 0) - (copyHost.visible ? 28 : 0))
                             text: row.server
                             color: Theme.text3
                             font.family: Theme.mono; font.pixelSize: Theme.fsSmall
+                            HoverHandler { onHoveredChanged: listTip.rest(rowServer, hovered) }
                         }
                         NextboxPressable {
                             id: copyHost
@@ -1200,12 +1391,15 @@ Item {
                     }
                     // ---- latency and download speed
                     Result {
+                        id: rowLatency
                         live: row.live
                         x: main.latX + main.latW - 12 - width; anchors.verticalCenter: parent.verticalCenter
                         showSpeed: false
+                        slot: main.latSlot
                         latency: row.latency; kind: row.kind; note: row.note; speed: row.speed; busy: row.busy
                     }
                     Result {
+                        id: rowSpeed
                         live: row.live
                         x: main.speedX + main.speedW - 16 - width; anchors.verticalCenter: parent.verticalCenter
                         showLatency: false
@@ -1214,6 +1408,16 @@ Item {
                     }
                 }
                 // (what can be done with a node is in its menu: a right click on the row)
+                // What this row shows in a column needs so much room (asked when a column is made to fit, never else).
+                function wants(col) {
+                    var chain = row.special === 1 || row.special === 3
+                    if (col === "type") return Math.ceil(rowKind.implicitWidth) + 12
+                    if (col === "trans") return chain ? 0 : (row.transport !== "" ? Math.ceil(rowChip.implicitWidth) : 0) + 12
+                    if (col === "server") return chain ? 0 : (row.nic !== "" ? nicChip.width + 6 : 0) + Math.ceil(rowServer.implicitWidth) + (row.host !== "" ? 28 : 0) + 12
+                    if (col === "lat") return rowLatency.latencyNeeds + 12
+                    if (col === "speed") return rowSpeed.speedNeeds + 16
+                    return 0
+                }
             }
 
             // the gap a lifted row leaves, where it would land
@@ -1231,6 +1435,8 @@ Item {
             NumberAnimation { id: flick; target: list; property: "contentY"; from: 0; to: 30000; duration: 3000; easing.type: Easing.InOutSine }
         }
         Lift { anchors.fill: list; view: list; visible: list.visible; can: root.canDrag; onLifted: (x, y) => root.lift(false, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
+        // the whole of a name, a server or a chain's route that its column cut short (not while a row is dragged)
+        NextboxTip { id: listTip; quiet: root.dragFrom >= 0 || root.lifting }
         Lifted {
             visible: root.dragFrom >= 0 && !root.dragGrid
             z: 20
@@ -1250,7 +1456,10 @@ Item {
             transform: Translate { y: 10 * (1 - root.gridShown) }
             anchors { left: parent.left; right: parent.right; top: tasks.bottom; topMargin: Math.max(0, 6 - tasks.height * 0.75); bottom: parent.bottom }
             clip: true
-            model: nodes
+            readonly property bool wanted: root.gridShown > 0
+            model: wanted ? nodes : null
+            onWantedChanged: if (wanted) Qt.callLater(function () { cards.contentY = Math.max(0, Math.min(root.cardsAt, cards.contentHeight - cards.height)) })
+            onContentYChanged: if (wanted && count > 0) root.cardsAt = contentY
             boundsBehavior: Flickable.StopAtBounds
             readonly property int columns: Math.max(2, Math.floor(width / 204))
             cellWidth: Math.floor((width - 4) / columns)
@@ -1335,18 +1544,24 @@ Item {
                         visible: opacity > 0
                         Behavior on opacity { enabled: cell.live; NumberAnimation { duration: Motion.fast } }
                     }
-                    NextboxText { x: 40; y: 10; width: parent.width - 52; text: cell.name; color: cell.on ? Theme.accent : Theme.text; font.weight: Font.Bold; Behavior on color { enabled: cell.live; ColorAnimation { duration: Motion.fast } } }
+                    NextboxText {
+                        id: cellName
+                        x: 40; y: 10; width: parent.width - 52; text: cell.name; color: cell.on ? Theme.accent : Theme.text; font.weight: Font.Bold; Behavior on color { enabled: cell.live; ColorAnimation { duration: Motion.fast } }
+                        HoverHandler { onHoveredChanged: cardTip.rest(cellName, hovered) }
+                    }
                     Row {
                         x: 12; y: 34; width: parent.width - 24; height: 20
                         spacing: 6
                         clip: true
                         Chip { id: ctr; visible: cell.transport !== "" && cell.special !== 1 && cell.special !== 3; anchors.verticalCenter: parent.verticalCenter; text: cell.transport }
                         NextboxText {
+                            id: cellServer
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - (ctr.visible ? ctr.width + 6 : 0)
                             text: cell.special === 1 || cell.special === 3 ? cell.route : cell.server
                             color: cell.special === 3 ? Theme.bad : Theme.text3
                             font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
+                            HoverHandler { onHoveredChanged: cardTip.rest(cellServer, hovered) }
                         }
                     }
                     Kind { x: 12; anchors { bottom: parent.bottom; bottomMargin: 10 } width: Math.min(implicitWidth, Math.max(40, parent.width - 30 - cellResult.width)); special: cell.special; type: cell.type }
@@ -1381,6 +1596,7 @@ Item {
             }
         }
         Lift { anchors.fill: cards; view: cards; visible: cards.visible; can: root.canDrag; onLifted: (x, y) => root.lift(true, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
+        NextboxTip { id: cardTip; quiet: root.dragFrom >= 0 || root.lifting }
         Lifted {
             visible: root.dragFrom >= 0 && root.dragGrid
             z: 20
@@ -1470,13 +1686,12 @@ Item {
         confirmEnabled: subUrl.text.trim() !== ""
         NextboxText { text: I18n.t("订阅地址"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: subUrl; width: parent.width; mono: true; placeholder: "https://…" }
-        NextboxText { text: I18n.t("名称（可不填，留空时使用订阅自带的名称）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxTextField { id: subName; width: parent.width }
+        NextboxText { text: I18n.t("名称（可不填）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxTextField { id: subName; width: parent.width; placeholder: I18n.t("留空则使用订阅自带的名称") }
         onConfirmed: {
             busy = true
             Session.tracked(Api.addSubscriptionAuto(subUrl.text.trim(), subName.text.trim())).then(function (r) {
                 busy = false
-                if (r.needName) { Session.notice(I18n.t("这个订阅没有自带名称，请填写名称后再添加"), "info"); subName.input.forceActiveFocus(); return }
                 close()
                 Session.notice(r.message || I18n.t("订阅已添加"), "success")
                 Session.nodesAdded()

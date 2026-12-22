@@ -33,6 +33,7 @@ function match(c) {
     case "private": return { text: t("局域网和本机地址"), tag: "" }
     case "excluded": return { text: t("TUN 排除网段"), tag: "" }
     case "dns": return { text: t("DNS 查询"), tag: "" }
+    case "probe": return { text: t("NextBox 的检测"), tag: "" }
     case "final": return { text: t("其余流量"), tag: "" }
     }
     return { text: String(c.rule || "").replace(/ => .*$/, "") || "—", tag: "" }

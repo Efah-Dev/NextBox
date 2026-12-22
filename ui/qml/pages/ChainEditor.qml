@@ -128,12 +128,15 @@ NextboxDialog {
         pickGroup = lastHop ? lastHop.groupId : Session.currentGroupId
         picking = true
     }
+    // for the probes: the picker with something typed into its search
+    function probeFind(text) { pickQuery = text; pickSearch.text = text }
     function inChain(id) { return hops.indexOf(id) >= 0 && hops[replaceAt] !== id }
     readonly property var candidates: {
-        var q = pickQuery.trim().toLowerCase()
+        // a search looks through every group, as on the node page (Search.js); without one, the nodes of the group shown
+        var terms = Search.terms(pickQuery)
         return all.filter(function (p) {
             if (p.type === "chain" || p.info || p.id === root.chainId) return false
-            if (q) return p.name.toLowerCase().indexOf(q) >= 0 || String(p.type).toLowerCase().indexOf(q) >= 0 || Places.name(p.flag || "", Session.language).toLowerCase().indexOf(q) >= 0
+            if (terms.length) return Search.matches(terms, Search.hay(p))
             return !root.pickGroup || p.groupId === root.pickGroup
         }).slice(0, 300)
     }

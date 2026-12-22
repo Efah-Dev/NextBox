@@ -14,10 +14,26 @@ qt_add_executable(NextBoxUi WIN32
     app/appinfo.h app/appinfo.cpp
     app/nodemodel.h app/nodemodel.cpp
     app/windowframe.h app/windowframe.cpp
+    app/windowplace.h app/windowplace.cpp
     app/trayicon.h app/trayicon.cpp
     app/coreclient.h app/coreclient.cpp
     app/perfrecorder.h app/perfrecorder.cpp
 )
+
+# Its icon in Explorer and Task Manager (app/icon.rc: the icon alone). Compiled
+# by a command of its own, from the file's folder and by its bare name: given
+# to the compiler as a source, windres is handed the target's include folders
+# and passes them on to the preprocessor unquoted, which fails as soon as the
+# project lies in a folder with a space in its name.
+add_custom_command(
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/icon.rc.o"
+    COMMAND "${CMAKE_RC_COMPILER}" -O coff -i icon.rc -o "${CMAKE_CURRENT_BINARY_DIR}/icon.rc.o"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/app"
+    DEPENDS app/icon.rc assets/icon.ico
+    VERBATIM
+)
+set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/icon.rc.o" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+target_sources(NextBoxUi PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/icon.rc.o")
 
 set_source_files_properties(
     qml/Theme.qml qml/Motion.qml qml/Mock.qml qml/Session.qml qml/Api.qml qml/I18n.qml
@@ -45,6 +61,8 @@ qt_add_qml_module(NextBoxUi
         qml/Palette.js
         qml/Data.js
         qml/Places.js
+        qml/Search.js
+        qml/RuleSets.js
         qml/Labels.js
         qml/Keyed.js
         qml/controls/NextboxText.qml
@@ -65,6 +83,7 @@ qt_add_qml_module(NextBoxUi
         qml/controls/NextboxMenu.qml
         qml/controls/NextboxSelect.qml
         qml/controls/NextboxDialog.qml
+        qml/controls/NextboxDashes.qml
         qml/controls/NextboxSettingRow.qml
         qml/controls/NextboxScroll.qml
         qml/controls/NextboxScrollBar.qml
@@ -85,6 +104,8 @@ qt_add_qml_module(NextBoxUi
         qml/shell/ReportDialog.qml
         qml/shell/StallDialog.qml
         qml/shell/SkippedDialog.qml
+        qml/shell/PrivacyDialog.qml
+        qml/shell/DedupedDialog.qml
         qml/pages/HomePage.qml
         qml/pages/HomeSide.qml
         qml/pages/ExitCard.qml
@@ -119,6 +140,8 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/TunExcludeBox.qml
         qml/pages/settings/RouteSection.qml
         qml/pages/settings/ProcessPicker.qml
+        qml/pages/settings/RuleSetPicker.qml
+        qml/pages/settings/RuleSetField.qml
         qml/pages/settings/DnsSection.qml
         qml/pages/settings/TestSection.qml
         qml/pages/settings/BackupSection.qml

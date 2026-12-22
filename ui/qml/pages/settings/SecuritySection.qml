@@ -108,7 +108,7 @@ Column {
                     }
                 }
             }
-            Row { visible: root.mode !== "" || root.wantPassword; width: parent.width; clip: true; spacing: 4; Repeater { model: Math.max(0, Math.ceil(root.width / 8)); Rectangle { width: 4; height: 1; color: Theme.line } } }
+            NextboxDashes { visible: root.mode !== "" || root.wantPassword; width: parent.width }
             NextboxSettingRow {
                 label: I18n.t("数据目录"); last: true
                 hint: Session.dataDir || I18n.t("节点、设置和备份都保存在这里")

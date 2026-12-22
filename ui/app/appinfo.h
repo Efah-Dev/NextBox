@@ -100,6 +100,9 @@ public:
     Q_INVOKABLE QString summary() const;
     // hidden to the tray: give back what can be made again
     Q_INVOKABLE void trim();
+    // trim() half a second from now, when the window has gone. Counted here: a QML
+    // Timer stands still while no window is shown, and the memory was never given back.
+    Q_INVOKABLE void trimSoon();
     // the window went to the background: the memory it does not touch goes back to the system
     Q_INVOKABLE void rest();
     // rest() a few seconds from now, unless the window comes back first
@@ -121,6 +124,7 @@ private:
 
     QQuickWindow *m_window = nullptr;
     class QTimer *m_restTimer = nullptr;
+    class QTimer *m_trimTimer = nullptr;
     QElapsedTimer m_clock;
     QMutex m_frameMutex;
     double m_refresh = 60;

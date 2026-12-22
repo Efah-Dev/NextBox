@@ -1,4 +1,5 @@
 #include "appinfo.h"
+#include "windowplace.h"
 #include <QFile>
 
 #include <QClipboard>
@@ -169,6 +170,17 @@ void AppInfo::trim()
     SetProcessWorkingSetSize(GetCurrentProcess(), SIZE_T(-1), SIZE_T(-1));
 }
 
+void AppInfo::trimSoon()
+{
+    if (!m_trimTimer) {
+        m_trimTimer = new QTimer(this);
+        m_trimTimer->setSingleShot(true);
+        m_trimTimer->setInterval(500);
+        connect(m_trimTimer, &QTimer::timeout, this, &AppInfo::trim);
+    }
+    m_trimTimer->start();
+}
+
 void AppInfo::restSoon(bool on)
 {
     if (!m_restTimer) {
@@ -313,6 +325,8 @@ void AppInfo::reopen(const QStringList &args)
     // the new one waits for this one to be gone (one interface per user)
     QStringList all{QStringLiteral("--after"), QString::number(QCoreApplication::applicationPid())};
     all += args;
+    // the new one opens where this one is
+    WindowPlace::instance()->save();
     if (QProcess::startDetached(QCoreApplication::applicationFilePath(), all, m_installDir.isEmpty() ? QDir::currentPath() : m_installDir))
         // exit, not quit: quit asks the windows to close first, and the main window answers
         // a close by staying in the tray (关闭窗口时留在托盘), which calls the quit off

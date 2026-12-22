@@ -39,6 +39,7 @@ QtObject {
     readonly property bool xNoGlow: xp.indexOf("--x-noglow") >= 0
     readonly property bool xNoShadow: xp.indexOf("--x-noshadow") >= 0
     readonly property bool xNoCurve: xp.indexOf("--x-nocurve") >= 0
+    readonly property bool xNoWarm: xp.indexOf("--x-nowarm") >= 0      // measuring: a page alone, the others are not made in the background
     readonly property bool seeThrough: mica && !hasBackground && WindowFrame.micaSupported
     readonly property var pal: Palette.palette(dark, dark ? darkLevel : lightLevel)
 

@@ -1,4 +1,5 @@
 import QtQuick
+import QtCore
 import QtQuick.Shapes
 import QtQuick.Effects
 import NextBox
@@ -42,10 +43,17 @@ Window {
     // The window appears with its first page drawn from real data, not empty
     // and then filling in: it stays hidden until the core has answered (or a
     // few seconds have passed, when it shows why it cannot).
-    visible: AppInfo.mock
+    // The window opens where it was, as large as it was, and maximised if it was
+    // (its place is kept by WindowPlace, see main.cpp, which hands over startMaximized).
+    property bool startMaximized: false
+    // maximised when it was last on screen: hidden to the tray or minimised, it comes back so
+    property bool wasMax: startMaximized
+    onVisibilityChanged: { if (win.visibility === Window.Maximized) wasMax = true; else if (win.visibility === Window.Windowed) wasMax = false; Session.windowMinimized = win.visibility === Window.Minimized }
+    function showAsWas() { if (wasMax) showMaximized(); else show() }
+    visible: AppInfo.mock && !startMaximized
     property bool revealed: AppInfo.mock
     property string startTrayMenu: ""
-    function reveal() { if (revealed) return; revealed = true; show() }
+    function reveal() { if (revealed) return; revealed = true; showAsWas() }
     // The state has arrived: the window appears, with its pages. Started for the
     // tray menu alone (--tray-menu=x,y, by the core when no interface ran), the
     // menu opens at that point instead and the window stays away until asked for.
@@ -88,19 +96,18 @@ Window {
         if (AppInfo.mock || Session.settings.closeToTray !== false) toTray()
         else Session.quit()
     }
-    Component.onCompleted: { if (startSection !== "") Session.settingsSection = startSection; if (AppInfo.mock && Qt.application.arguments.indexOf("--en") >= 0) I18n.language = "en"; for (var i = 0; i < Qt.application.arguments.length; i++) if (Qt.application.arguments[i].indexOf("--tray-menu=") === 0) startTrayMenu = Qt.application.arguments[i].slice(12); if (startDark || AppInfo.mock) Theme.dark = startDark; win.applyMica(); if (Qt.application.arguments.indexOf("--x-solid") >= 0) Theme.glassOn = false; Qt.callLater(win.begin); if (Qt.application.arguments.indexOf("--mica") >= 0) Theme.mica = true; applyMica(); if (startOffline && AppInfo.mock) { Mock.running = false; Session.syncMock() } }
+    Component.onCompleted: { if (AppInfo.mock && startMaximized) showMaximized(); if (startSection !== "") Session.settingsSection = startSection; if (AppInfo.mock && Qt.application.arguments.indexOf("--en") >= 0) I18n.language = "en"; for (var i = 0; i < Qt.application.arguments.length; i++) if (Qt.application.arguments[i].indexOf("--tray-menu=") === 0) startTrayMenu = Qt.application.arguments[i].slice(12); if (startDark || AppInfo.mock) Theme.dark = startDark; win.applyMica(); if (Qt.application.arguments.indexOf("--x-solid") >= 0) Theme.glassOn = false; Qt.callLater(win.begin); if (Qt.application.arguments.indexOf("--mica") >= 0) Theme.mica = true; applyMica(); if (startOffline && AppInfo.mock) { Mock.running = false; Session.syncMock() } }
     // Closing to the tray keeps the process and lets everything else go: the
     // pages, and with them the scene graph and the graphics resources
     // (persistentSceneGraph and persistentGraphics are off, see main.cpp).
-    function toTray() { Session.windowVisible = false; stack.suspended = true; hide(); trimTimer.restart() }
-    property Timer trimTimer: Timer { interval: 500; onTriggered: AppInfo.trim() }
+    function toTray() { Session.windowVisible = false; stack.suspended = true; hide(); AppInfo.trimSoon() }
     // In the background (another window has the focus, or this one is
     // minimised) for a few seconds: the memory left over from starting up and
     // from pages no longer shown goes back to the system (AppInfo.rest). The
     // wait is counted in C++: a QML Timer stands still while the window is minimised.
     readonly property bool inBackground: visible && (!active || visibility === Window.Minimized)
     onInBackgroundChanged: AppInfo.restSoon(inBackground)
-    function fromTray() { Session.windowVisible = true; stack.suspended = !AppInfo.mock && !Session.ready; revealed = true; show(); raise(); requestActivate() }
+    function fromTray() { Session.windowVisible = true; stack.suspended = !AppInfo.mock && !Session.ready; revealed = true; showAsWas(); raise(); requestActivate() }
     // --probe-act: what a click would do, for the probes
     function probeAct(what) {
         // film:<action>: the action five times slower, while the probe takes stills of it
@@ -113,6 +120,8 @@ Window {
         else if (what === "mode-global") { Session.setRouteMode("global"); Session.settingsSection = "route"; win.page = "settings" }
         else if (what === "policy-home") { Session.policies = [{ id: 7, name: "新加坡 手选", mode: "select", selected: 2, now: 0, pinned: 0, nodes: [{ id: 2, name: "示例节点 新加坡 02", latency: 61 }, { id: 3, name: "示例节点 新加坡 03", latency: 88 }] }]; Session.selectedPolicy = 7 }
         else if (what === "rescale") { AppInfo.wantUiScale(125); reopenHere() }
+        // to the tray and back (a maximised window comes back maximised)
+        else if (what === "trayround") { toTray(); later.run(function () { win.fromTray() }, 1500) }
         else if (what === "stall-now") Session.stall = { now: { id: "20261220-211408", start: Session.now / 1000 - 18, end: 0, seconds: 18, dur: "", verdict: "", label: "", text: "" } }
         else if (what === "stall-last") Session.stall = { last: Mock.stalls[1] }
         else if (what === "stall-core") Session.stall = { last: Mock.stalls[0] }
@@ -130,9 +139,21 @@ Window {
         else if (what === "updpill") { Session.updateInfo = { current: "3.0.0-beta.1", latest: "3.0.0-beta.2", url: "", notes: "" }; Session.updateState = { phase: "downloading", done: 31000000, total: 52000000, viaProxy: true } }
         else if (what === "nocore") { Session.coreFound = false; Session.corePath = "D:\\NextBox\\core\\sing-box.exe"; Session.logLines = ["12:00:01 WARN x", "12:00:02 ERROR y", "12:00:03 INFO z"] }
         else if (what === "country") countryDialog.open()
+        else if (what === "privacy") privacyDialog.open()
         else if (what === "clash") { clashDialog.name = "示例订阅"; clashDialog.info = { nodes: 86, preview: { groups: ["自动选择", "香港", "日本", "流媒体", "AI"], rules: 412, ruleTotal: 430, sets: 6, dns: 4, subDns: { resolver: "223.5.5.5", remote: "https://dns.example.com/dns-query" }, skipped: ["a", "b"] }, current: null }; clashDialog.opt = { groups: true, rules: false, dns: true, subDns: true, subRemote: false }; clashDialog.open() }
         else if (what === "kind") { kindDialog.url = "http://203.0.113.8:8080"; kindDialog.open() }
-        else if (what === "subname") { nameDialog.url = "https://example.com/sub"; subNewName.text = "example.com"; nameDialog.open() }
+        // duplicates an update left out: the message with 查看, and the list itself
+        else if (what === "deduped" || what === "toast-dedup") {
+            Session.deduped = { group: "示例订阅", groupId: 1, count: 6, items: [{ name: "香港 01 | 备用", same: "香港 01 IEPL" }, { name: "HK-01 (copy)", same: "香港 01 IEPL" }, { name: "日本 03 · 2 倍率", same: "日本 03" },
+                                                                             { name: "剩余流量：120.5 GB", same: "套餐到期：2027-03-13" }, { name: "SG 02", same: "新加坡 02" }, { name: "US-LA-01", same: "Los Angeles 01" }] }
+            if (what === "deduped") dedupedDialog.open()
+            else { toasts.offer("deduped", ""); toasts.show("“示例订阅”更新完成：86 个节点，去掉了 6 个重复的", "success") }
+        }
+        // the longest message an import gives
+        else if (what === "toast-import") toasts.show("已导入：分流规则、外观；更新了 2 个分组，新增 5 个节点、1 个分组代理", "success")
+        else if (what === "toast-unused") Session.applyUnused([{ name: "telegram", tag: "geosite-telegram", reason: "还没有下载到" }, { name: "流媒体", tag: "set-3", reason: "这个地址返回的是网页，不是规则文件。请找到文件的直接下载地址" }, { name: "zz", tag: "geoip-zz", reason: "没有这个 IP 归属地" }], true)
+        else if (what === "toast-unused1") Session.applyUnused([{ name: "telegram", tag: "geosite-telegram", reason: "它的文件没能下载下来，这一步暂时被跳过。" }], true)
+        else if (what === "duppolicies") { dupPolicyDialog.sets = [{ name: "日本 自动", count: 3, keep: 4, drop: [9, 14], used: true }, { name: "香港 下载最快", count: 2, keep: 5, drop: [10], used: false }, { name: "常用 手选", count: 2, keep: 6, drop: [11], used: true }]; dupPolicyDialog.open() }
         else if (what === "sortask") { sortDialog.ids = [1, 2, 3, 4, 5, 6, 7, 8]; sortDialog.open() }
         // the kinds of message there are: an offer, a success, a failure in one text, one the core explained (with 重试)
         else if (what === "toast") {
@@ -328,6 +349,29 @@ Window {
         function onStallWanted() { stallDialog.open() }
     }
     SkippedDialog { id: skippedDialog }
+    // ---- 隐私说明. Shown once: the first time a version that has it starts, to
+    // those who install NextBox and to those who update alike, which is whenever
+    // the note that it was read is missing. Over the window, once the window is
+    // there with its pages and nothing is locked; not from the tray. The note is
+    // the interface's own (config\ui.ini, [notices] privacy: the version it was
+    // read in), not a setting of the core. Read, however it was closed.
+    PrivacyDialog { id: privacyDialog; onClosed: if (notices.item && notices.item.privacy === "") notices.item.privacy = AppInfo.version }
+    Loader {
+        id: notices
+        active: Session.uiStateFile !== ""
+        sourceComponent: Component {
+            Settings {
+                location: "file:///" + Session.uiStateFile
+                category: "notices"
+                property string privacy: ""
+            }
+        }
+    }
+    readonly property bool privacyDue: !!notices.item && notices.item.privacy === "" && win.visible && win.revealed && Session.ready && !Session.locked && win.visibility !== Window.Minimized
+    onPrivacyDueChanged: if (privacyDue) privacyOffer.restart(); else privacyOffer.stop()
+    // (a moment after the window: it comes over a page that is there, not with it)
+    property Timer privacyOffer: Timer { interval: 700; onTriggered: if (win.privacyDue && !privacyDialog.visible) privacyDialog.open() }
+    Connections { target: Session; function onPrivacyWanted() { privacyDialog.open() } }
     // Ctrl+V on 启动 or 节点 imports what the clipboard holds: a subscription address or node links (a text field keeps its own paste)
     Shortcut { sequences: [StandardKey.Paste]; enabled: (win.page === "home" || win.page === "nodes") && !AppInfo.mock && !Session.locked; onActivated: Session.importClipboard(AppInfo.clipboardText()) }
     // 测延迟后的排序, asked before the first test of a whole group
@@ -352,9 +396,81 @@ Window {
         function onClashAsk() { clashDialog.look(Session.groupList.filter(g => g.url && !g.clash).map(g => g.id)) }
         function onCountryAsk() { if (!countryDialog.opened) { countryDialog.pick = Session.settings.countrySource === "server" ? "server" : "exit"; countryDialog.open() } }
         function onSubOrNode(url, text) { kindDialog.url = url; kindDialog.text = text; kindDialog.pick = "sub"; kindDialog.open() }
-        function onSubNameWanted(url, suggest) { nameDialog.url = url; subNewName.text = suggest; nameDialog.open(); subNewName.input.forceActiveFocus() }
+        function onDedupedOffer() { toasts.offer("deduped", I18n.tf("去掉了 {0} 个重复节点", Session.deduped ? Session.deduped.count : 0)) }
+        function onDedupedOpen() { dedupedDialog.open() }
+        // rule sets the connection went without: one message, with the two ways on
+        function onUnusedNotice() {
+            var l = Session.unusedSets
+            if (!l.length) return
+            toasts.push({ kind: "warn", title: l.length > 1 ? I18n.tf("规则集「{0}」等 {1} 个这次没有用上", l[0].name, l.length) : I18n.tf("规则集「{0}」这次没有用上", l[0].name),
+                          detail: l[0].reason || "", action: "sets-update", actionText: I18n.t("重新下载"), action2: "sets-open", action2Text: I18n.t("去看看") })
+        }
     }
-    Connections { target: toasts; function onActed(what) { if (what === "skipped") skippedDialog.open() } }
+    Connections {
+        target: toasts
+        function onActed(what) {
+            if (what === "skipped") skippedDialog.open()
+            else if (what === "deduped") dedupedDialog.open()
+            else if (what === "sets-open") { Session.settingsSection = "route"; win.page = "settings" }
+            else if (what === "sets-update" && !AppInfo.mock) Api.updateRuleSets().then(function (m) { Session.notice(m, "success") }, Session.fail)
+        }
+    }
+    DedupedDialog { id: dedupedDialog }
+    // ---- Policy groups of one name several times over (restoring a backup again
+    // used to make them): asked once, when the interface is ready and the privacy
+    // notice is not in the way. Whatever the answer, it is not asked again.
+    NextboxDialog {
+        id: dupPolicyDialog
+        property var sets: []
+        property bool answered: false
+        readonly property int dropCount: sets.reduce((n, d) => n + (d.drop ? d.drop.length : Math.max(0, d.count - 1)), 0)
+        function asked(then) {
+            answered = true
+            if (AppInfo.mock) { if (then) then(); return }
+            // (the note first, then the merge: the merge changes rules, which a note saved after it would put back)
+            Api.saveSettings(Object.assign({}, Session.settings, { dupPoliciesAsked: true })).then(function () { if (then) then() }, Session.fail)
+        }
+        width: 480
+        title: I18n.tf("发现 {0} 组同名的分组代理", sets.length)
+        confirmText: I18n.t("合并")
+        cancelText: I18n.t("暂不处理")
+        onOpened: answered = false
+        onConfirmed: {
+            close()
+            asked(function () {
+                if (AppInfo.mock) { Session.notice(I18n.tf("已合并，删除了 {0} 个分组代理", dupPolicyDialog.dropCount), "success"); return }
+                Api.mergeDuplicatePolicies().then(function (n) { Session.notice(I18n.tf("已合并，删除了 {0} 个分组代理", n), "success"); Session.loadPolicies() }, Session.fail)
+            })
+        }
+        onClosed: if (!answered) asked(null)
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.35; color: Theme.text2; text: I18n.t("多次恢复备份留下的。合并后每组只保留规则正在使用的那一个，其余删除。") }
+        Column {
+            width: parent.width
+            Repeater {
+                model: dupPolicyDialog.sets.slice(0, 8)
+                Item {
+                    id: dupRow
+                    required property var modelData
+                    width: parent.width; height: 30
+                    NextboxIcon { id: dupIcon; anchors.verticalCenter: parent.verticalCenter; name: "layers"; size: 15; color: Theme.text2 }
+                    NextboxText { anchors { left: dupIcon.right; leftMargin: 8; right: dupCount.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: dupRow.modelData.name; font.weight: Theme.semiBold }
+                    NextboxText { id: dupCount; anchors { right: parent.right; verticalCenter: parent.verticalCenter } text: I18n.tf("{0} 个同名", dupRow.modelData.count); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                }
+            }
+            NextboxText { visible: dupPolicyDialog.sets.length > 8; topPadding: 4; text: I18n.tf("……另有 {0} 组", dupPolicyDialog.sets.length - 8); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+        }
+    }
+    readonly property bool dupPoliciesDue: !AppInfo.mock && Session.ready && !Session.locked && win.visible && win.revealed && !Session.settings.dupPoliciesAsked && !privacyDue && !privacyDialog.visible
+    property bool dupPoliciesLooked: false
+    onDupPoliciesDueChanged: if (dupPoliciesDue && !dupPoliciesLooked) dupPolicyLook.restart(); else dupPolicyLook.stop()
+    property Timer dupPolicyLook: Timer {
+        interval: 1500
+        onTriggered: {
+            if (!win.dupPoliciesDue || win.dupPoliciesLooked) return
+            win.dupPoliciesLooked = true
+            Api.duplicatePolicies().then(function (l) { if (l && l.length && win.dupPoliciesDue) { dupPolicyDialog.sets = l; dupPolicyDialog.open() } }, function () {})
+        }
+    }
     // 节点前的地区旗帜: shown once, the first time nodes are added (设置 → 订阅与测试 changes it later)
     NextboxDialog {
         id: countryDialog
@@ -459,21 +575,6 @@ Window {
             options: [{ value: "sub", label: I18n.t("订阅地址"), hint: I18n.t("下载其中的节点，新建一个分组") }, { value: "node", label: I18n.t("HTTP 代理节点"), hint: I18n.t("作为一个节点加入当前分组") }]
             onChosen: v => kindDialog.pick = v
         }
-    }
-    // a subscription that names no group
-    NextboxDialog {
-        id: nameDialog
-        property string url
-        width: 420
-        title: I18n.t("添加订阅")
-        confirmText: I18n.t("添加")
-        confirmEnabled: subNewName.text.trim() !== ""
-        onConfirmed: {
-            busy = true
-            Session.tracked(Api.addSubscription(subNewName.text.trim(), url)).then(function (m) { nameDialog.busy = false; nameDialog.close(); Session.notice(m, "success"); Session.nodesAdded() }, function (e) { nameDialog.busy = false; Session.fail(e) })
-        }
-        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; text: I18n.t("订阅没有提供名称，请为它的分组起个名字。") }
-        NextboxTextField { id: subNewName; width: parent.width; placeholder: I18n.t("例如：机场 A") }
     }
     // Files and text dropped on the window are imported: node links, a
     // subscription, a Clash or sing-box config, a NextBox backup.

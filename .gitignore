@@ -6,6 +6,7 @@ release/
 
 # the icon and version of NextBox.exe, compiled from cmd/nextbox-core/app.rc by ui/build-core.sh
 /cmd/nextbox-core/*.syso
+/cmd/nextbox-service/*.syso
 
 # Qt UI build output
 /ui/build/

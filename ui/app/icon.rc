@@ -1,0 +1,7 @@
+// The icon of NextBox, and nothing else: no version, no description, no
+// product name, so that Windows goes on showing these programs under the
+// names it shows them now. For runtime\NextBoxUi.exe (CMakeLists.txt) and,
+// compiled into a .syso beside their Go sources while they are built, for
+// core\NextBoxService.exe (scripts/build-service.ps1) and core\NextBoxCore.exe
+// (scripts/build-core.ps1). NextBox.exe has its own (cmd/nextbox-core/app.rc).
+1 ICON "../assets/icon.ico"

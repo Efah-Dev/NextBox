@@ -29,14 +29,18 @@ Column {
     Connections { target: Session; function onRouteModeChanged() { root.modeNow = Session.routeMode } }
     function chooseMode(v) { modeNow = v; Session.setRouteMode(v) }
     readonly property var scenes: Session.settings.scenes || []
-    property var policies: []
+    // (the policy groups as the session has them: read again whenever this page is opened,
+    // and by the session itself whenever one is saved or deleted)
+    readonly property var policies: Session.policies
     property var setStatus: null
-    function loadSetStatus() { if (!AppInfo.mock) Api.ruleSetStatus().then(s => setStatus = s, function () {}); else setStatus = { needed: 12, present: 12, updatedAt: Date.now() / 1000 - 3600 * 6 } }
+    function loadSetStatus() { if (!AppInfo.mock) Api.ruleSetStatus().then(s => setStatus = s, function () {}); else setStatus = { needed: 12, present: 12, updatedAt: Date.now() / 1000 - 3600 * 6, missing: [] } }
+    // (what the last connection went without is news for this card too)
+    Connections { target: Session; function onUnusedSetsChanged() { root.loadSetStatus() } }
     Component.onCompleted: {
         takeRules()
         loadSetStatus()
         loadNodes()
-        if (!AppInfo.mock) { Api.getPolicies().then(p => policies = p || [], function () {}); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
+        if (!AppInfo.mock) { Session.loadPolicies(); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
         else adSources = [{ id: "", name: "", note: "" }, { id: "anti-ad", name: "anti-AD", note: "" }, { id: "adrules", name: "AdRules", note: "" }]
     }
     // ---- a step is moved by dragging its grip: from its place to before the step at dragTo
@@ -79,12 +83,13 @@ Column {
     property var pickedNodes: []
     function loadNodes() {
         if (AppInfo.mock) {
-            allNodes = [["Tokyo 01 IEPL", "JP"], ["日本 东京 02", "JP"], ["SG-Premium 03", "SG"], ["台湾 家宽 01", "TW"], ["HK 移动优化 05", "HK"], ["Los Angeles 01", "US"]].map((n, i) => ({ id: i + 1, name: n[0], country: n[1], type: "vless", groupId: 1 }))
+            allNodes = [["Tokyo 01 IEPL", "JP"], ["日本 东京 02", "JP"], ["SG-Premium 03", "SG"], ["台湾 家宽 01", "TW"], ["HK 移动优化 05", "HK"], ["Los Angeles 01", "US"]].map((n, i) => ({ id: i + 1, name: n[0], country: n[1], flag: n[1], type: "vless", groupId: 1 }))
             var mm = {}; allNodes.forEach(n => mm[n.id] = n.name); nodeNames = mm; return
         }
         Api.getProfiles(0).then(function (list) {
             var m = {}
-            ;(list || []).forEach(n => m[n.id] = n.name)
+            // (dressed: with the region each row shows, which the search of 指定节点 looks in)
+            ;(list || []).forEach(n => { m[n.id] = n.name; Session.dress(n) })
             allNodes = list || []; nodeNames = m
         }, function () {})
     }
@@ -98,20 +103,61 @@ Column {
         pickedNodes.forEach(id => add("node:" + id))
         return out
     }
+    // ---- 去向: where a step sends its traffic. The list has sections: the node
+    // chosen on the home page, direct, block; the policy groups (always there,
+    // with the way to make one); every group of nodes as a whole (a policy group
+    // of all its nodes, lowest latency, made the first time it is chosen); a
+    // single node.
+    function modeWord(m) { return m === "auto" ? I18n.t("延迟最低") : m === "speed" ? I18n.t("下载最快") : m === "fallback" ? I18n.t("故障转移") : I18n.t("手动选择") }
+    readonly property var nodeGroups: AppInfo.mock ? [{ id: 1, name: I18n.t("示例订阅"), url: "x" }, { id: 2, name: I18n.t("手动添加"), url: "" }] : Session.groupList
+    readonly property var groupCounts: { var m = {}; allNodes.forEach(n => { if (!n.info) m[n.groupId] = (m[n.groupId] || 0) + 1 }); return m }
+    // the policy group that is the whole of a group of nodes, when there is one
+    function wholeOf(groupId) { return policies.find(p => p.match === "all" && p.groupId === groupId) || null }
     function targetOptions(withBlock) {
-        var out = [{ value: "proxy", label: I18n.t("当前节点") }, { value: "direct", label: I18n.t("直连") }]
-        if (withBlock) out.push({ value: "block", label: I18n.t("拦截") })
-        policies.forEach(p => out.push({ value: "policy:" + p.id, label: I18n.t("分组 ") + p.name }))
+        var out = [{ value: "proxy", label: I18n.t("当前节点"), hint: I18n.t("跟着首页选的节点走"), icon: "zap" }, { value: "direct", label: I18n.t("直连"), icon: "swap" }]
+        if (withBlock) out.push({ value: "block", label: I18n.t("拦截"), icon: "shield" })
+        out.push({ section: I18n.t("分组代理 · 从一组节点里自动选") })
+        policies.filter(p => p.match !== "all").forEach(p => out.push({ value: "policy:" + p.id, label: p.name, hint: I18n.tf("{0} 个节点", (p.nodes || []).length) + " · " + modeWord(p.mode), icon: "layers" }))
+        out.push({ value: "new-policy", label: I18n.t("新建分组代理…"), icon: "plus", accent: true })
+        if (nodeGroups.length) out.push({ section: I18n.t("整个订阅 · 自动选延迟最低的") })
+        nodeGroups.forEach(function (g) {
+            var whole = wholeOf(g.id), n = groupCounts[g.id] || 0
+            out.push({ value: whole ? "policy:" + whole.id : "group:" + g.id, label: AppInfo.mock ? g.name : Session.groupName(g), icon: g.url ? "rss" : "folder",
+                       hint: I18n.tf("{0} 个节点", whole ? (whole.nodes || []).length : n) + (whole && whole.mode !== "auto" ? " · " + modeWord(whole.mode) : "") })
+        })
+        out.push({ separator: true })
         // the nodes that are a target somewhere, then the way to name another one
-        nodeTargets.forEach(id => out.push({ value: "node:" + id, label: "→ " + (nodeNames[id] ? Session.bareName(nodeNames[id]) : I18n.t("已删除的节点")) }))
-        out.push({ value: "pick-node", label: I18n.t("指定节点…") })
+        nodeTargets.forEach(id => out.push({ value: "node:" + id, label: nodeNames[id] ? Session.bareName(nodeNames[id]) : I18n.t("已删除的节点"), icon: "send" }))
+        out.push({ value: "pick-node", label: I18n.t("指定节点…"), icon: "nodes" })
         return out
     }
-    // what a target list's choice does: 指定节点… asks which node first
+    // What a target list's choice does. 指定节点… asks which node first; 新建分组代理…
+    // opens the editor of policy groups and takes the group that is saved; a group
+    // of nodes as a whole becomes the policy group of all its nodes.
     function chooseTarget(v, apply) {
-        if (v !== "pick-node") { apply(v); return }
-        nodePicker.apply = apply
-        nodePicker.open()
+        if (v === "pick-node") { nodePicker.apply = apply; nodePicker.open(); return }
+        if (v === "new-policy") { policyMaker.apply = apply; policyMaker.active = true; policyMaker.item.create("auto"); return }
+        if (String(v).indexOf("group:") === 0) {
+            var gid = Number(String(v).slice(6))
+            if (AppInfo.mock) {
+                var g = nodeGroups.find(x => x.id === gid), made = { id: 800 + gid, name: g ? g.name : "", match: "all", mode: "auto", groupId: gid, nodes: allNodes.filter(n => n.groupId === gid) }
+                Session.policies = Session.policies.concat([made]); apply("policy:" + made.id); return
+            }
+            Api.policyForGroup(gid).then(function (p) { Session.loadPolicies(); apply("policy:" + p.id) }, Session.fail)
+            return
+        }
+        apply(v)
+    }
+    // (the editor of policy groups is the node page's: made here the first time it is asked for)
+    Loader {
+        id: policyMaker
+        property var apply: null
+        active: false
+        sourceComponent: PolicyPanel { visible: false; width: 0; height: 0 }
+    }
+    Connections {
+        target: policyMaker.item
+        function onSaved(policy) { var f = policyMaker.apply; policyMaker.apply = null; if (f && policy && policy.id) f("policy:" + policy.id) }
     }
     function sceneOf(id) { return scenes.find(s => s.id === id) || { id: id, enabled: false, target: "proxy" } }
     function saveRules(list) { Session.patch({ rules: list }) }
@@ -139,6 +185,7 @@ Column {
     function editRule(index) {
         var r = index >= 0 ? rules[index] : null
         addDialog.index = index
+        addDialog.refused = ""
         addKind.value = r ? r.kind : "suffix"
         addValues.text = r ? (r.values || []).join("\n") : ""
         addTarget.value = r ? r.target : "proxy"
@@ -150,12 +197,16 @@ Column {
     function editSet(index) {
         var r = index >= 0 ? rules[index] : null
         setDialog.index = index
+        setDialog.refused = ""
+        setDialog.badKinds = ({})
+        setDialog.shown = []
         setName.text = r && r.name ? r.name : ""
         setTarget.value = r ? r.target : "proxy"
         var texts = {}
         if (r) (r.items || []).forEach(it => texts[it.kind] = (it.values || []).join("\n"))
         setDialog.texts = texts
         setDialog.checks = ({})
+        setDialog.sample = null
         setDialog.shown = setKinds.filter(k => texts[k] !== undefined)
         if (!setDialog.shown.length) setDialog.shown = ["suffix"]
         setDialog.open()
@@ -237,6 +288,15 @@ Column {
     function takeTry() { if (!Session.tryHost) return; tryField.text = Session.tryHost; Session.tryHost = ""; tryRoute(tryField.text) }
     Timer { interval: 500; running: true; onTriggered: root.takeTry() }
     Connections { target: Session; function onTryHostChanged() { root.takeTry() } }
+    Timer { id: probeLater; property var fn; function run(f, ms) { fn = f; interval = ms; restart() } onTriggered: fn() }
+    // for the probes: the page scrolled so that an item of it stands `at` below the top of what is seen
+    function probeShow(item, at) {
+        var f = root.parent
+        while (f && f.contentY === undefined) f = f.parent
+        if (!f) return
+        var y = item.mapToItem(f.contentItem, 0, 0).y
+        f.contentY = Math.max(0, Math.min(Math.max(0, f.contentHeight - f.height), y - at))
+    }
     function probe(what) {
         if (what === "path") {
             Session.patch({ routeMode: "rule", blockAds: true, routeHideOff: false, tunExclude: "100.64.0.0/10", rules: [{ kind: "ads", values: [], target: "" }, { kind: "scene", values: ["ai"], target: "" }, { kind: "scene", values: ["media"], target: "" }, { kind: "suffix", values: ["example.com"], target: "direct", name: "公司" }, { kind: "scene", values: ["cn"], target: "" }],
@@ -245,7 +305,33 @@ Column {
         }
         else if (what === "only") onlyDialog.ask("ai", "AI 服务")
         else if (what === "picknode") { probe("path"); nodePicker.open() }
-        else if (what === "setcheck") { editSet(-1); setName.text = "流媒体"; setDialog.texts = { url: "https://example.com/rules/media.srs\nhttps://example.com/rules/extra.yaml" }; setDialog.shown = ["url"]; Qt.callLater(function () { setDialog.checkAll(["https://example.com/rules/media.srs", "https://example.com/rules/extra.yaml"]) }) }
+        // the list of a step's 去向 open (target: the first step that has one; target-empty: with no policy group yet)
+        else if (what === "target" || what === "target-empty") {
+            probe("path")
+            Session.policies = what === "target-empty" ? [] : [{ id: 1, name: "香港自动", mode: "auto", match: "country", country: "HK", groupId: 0, nodes: [1, 2, 3, 4, 5, 6, 7, 8] }, { id: 2, name: "流媒体", mode: "select", match: "manual", groupId: 0, nodes: [1, 2, 3, 4, 5] }]
+            // (once the path stands and the last step is in sight: a list closes when its box moves)
+            probeLater.run(function () { root.probeShow(finalTarget, 330); probeLater.run(function () { finalTarget.open() }, 500) }, 700)
+        }
+        else if (what === "newpolicy") { probe("path"); chooseTarget("new-policy", function (v) { Session.patch({ finalTarget: v }) }) }
+        // picknode:<words>: 指定节点 with that typed into its search
+        else if (what.indexOf("picknode:") === 0) { nodePicker.probeSearch = what.slice(9); probe("picknode") }
+        // the addresses of a rule set, checked: one that was the page of a file, one that is fine, a Clash source, one that is a web page
+        else if (what === "setcheck") {
+            var u = ["https://github.com/example/sing-box-rules/blob/rule_set/rule_set_ip/telegram.json", "https://raw.githubusercontent.com/example/sing-box-rules/rule_set/rule_set_site/telegram.srs", "https://example.org/rules/streaming.yaml", "https://example.com/share/abc123"]
+            editSet(-1); setName.text = "流媒体"; setDialog.texts = { url: u.join("\n") }; setDialog.shown = ["url"]
+            var page = {}
+            page[u[0]] = { url: "https://raw.githubusercontent.com/example/sing-box-rules/rule_set/rule_set_ip/telegram.json", rewritten: true, format: "source", domains: 0, ips: 9, other: 0, skipped: 0, skippedKinds: [] }
+            page[u[1]] = { url: u[1], rewritten: false, format: "binary", domains: 14, ips: 0, other: 0, skipped: 0, skippedKinds: [] }
+            page[u[2]] = { url: u[2], rewritten: false, format: "clash", domains: 280, ips: 40, other: 0, skipped: 14, skippedKinds: ["GEOIP", "IP-ASN"] }
+            page[u[3]] = { error: "这个地址返回的是网页，不是规则文件。请找到文件的直接下载地址" }
+            setDialog.sample = page
+            probeLater.run(function () { setDialog.checkAll(setDialog.urls(), null); probeLater.run(function () { kindsFlick.contentY = Math.max(0, kindsFlick.contentHeight - kindsFlick.height) }, 400) }, 500)
+        }
+        // 添加规则 with 网站分类 (addsets-bad: with a name there is none of); the list of rule sets (sets, sets:<words>); a rule set with both kinds
+        else if (what === "addsets" || what === "addsets-bad") { editRule(-1); addKind.value = "geosite"; addValues.text = what === "addsets" ? "telegram\nnetflix" : "telegram\nnetfilx\nnetflix" }
+        else if (what.indexOf("sets") === 0) { setPicker.ask("", [{ kind: "geosite", name: "telegram" }, { kind: "geosite", name: "netflix" }], function () {}); if (what.indexOf("sets:") === 0) setPicker.probe(what.slice(5)) }
+        else if (what === "setparts") { editSet(-1); setName.text = "流媒体"; setDialog.texts = { geosite: "netflix\ndisney\nhbo", geoip: "us\njp\nxx" }; setDialog.shown = ["geosite", "geoip"] }
+        else if (what === "missing") { probeLater.run(function () { root.probeShow(setRow, 260) }, 300); setStatus = { needed: 12, present: 9, updatedAt: Date.now() / 1000 - 3600 * 6, missing: [{ name: "telegram", tag: "geosite-telegram", reason: "还没有下载到" }, { name: "流媒体", tag: "set-3", reason: "这个地址返回的是网页，不是规则文件。请找到文件的直接下载地址" }, { name: "zz", tag: "geoip-zz", reason: "没有这个 IP 归属地" }] } }
         else if (what === "proc") procPicker.ask(["steam.exe"])
         else if (what === "try") { tryField.text = "chat.openai.com"; tryRoute(tryField.text) }
         else if (what === "reset") ask.ask(I18n.t("恢复默认分流规则"), I18n.t("会删除你添加的所有规则，常用场景和步骤顺序恢复成刚安装时的样子（只开启「绕过中国大陆」）。路由模式、屏蔽广告开关和分组代理不受影响。"), I18n.t("恢复默认"), root.resetRules)
@@ -271,7 +357,7 @@ Column {
     // the services a scene can be narrowed to (AI 服务: only Claude)
     readonly property var sceneServices: ({ ai: ["chatgpt", "claude", "gemini", "perplexity", "copilot", "grok", "poe"], media: ["youtube", "netflix", "disney", "spotify", "hbo", "primevideo", "tiktok"] })
     function targetLabel(t) {
-        var o = targetOptions(true).find(x => x.value === t)
+        var o = targetOptions(true).find(x => x.section === undefined && !x.separator && x.value === t)
         return o ? o.label : t
     }
 
@@ -297,7 +383,7 @@ Column {
         Column {
             width: parent.width
             NextboxSettingRow {
-                label: I18n.t("这个地址会走哪里"); hint: I18n.t("输入网址或 IP，例如 www.youtube.com；按现在的规则逐步匹配，不发出任何请求")
+                label: I18n.t("这个地址会走哪里"); hint: I18n.t("输入网址或 IP，例如 www.youtube.com；按现在的规则逐步匹配")
                 last: true
                 NextboxTextField { id: tryField; width: 240; mono: true; placeholder: "www.youtube.com"; onCommitted: t => root.tryRoute(t) }
                 NextboxButton { kind: "primary"; text: root.probing ? I18n.t("测试中…") : I18n.t("测试"); enabled: !root.probing && tryField.text.trim() !== ""; onClicked: root.tryRoute(tryField.text) }
@@ -570,12 +656,16 @@ Column {
                         radius: Theme.radiusSm + 2
                         color: Theme.accentSoft
                         border.width: 1; border.color: Theme.accentLine
+                        // (like the first step: its place cannot be changed)
+                        NextboxIcon { id: finalLock; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "lock"; size: 13; color: Theme.text3; Accessible.name: I18n.t("固定在最后一步") }
                         Column {
-                            x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                            anchors { left: finalLock.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                            spacing: 1
                             NextboxText { text: I18n.t("其余流量"); font.weight: Theme.semiBold }
                             NextboxText { text: I18n.t("以上各步都没有命中"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                         }
                         NextboxSelect {
+                            id: finalTarget
                             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                             small: true; width: 116
                             value: Session.settings.finalTarget || "proxy"
@@ -631,8 +721,13 @@ Column {
                     var st = root.setStatus
                     if (!st) return I18n.t("场景和网站分类使用的域名与 IP 列表")
                     if (st.needed === 0) return I18n.t("当前设置不需要规则集")
-                    var head = st.present >= st.needed ? I18n.tf("{0} 个规则集都已就绪", st.needed) : I18n.tf("需要 {0} 个规则集，还缺 {1} 个", st.needed, st.needed - st.present)
-                    return st.updatedAt > 0 ? head + " · " + I18n.tf("上次更新 {0}", root.when(st.updatedAt)) : head
+                    var missing = st.missing || [], lack = missing.length || Math.max(0, st.needed - st.present)
+                    var head = lack === 0 ? I18n.tf("{0} 个规则集都已就绪", st.needed) : I18n.tf("需要 {0} 个规则集，缺 {1} 个", st.needed, lack)
+                    if (st.updatedAt > 0) head += " · " + I18n.tf("上次更新 {0}", root.when(st.updatedAt))
+                    // which ones, and why each (the first few of a long list)
+                    var lines = missing.slice(0, 4).map(m => "· " + m.name + (m.reason ? "：" + m.reason : ""))
+                    if (missing.length > 4) lines.push(I18n.tf("……等 {0} 个", missing.length))
+                    return [head].concat(lines).join("\n")
                 }
                 Item {
                     width: Theme.controlWidth; height: updateButton.height
@@ -710,27 +805,54 @@ Column {
         NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.3; color: Theme.text2; text: ask.detail }
     }
 
+    // The rules are saved from a dialog: it closes when the core has taken them,
+    // and says what the core says when it has not (a name there is no rule set of).
+    function saveRulesIn(dialog, list) {
+        dialog.refused = ""
+        if (AppInfo.mock) { saveRules(list); dialog.close(); return }
+        dialog.busy = true
+        Api.saveSettings(Object.assign({}, Session.settings, { rules: list })).then(function () { dialog.busy = false; dialog.close() },
+            function (e) { dialog.busy = false; dialog.refused = String(e && e.message ? e.message : e).split("\n")[0] })
+    }
+    function names(text) { return String(text || "").split(/[,\n]/).map(s => s.trim()).filter(s => s) }
+    // 选择规则集: one list for the rule dialog and the rule-set dialog
+    RuleSetPicker { id: setPicker }
+
     NextboxDialog {
         id: addDialog
         property int index: -1
+        property string refused: ""
+        // 网站分类 and IP 归属地 name rule sets: chosen from the list of all there are
+        readonly property bool sets: addKind.value === "geosite" || addKind.value === "geoip"
         title: index >= 0 ? I18n.t("编辑规则") : I18n.t("添加规则")
         confirmText: index >= 0 ? I18n.t("保存") : I18n.t("添加")
-        confirmEnabled: addValues.text.trim() !== ""
+        confirmEnabled: addValues.text.trim() !== "" && !(sets && addSets.bad)
+        onOpened: refused = ""
         NextboxText { text: I18n.t("匹配方式"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxSelect {
             id: addKind
             width: parent.width
             value: "suffix"
-            options: ["suffix", "domain", "keyword", "regex", "cidr", "process", "port", "network", "geosite", "geoip"].map(k => ({ value: k, label: Data.ruleKinds[k] || k }))
-            onChosen: v => value = v
+            options: ["suffix", "domain", "keyword", "regex", "cidr", "process", "port", "network", "geosite", "geoip"].map(k => ({ value: k, label: Labels.kind(k) }))
+            onChosen: v => { if ((v === "geosite" || v === "geoip") !== addDialog.sets || addDialog.sets) addValues.text = ""; value = v }
         }
-        NextboxText { text: I18n.t("内容（多个用逗号或换行分隔）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxText { text: addDialog.sets ? I18n.t("内容") : I18n.t("内容（多个用逗号或换行分隔）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextArea {
             id: addValues
+            visible: !addDialog.sets
             width: parent.width; height: 90
             placeholder: ({ suffix: "google.com, youtube.com", domain: "www.google.com", keyword: "google, youtube", regex: "^ads?\\.", cidr: "8.8.8.8, 1.2.3.0/24", process: "chrome.exe, Telegram.exe", port: "443, 8000-9000", network: "tcp, udp", geosite: "netflix, openai", geoip: "cn, us" })[addKind.value] || ""
         }
-        NextboxText { id: addTidied; property bool bad: false; visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; color: bad ? Theme.bad : Theme.good; font.pixelSize: Theme.fsFaint }
+        RuleSetField {
+            id: addSets
+            visible: addDialog.sets
+            width: parent.width
+            kind: addKind.value === "geoip" ? "geoip" : "geosite"
+            values: addDialog.sets ? root.names(addValues.text) : []
+            onChanged: v => addValues.text = v.join("\n")
+            onPick: setPicker.ask(kind, values.map(n => ({ kind: addSets.kind, name: n })), chosen => addValues.text = chosen.map(c => c.name).join("\n"))
+        }
+        NextboxText { id: addTidied; property bool bad: false; visible: text !== "" && !addDialog.sets; width: parent.width; wrapMode: Text.Wrap; color: bad ? Theme.bad : Theme.good; font.pixelSize: Theme.fsFaint }
         Connections {
             target: addValues.input
             function onActiveFocusChanged() {
@@ -748,8 +870,9 @@ Column {
         NextboxTextField { id: addName; width: parent.width }
         NextboxText { text: I18n.t("去向"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxSelect { id: addTarget; width: parent.width; value: "proxy"; options: root.targetOptions(true); onChosen: picked => root.chooseTarget(picked, v => addTarget.value = v) }
+        NextboxText { visible: addDialog.refused !== ""; width: parent.width; wrapMode: Text.Wrap; text: addDialog.refused; color: Theme.bad; font.pixelSize: Theme.fsSmall }
         onConfirmed: {
-            var values = addValues.text.split(/[,\n]/).map(s => s.trim()).filter(s => s)
+            var values = root.names(addValues.text)
             var list = root.copyRules()
             // new rules go before the mainland China bypass, as they would be shadowed after it
             var cn = list.findIndex(r => r.kind === "scene" && r.values[0] === "cn")
@@ -757,8 +880,7 @@ Column {
             if (addName.text.trim()) rule.name = addName.text.trim()
             if (index >= 0) list[index] = Object.assign({}, list[index], rule, addName.text.trim() ? {} : { name: undefined })
             else list.splice(cn < 0 ? list.length : cn, 0, rule)
-            root.saveRules(list)
-            close()
+            root.saveRulesIn(addDialog, list)
         }
     }
 
@@ -767,27 +889,75 @@ Column {
         property int index: -1
         property var texts: ({})
         property var shown: []
-        // each address checked: "checking", "ok" or what went wrong
+        property string refused: ""
+        // a part's text is given anew (the picker chose, an address was put right): the part that shows it takes it
+        signal loadKind(string kind, string text)
+        function setKind(kind, text) {
+            texts[kind] = text
+            if (shown.indexOf(kind) < 0) { if (text.trim() !== "") shown = shown.concat([kind]) }
+            else loadKind(kind, text)
+        }
+        // which of the parts name a rule set there is none of
+        property var badKinds: ({})
+        function setBad(kind, bad) { if (!!badKinds[kind] === bad) return; var b = Object.assign({}, badKinds); if (bad) b[kind] = true; else delete b[kind]; badKinds = b }
+        readonly property bool setsBad: shown.some(k => badKinds[k])
+
+        // ---- the addresses of rule sets, each downloaded once to see what it is:
+        // checks[address] = { state: "checking" | "ok" | "error", text, note, tone }
         property var checks: ({})
         property bool checking: false
-        function mark(u, state) { var c = Object.assign({}, checks); c[u] = state; checks = c }
-        function checkAll(urls) {
-            checks = ({})
-            var i = 0
-            var next = function () {
-                if (i >= urls.length) { setDialog.checking = false; return }
-                var u = urls[i++]
-                setDialog.mark(u, "checking")
-                if (AppInfo.mock) { setDialog.mark(u, i % 2 ? "ok" : "404 Not Found"); next(); return }
-                Api.checkRuleSetURL(u).then(function () { setDialog.mark(u, "ok"); next() }, function (e) { setDialog.mark(u, String(e && e.message ? e.message : e).split("\n")[0]); next() })
+        readonly property bool urlFailed: shown.indexOf("url") >= 0 && Object.keys(checks).some(u => checks[u].state === "error")
+        function urls() { return String(texts.url || "").split("\n").map(s => s.trim()).filter(s => s) }
+        function mark(u, c) { var all = Object.assign({}, checks); all[u] = c; checks = all }
+        // (what is no longer among the addresses is no longer said anything about)
+        function prune() { var have = urls(), all = {}, any = false; Object.keys(checks).forEach(function (u) { if (have.indexOf(u) >= 0) all[u] = checks[u]; else any = true }); if (any) checks = all }
+        function count(n) { return n.toLocaleString(Qt.locale("en_US"), "f", 0) }
+        function describe(info) {
+            if (info.format === "clash") {
+                var n = Math.max(0, info.domains) + Math.max(0, info.ips) + Math.max(0, info.other)
+                var kinds = (info.skippedKinds || []).join("、")
+                return { tone: info.skipped > 0 ? "warn" : "good",
+                         text: I18n.t("Clash 规则源") + " · " + (info.skipped > 0 ? I18n.tf("认出 {0} 条，跳过 {1} 条这里不支持的", count(n), count(info.skipped)) + (kinds ? "（" + kinds + "）" : "") : I18n.tf("认出 {0} 条", count(n))) }
             }
-            checking = urls.length > 0
+            var parts = []
+            if (info.domains > 0) parts.push(I18n.tf("域名 {0} 条", count(info.domains)))
+            if (info.ips > 0) parts.push(I18n.tf("IP 段 {0} 条", count(info.ips)))
+            if (info.other > 0) parts.push(I18n.tf("其他 {0} 条", count(info.other)))
+            var blind = info.domains < 0 && info.ips < 0 && info.other < 0
+            return { tone: "good", text: blind ? I18n.t("规则集（内容无法统计）") : [I18n.t("规则集")].concat(parts).join(" · ") }
+        }
+        // what an address turned out to be; the page of a file on GitHub is exchanged for the file's own address
+        function took(u, info) {
+            var d = describe(info), now = info.url || u
+            if (info.rewritten && now !== u) {
+                var all = Object.assign({}, checks); delete all[u]; checks = all
+                setKind("url", String(texts.url || "").split("\n").map(l => l.trim() === u ? now : l).join("\n"))
+            }
+            mark(now, { state: "ok", text: d.text, tone: info.rewritten ? "moved" : d.tone, note: info.rewritten ? I18n.t("已把 GitHub 的网页地址换成文件本身的地址") : "" })
+        }
+        property var sample: null       // for the probes: what each address answers
+        function checkAll(list, then) {
+            var i = 0, ok = true
+            var next = function () {
+                if (i >= list.length) { setDialog.checking = false; if (then) then(ok); return }
+                var u = list[i++]
+                setDialog.mark(u, { state: "checking", text: "", note: "", tone: "" })
+                if (AppInfo.mock) {
+                    var r = setDialog.sample ? setDialog.sample[u] : null
+                    if (r && r.error) { ok = false; setDialog.mark(u, { state: "error", text: r.error, note: "", tone: "bad" }) }
+                    else setDialog.took(u, r || { url: u, rewritten: false, format: "binary", domains: 14, ips: 0, other: 0, skipped: 0, skippedKinds: [] })
+                    next(); return
+                }
+                Api.inspectRuleSetURL(u).then(function (info) { setDialog.took(u, info); next() },
+                    function (e) { ok = false; setDialog.mark(u, { state: "error", text: String(e && e.message ? e.message : e).split("\n")[0], note: "", tone: "bad" }); next() })
+            }
+            checking = list.length > 0
             next()
         }
         title: index >= 0 ? I18n.t("编辑规则集") : I18n.t("新建规则集")
-        confirmText: I18n.t("保存")
+        confirmText: checking ? I18n.t("检查中…") : I18n.t("保存")
         width: 560
-        confirmEnabled: setName.text.trim() !== ""
+        confirmEnabled: setName.text.trim() !== "" && !checking && !urlFailed && !setsBad
         NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: setName; width: parent.width; placeholder: I18n.t("例如 公司内网、流媒体") }
         NextboxText { text: I18n.t("去向"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
@@ -795,8 +965,9 @@ Column {
         Flickable {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
             ScrollBar.vertical: NextboxScrollBar {}
+            id: kindsFlick
             width: parent.width
-            height: Math.min(260, kinds.height)
+            height: Math.min(300, kinds.height)
             contentHeight: kinds.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -809,21 +980,23 @@ Column {
                     Column {
                         id: kindBox
                         required property string modelData
+                        readonly property bool sets: modelData === "geosite" || modelData === "geoip"
                         width: kinds.width
                         spacing: 4
                         Item {
                             width: parent.width; height: 22
-                            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: (Data.ruleKinds[kindBox.modelData] || kindBox.modelData) + I18n.t("（每行一条）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+                            NextboxText { anchors.verticalCenter: parent.verticalCenter; text: Labels.kind(kindBox.modelData) + (kindBox.sets ? "" : I18n.t("（每行一条）")); color: Theme.text2; font.pixelSize: Theme.fsSmall }
                             NextboxButton {
                                 anchors.right: parent.right; small: true; kind: "ghost"; text: I18n.t("移除这一类")
-                                onClicked: { var t = Object.assign({}, setDialog.texts); delete t[kindBox.modelData]; setDialog.texts = t; setDialog.shown = setDialog.shown.filter(k => k !== kindBox.modelData) }
+                                onClicked: { var t = Object.assign({}, setDialog.texts); delete t[kindBox.modelData]; setDialog.texts = t; setDialog.setBad(kindBox.modelData, false); setDialog.shown = setDialog.shown.filter(k => k !== kindBox.modelData); if (kindBox.modelData === "url") setDialog.checks = ({}) }
                             }
                         }
                         NextboxTextArea {
                             id: kindText
+                            visible: !kindBox.sets
                             width: parent.width; height: 70
                             Component.onCompleted: text = setDialog.texts[kindBox.modelData] || ""
-                            onTextChanged: { setDialog.texts[kindBox.modelData] = text; if (kindBox.modelData === "url") setDialog.checks = ({}) }
+                            onTextChanged: { setDialog.texts[kindBox.modelData] = text; if (kindBox.modelData === "url") setDialog.prune() }
                             // a pasted address becomes its domain name (store.NormalizeValue)
                             property string tidied: ""
                             property bool tidyBad: false
@@ -835,8 +1008,21 @@ Column {
                                 }
                             }
                         }
-                        NextboxText { visible: kindText.tidied !== ""; width: parent.width; wrapMode: Text.Wrap; text: kindText.tidied; color: kindText.tidyBad ? Theme.bad : Theme.good; font.pixelSize: Theme.fsFaint }
-                        // rule-sets at an address are downloaded once, to see that they work
+                        Connections { target: setDialog; function onLoadKind(kind, text) { if (kind === kindBox.modelData) kindText.text = text } }
+                        // 网站分类 and IP 归属地: chosen from the list of all there are
+                        RuleSetField {
+                            id: kindSets
+                            visible: kindBox.sets
+                            width: parent.width
+                            kind: kindBox.modelData === "geoip" ? "geoip" : "geosite"
+                            values: kindBox.sets ? root.names(kindText.text) : []
+                            onChanged: v => kindText.text = v.join("\n")
+                            onPick: setPicker.ask(kind, values.map(n => ({ kind: kindSets.kind, name: n })), chosen => kindText.text = chosen.map(c => c.name).join("\n"))
+                            onBadChanged: setDialog.setBad(kindBox.modelData, kindBox.sets && bad)
+                            Component.onCompleted: setDialog.setBad(kindBox.modelData, kindBox.sets && bad)
+                        }
+                        NextboxText { visible: kindText.tidied !== "" && !kindBox.sets; width: parent.width; wrapMode: Text.Wrap; text: kindText.tidied; color: kindText.tidyBad ? Theme.bad : Theme.good; font.pixelSize: Theme.fsFaint }
+                        // rule sets at an address are downloaded once, to see what each address really is
                         Column {
                             visible: kindBox.modelData === "url"
                             width: parent.width
@@ -844,44 +1030,74 @@ Column {
                             Row {
                                 spacing: 10
                                 NextboxButton {
-                                    small: true; icon: "refresh"
+                                    small: true; icon: "refresh"; spinning: setDialog.checking
                                     text: setDialog.checking ? I18n.t("检查中…") : I18n.t("检查")
                                     enabled: !setDialog.checking && kindText.text.trim() !== ""
-                                    Accessible.description: I18n.t("现在下载一次，确认能用")
-                                    onClicked: setDialog.checkAll(kindText.text.split("\n").map(s => s.trim()).filter(s => s))
+                                    Accessible.description: I18n.t("下载一次，看里面是什么")
+                                    onClicked: { setDialog.checks = ({}); setDialog.checkAll(setDialog.urls(), null) }
                                 }
-                                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("现在下载一次，确认能用"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("下载一次，看里面是什么"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                             }
                             Repeater {
                                 model: Object.keys(setDialog.checks)
-                                NextboxText {
+                                Item {
+                                    id: checked
                                     required property string modelData
-                                    readonly property string state: setDialog.checks[modelData]
-                                    width: parent.width; wrapMode: Text.WrapAnywhere; font.pixelSize: Theme.fsFaint
-                                    color: state === "ok" ? Theme.good : state === "checking" ? Theme.text3 : Theme.bad
-                                    text: (state === "ok" ? "✓ " : state === "checking" ? "… " : "✕ ") + modelData + (state !== "ok" && state !== "checking" ? "\n" + state : "")
+                                    required property int index
+                                    readonly property var c: setDialog.checks[modelData] || ({ state: "", text: "", note: "", tone: "" })
+                                    readonly property color ink: c.state === "error" ? Theme.bad : c.tone === "warn" ? Theme.mid : c.tone === "moved" ? Theme.accent : c.state === "checking" ? Theme.text3 : Theme.good
+                                    width: parent.width
+                                    height: said.height + 13
+                                    Rectangle { visible: checked.index > 0; width: parent.width; height: 1; color: Theme.line }
+                                    NextboxIcon { x: 2; y: 8; size: 14; stroke: 2.2; color: checked.ink; name: checked.c.state === "error" ? "close" : checked.c.tone === "warn" ? "warn" : checked.c.tone === "moved" || checked.c.state === "checking" ? "refresh" : "check" }
+                                    Column {
+                                        id: said
+                                        x: 26; y: 7
+                                        width: parent.width - 28
+                                        spacing: 2
+                                        NextboxText { width: parent.width; wrapMode: Text.WrapAnywhere; text: checked.modelData.replace(/^https?:\/\//, ""); font.family: Theme.mono; font.pixelSize: Theme.fsSmall }
+                                        NextboxText { visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; text: checked.c.state === "checking" ? I18n.t("正在下载…") : checked.c.text; color: checked.c.state === "error" ? Theme.bad : Theme.text2; font.pixelSize: Theme.fsSmall }
+                                        NextboxText { visible: text !== ""; width: parent.width; wrapMode: Text.Wrap; text: checked.c.note || ""; color: Theme.accent; font.pixelSize: Theme.fsFaint }
+                                    }
                                 }
                             }
-                            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("规则集网址支持 sing-box 的 .srs、.json 规则集，以及 Clash 规则源（YAML 或文本，不支持 mrs）。连接时下载，「更新规则集」时重新下载。") }
+                            NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("支持 sing-box 的 .srs、.json 规则集，以及 Clash 规则源（YAML 或文本，不支持 mrs）。要填文件的直接下载地址；GitHub 的网页地址会自动换成文件地址。没检查过的地址在保存时检查，查不过的不能保存。") }
                         }
                     }
                 }
             }
         }
-        NextboxSelect {
-            width: 220
-            value: ""
-            options: [{ value: "", label: I18n.t("添加一类内容…") }].concat(root.setKinds.filter(k => setDialog.shown.indexOf(k) < 0).map(k => ({ value: k, label: Data.ruleKinds[k] || k })))
-            onChosen: v => { if (v) setDialog.shown = setDialog.shown.concat([v]) }
+        Row {
+            spacing: 8
+            NextboxSelect {
+                width: 220
+                value: ""
+                options: [{ value: "", label: I18n.t("添加一类内容…") }].concat(root.setKinds.filter(k => setDialog.shown.indexOf(k) < 0).map(k => ({ value: k, label: Labels.kind(k) })))
+                onChosen: v => { if (v) setDialog.shown = setDialog.shown.concat([v]) }
+            }
+            // site categories and regions of addresses together, from the list of all there are
+            NextboxButton {
+                icon: "list"; text: I18n.t("选择规则集…")
+                onClicked: setPicker.ask("", root.names(setDialog.texts.geosite).map(n => ({ kind: "geosite", name: n })).concat(root.names(setDialog.texts.geoip).map(n => ({ kind: "geoip", name: n }))), function (chosen) {
+                    setDialog.setKind("geosite", chosen.filter(c => c.kind === "geosite").map(c => c.name).join("\n"))
+                    setDialog.setKind("geoip", chosen.filter(c => c.kind === "geoip").map(c => c.name).join("\n"))
+                })
+            }
         }
-        onConfirmed: {
-            var items = shown.map(k => ({ kind: k, values: String(texts[k] || "").split(/[,\n]/).map(s => s.trim()).filter(s => s) })).filter(it => it.values.length)
+        NextboxText { visible: setDialog.refused !== ""; width: parent.width; wrapMode: Text.Wrap; text: setDialog.refused; color: Theme.bad; font.pixelSize: Theme.fsSmall }
+        function store() {
+            var items = shown.map(k => ({ kind: k, values: root.names(texts[k]) })).filter(it => it.values.length)
             var list = root.copyRules()
             var rule = { kind: "set", name: setName.text.trim(), values: [], items: items, target: setTarget.value }
             if (index >= 0) list[index] = Object.assign({}, list[index], rule)
             else { var cn = list.findIndex(r => r.kind === "scene" && r.values[0] === "cn"); list.splice(cn < 0 ? list.length : cn, 0, rule) }
-            root.saveRules(list)
-            close()
+            root.saveRulesIn(setDialog, list)
+        }
+        onConfirmed: {
+            // addresses nobody has checked are checked now; one that fails keeps the dialog open
+            var left = shown.indexOf("url") >= 0 ? urls().filter(u => !checks[u] || checks[u].state !== "ok") : []
+            if (left.length) checkAll(left, function (ok) { if (ok) setDialog.store() })
+            else store()
         }
     }
     // 指定节点…: the node a rule sends its traffic to, whichever node is selected
@@ -890,19 +1106,13 @@ Column {
         property var apply: null
         property string search: ""
         property double chosen: 0
-        // words separated by spaces must all be there, as in the node search
-        readonly property var found: {
-            var words = search.trim().toLowerCase().split(/\s+/).filter(w => w !== "")
-            return root.allNodes.filter(function (n) {
-                if (n.info) return false
-                var h = (n.name + " " + n.type + " " + (Places.guess(n.name) || n.country || "")).toLowerCase()
-                return words.every(w => h.indexOf(w) >= 0)
-            })
-        }
+        // looked for as on the node page: a comma between words for any of them, a space for all (Search.js)
+        readonly property var found: Search.filter(root.allNodes.filter(n => !n.info), search)
         title: I18n.t("指定节点")
         width: 480
         confirmEnabled: chosen !== 0
-        onOpened: { chosen = 0; search = ""; pickSearch.text = ""; root.loadNodes(); pickSearch.input.forceActiveFocus() }
+        property string probeSearch: ""
+        onOpened: { chosen = 0; search = probeSearch; pickSearch.text = probeSearch; probeSearch = ""; root.loadNodes(); pickSearch.input.forceActiveFocus() }
         onConfirmed: {
             root.pickedNodes = root.pickedNodes.concat([chosen])
             if (apply) apply("node:" + chosen)
@@ -931,7 +1141,7 @@ Column {
                     TapHandler { onTapped: nodePicker.chosen = pickRow.modelData.id; onDoubleTapped: { nodePicker.chosen = pickRow.modelData.id; nodePicker.confirmed() } }
                     NextboxTint { radius: 6; color: Theme.hover; shown: pickHover.hovered && !pickRow.on }
                     NextboxTint { radius: 6; color: Theme.accentSoft; shown: pickRow.on }
-                    NextboxFlag { id: pickFlag; x: 8; anchors.verticalCenter: parent.verticalCenter; code: pickRow.modelData.country || Places.guess(pickRow.modelData.name); size: 14 }
+                    NextboxFlag { id: pickFlag; x: 8; anchors.verticalCenter: parent.verticalCenter; code: pickRow.modelData.flag || pickRow.modelData.country || Places.guess(pickRow.modelData.name); size: 14 }
                     NextboxText {
                         anchors { left: pickFlag.right; leftMargin: 8; right: pickGroup.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
                         text: Session.bareName(pickRow.modelData.name)

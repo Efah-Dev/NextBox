@@ -105,9 +105,11 @@ Item {
             spacing: 0
           // the page's name, above the search (as 2.x had it)
           NextboxText { x: 12; height: 30; verticalAlignment: Text.AlignVCenter; text: I18n.t("设置"); font.pixelSize: Theme.fsTitle; font.weight: Font.Bold }
+          // (as high as the field: the first group's own room above its name is then
+          // what is between the field and it, the same as between two groups)
           Item {
             width: parent.width - 6
-            height: 44
+            height: searchField.height
             NextboxTextField {
                 id: searchField
                 width: parent.width
@@ -133,6 +135,7 @@ Item {
             Behavior on opacity { NumberAnimation { duration: Motion.fast } }
             width: parent.width - 6
             spacing: 2
+            topPadding: 12
             Repeater {
                 model: root.hits
                 NextboxPressable {

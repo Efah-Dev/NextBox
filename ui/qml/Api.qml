@@ -37,6 +37,7 @@ QtObject {
     // AddGroup(name: string) → store.Group
     function addGroup(name) { return call("AddGroup", [name]) }
 
+    // AddSubscription adds a subscription and downloads it.
     // AddSubscription(name: string, url: string) → string
     function addSubscription(name, url) { return call("AddSubscription", [name, url]) }
 
@@ -171,6 +172,10 @@ QtObject {
     // DownloadUpdate()
     function downloadUpdate() { return call("DownloadUpdate", []) }
 
+    // DuplicatePolicies lists the policy groups that are there several times under one name (the copies that importing a backup again used to make), with the one of each that MergeDuplicatePolicies keeps.
+    // DuplicatePolicies() → []store.PolicyDups
+    function duplicatePolicies() { return call("DuplicatePolicies", []) }
+
     // EditGroup(g: store.Group)
     function editGroup(g) { return call("EditGroup", [g]) }
 
@@ -210,6 +215,10 @@ QtObject {
 
     // GetCoreInfo() → app.CoreInfo
     function getCoreInfo() { return call("GetCoreInfo", []) }
+
+    // GetDeduped returns the duplicate nodes the last update of a group left out (0: the last update or import of any group that left some out), each with the node it is a copy of.
+    // GetDeduped(groupID: int64) → store.Deduped
+    function getDeduped(groupID) { return call("GetDeduped", [groupID]) }
 
     // GetExitInfo() → app.ExitInfo
     function getExitInfo() { return call("GetExitInfo", []) }
@@ -273,6 +282,10 @@ QtObject {
     // InspectFile(path: string) → app.DroppedFile
     function inspectFile(path) { return call("InspectFile", [path]) }
 
+    // InspectRuleSetURL downloads the rule-set at u right away (through the proxy when connected) and says what it is: the address really used (the page of a file on GitHub becomes the address of the file), its format, and how much it matches by.
+    // InspectRuleSetURL(u: string) → ruleset.Info
+    function inspectRuleSetURL(u) { return call("InspectRuleSetURL", [u]) }
+
     // InstallService installs or updates the service (a UAC prompt).
     // InstallService() → app.ServiceInfo
     function installService() { return call("InstallService", []) }
@@ -284,6 +297,10 @@ QtObject {
     // LocalBackups lists the backups on this computer, newest first.
     // LocalBackups() → []backups.Local
     function localBackups() { return call("LocalBackups", []) }
+
+    // MergeDuplicatePolicies removes those copies and returns how many went; what used a copy (rules, the last step, the connection) uses the one that stays.
+    // MergeDuplicatePolicies() → int
+    function mergeDuplicatePolicies() { return call("MergeDuplicatePolicies", []) }
 
     // MovePolicy puts a policy group at another place in the list (from 0).
     // MovePolicy(id: int64, to: int)
@@ -321,9 +338,21 @@ QtObject {
     // OpenURL(url: string)
     function openURL(url) { return call("OpenURL", [url]) }
 
+    // Opened is called when the user starts NextBox while it is running already (a second start of NextBox.exe, see cmd/nextbox-core).
+    // Opened()
+    function opened() { return call("Opened", []) }
+
     // PinPolicyNode fixes a member of an automatic policy group (node 0 lets go): the group keeps it, its tests go on.
     // PinPolicyNode(id: int64, node: int64)
     function pinPolicyNode(id, node) { return call("PinPolicyNode", [id, node]) }
+
+    // PolicyForGroup returns the policy group that is the whole of a group (store.PolicyAll), for a rule that is to use "this subscription"; it is made when there is none (named after the group, lowest latency).
+    // PolicyForGroup(groupID: int64) → store.Policy
+    function policyForGroup(groupID) { return call("PolicyForGroup", [groupID]) }
+
+    // PreviewPolicy lists the nodes a policy group (as it is being edited, saved or not) holds: the editor shows what a condition finds as Go finds it.
+    // PreviewPolicy(p: store.Policy) → []app.PolicyMember
+    function previewPolicy(p) { return call("PreviewPolicy", [p]) }
 
     // Quit exits the application (tray menu, or the close button when close-to-tray is off).
     // Quit()
@@ -379,6 +408,7 @@ QtObject {
     // SaveProfile(p: store.Profile) → store.Profile
     function saveProfile(p) { return call("SaveProfile", [p]) }
 
+    // SaveSettings saves the settings as the interface edited them.
     // SaveSettings(s: store.Settings)
     function saveSettings(s) { return call("SaveSettings", [s]) }
 

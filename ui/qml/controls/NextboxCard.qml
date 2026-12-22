@@ -76,15 +76,59 @@ Item {
         visible: height > 0
         Rectangle { id: bar; width: 3; height: 14; radius: 2; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
         NextboxText {
+            id: titleText
             anchors { left: bar.right; leftMargin: 8; right: actionSlot.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             text: root.title
             font.pixelSize: Theme.fsTitle
             font.weight: Font.Bold
+            onYChanged: actionSlot.align()
+            onBaselineOffsetChanged: actionSlot.align()
         }
+        // What stands at the right of the title is written on the title's line: a
+        // smaller text, or a button's label. Centred in the header like the
+        // title, a small text has its baseline a third of a pixel above the
+        // title's, and at some scales (110 %, 175 %) that came out as a whole
+        // pixel of the screen: three texts in one row at two heights.
+        //
+        // Text is drawn on whole pixels of the screen, in two steps: where the
+        // baseline lies inside the text is rounded to them, and so is where the
+        // text itself lies in the window. So an action is placed a whole number
+        // of screen pixels from the title, the difference of the two rounded
+        // baselines: they then share a row of pixels at every scale, wherever
+        // the card is. A button stays on whole pixels of the interface, for its
+        // edges, and moves its content by the rest (textShift). An action
+        // without text (an icon) is centred. The actions say nothing about
+        // their own y.
         Row {
             id: actionSlot
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
             spacing: 8
+            readonly property real dpr: Screen.devicePixelRatio
+            onDprChanged: align()
+            function align() {
+                var onLine = Math.round(titleText.baselineOffset * dpr)
+                for (var i = 0; i < children.length; i++) {
+                    var c = children[i], y
+                    if (!(c.baselineOffset > 0) || root.title === "") y = Math.round((height - c.height) / 2)
+                    else if (c.textShift !== undefined) {
+                        // the label's place in the header, then the button's on a whole pixel under it
+                        var top = titleText.y + (onLine - Math.round(c.textBaseline * dpr)) / dpr
+                        y = Math.round(top - c.textTop)
+                        c.textShift = top - c.textTop - y
+                    }
+                    else y = titleText.y + (onLine - Math.round(c.baselineOffset * dpr)) / dpr
+                    if (c.y !== y) c.y = y
+                }
+            }
+            onPositioningComplete: align()
+            onHeightChanged: align()
+            Component.onCompleted: {
+                for (var i = 0; i < children.length; i++) {
+                    children[i].baselineOffsetChanged.connect(align)
+                    children[i].heightChanged.connect(align)
+                }
+                align()
+            }
         }
     }
     Item {

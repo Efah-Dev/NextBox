@@ -37,6 +37,38 @@ $ldflags = "-X 'github.com/sagernet/sing-box/constant.Version=$version' -X 'gith
 Write-Host "Building NextBox-core $own (sing-box $version)"
 Write-Host "Tags: $tags"
 
+# Its icon (ui\app\icon.rc: the icon alone, so that Windows shows the program
+# under the name it always had). The Go linker takes a .syso from the folder
+# of the main package, which is in the other repository: the file is put there
+# for the time of the build and taken away again, also when the build fails,
+# so that repository's working tree stays as it was.
+$syso = Join-Path $Source 'cmd\sing-box\zz_nextbox_icon_windows_amd64.syso'
+$sysoPlaced = $false
+$windres = Get-ChildItem 'C:\Qt\Tools\mingw*\bin\windres.exe' -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+if (-not $windres) { $windres = Get-Command windres.exe -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { Get-Item $_.Source } }
+if (-not $windres) {
+    Write-Host 'no windres: NextBoxCore.exe is built without its icon'
+}
+elseif (Test-Path $syso) {
+    # not ours to overwrite or to delete
+    Write-Host "$syso is already there: NextBoxCore.exe is built with it as it is"
+}
+else {
+    $path = $env:PATH
+    Push-Location (Join-Path $PSScriptRoot '..\ui\app')
+    try {
+        $sysoPlaced = $true
+        # (windres runs the compiler beside it as its preprocessor)
+        $env:PATH = "$($windres.DirectoryName);$path"
+        & $windres.FullName -O coff -i icon.rc -o $syso
+        if ($LASTEXITCODE -ne 0) { Remove-Item -Force $syso -ErrorAction SilentlyContinue; throw "windres failed ($LASTEXITCODE)" }
+    }
+    finally {
+        $env:PATH = $path
+        Pop-Location
+    }
+}
+
 Push-Location $Source
 try {
     $env:CGO_ENABLED = '0'
@@ -54,6 +86,7 @@ try {
     Set-ItemProperty (Join-Path $Out 'libcronet.dll') -Name IsReadOnly -Value $false
 }
 finally {
+    if ($sysoPlaced) { Remove-Item -Force $syso -ErrorAction SilentlyContinue }
     Pop-Location
 }
 Write-Host "Done: $(Resolve-Path (Join-Path $Out 'NextBoxCore.exe'))"

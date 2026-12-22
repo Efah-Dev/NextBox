@@ -6,6 +6,11 @@
 //   countryNames    Intl (CLDR), with the short names NextBox uses for a few
 //   services        shared/services.json     well-known services: id → name
 //   ruleKinds       shared/rule-kinds.json   what a rule matches by: id → label
+//   ruleSets        shared/rule-sets.json    the rule sets there are to choose from: the site categories
+//                                            (geosite) and the regions of addresses (geoip) by name, which
+//                                            of them come with the program (bundled, as tags), the common
+//                                            ones, and a line about some of them (hints, in Chinese: their
+//                                            English is in shared/i18n/en.json, see i18n-build.mjs)
 //
 //   node tools/gen-data.mjs
 import fs from 'node:fs'
@@ -40,6 +45,8 @@ for (const [lang, tag] of [['zh-CN', 'zh-Hans'], ['zh-TW', 'zh-Hant'], ['en', 'e
 
 const services = read('services.json')
 const kinds = read('rule-kinds.json')
+const sets = read('rule-sets.json')
+const ruleSets = { version: sets.version, bundled: sets.bundled, common: sets.common, hints: sets.hints, geosite: sets.geosite, geoip: sets.geoip }
 
 const out = `.pragma library
 
@@ -53,6 +60,8 @@ var countryNames = ${JSON.stringify(names)}
 var services = ${JSON.stringify(services)}
 
 var ruleKinds = ${JSON.stringify(kinds)}
+
+var ruleSets = ${JSON.stringify(ruleSets)}
 `
 fs.writeFileSync(path.join(here, '..', 'qml', 'Data.js'), out)
-console.log(`${places.length} places, ${Object.keys(names['zh-CN']).length} country names, ${Object.keys(services).length} services, ${Object.keys(kinds).length} rule kinds`)
+console.log(`${places.length} places, ${Object.keys(names['zh-CN']).length} country names, ${Object.keys(services).length} services, ${Object.keys(kinds).length} rule kinds, ${sets.geosite.length} + ${sets.geoip.length} rule sets (${Object.keys(sets.hints).length} hints)`)

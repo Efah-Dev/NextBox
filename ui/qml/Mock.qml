@@ -41,7 +41,7 @@ QtObject {
     property var steps: [
         { step: "其余流量", tag: "", exit: "US_Reality_01", code: "US", direct: false, bytes: 139 * 1048576 },
         { step: "绕过中国大陆", tag: "场景", exit: "直连", code: "", direct: true, bytes: 25.1 * 1048576 },
-        { step: "inbound=probe-in", tag: "", exit: "US_Reality_01", code: "US", direct: false, bytes: 34.9 * 1024 }
+        { step: "NextBox 的检测", tag: "", exit: "US_Reality_01", code: "US", direct: false, bytes: 34.9 * 1024 }
     ]
 
     // the tray menu: subscriptions with their nodes, policy groups

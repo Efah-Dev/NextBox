@@ -22,9 +22,18 @@ const extra = read(path.join(here, '..', 'i18n', 'en-extra.json'))
 const OpenCC = createRequire(path.join(process.cwd(), 'x.js'))('opencc-js')
 const toTW = OpenCC.Converter({ from: 'cn', to: 'twp' })
 
+// Texts that are data, not written in the interface's files, and shown through
+// I18n.t all the same: what a rule matches by (shared/rule-kinds.json) and the
+// lines about rule sets (shared/rule-sets.json, hints). Their English is in the
+// shared dictionary.
+const cjk = /[㐀-鿿]/
+const shared = (f) => read(path.join(here, '..', '..', 'shared', f))
+const data = new Set([...Object.values(shared('rule-kinds.json')), ...Object.values(shared('rule-sets.json').hints)].filter((t) => cjk.test(t)))
+const texts = new Set([...found.keys(), ...data])
+
 const table = {}, en = {}, tw = {}
 let missing = 0
-for (const text of [...found.keys()].sort()) {
+for (const text of [...texts].sort()) {
   const e = sharedEN[text] ?? extra[text]
   const t = toTW(text)
   table[text] = { en: e ?? '', 'zh-TW': t }
