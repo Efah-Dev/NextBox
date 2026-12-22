@@ -84,7 +84,7 @@ func (cl *Client) read(sc *bufio.Scanner) {
 	}
 	cl.mu.Lock()
 	for id, ch := range cl.wait {
-		ch <- message{ID: id, Error: &Error{CodeGeneric, "the connection to the NextBox core was lost"}}
+		ch <- message{ID: id, Error: &Error{Code: CodeGeneric, Message: "the connection to the NextBox core was lost"}}
 		delete(cl.wait, id)
 	}
 	cl.mu.Unlock()

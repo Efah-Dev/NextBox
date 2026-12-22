@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 
+	"nextbox/internal/errtext"
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 	"nextbox/internal/sys"
@@ -66,8 +67,14 @@ func (a *App) TestHotkey(combo string) error {
 	return a.hotkeys.Test(c)
 }
 
-// notice shows a message in the bottom-right corner of the window.
+// notice shows a message in the bottom-right corner of the window. One of
+// failure goes with what it means (see internal/errtext).
 func (a *App) notice(text, kind string) {
+	if kind == "error" {
+		told := errtext.Explain(text)
+		a.emit("notice", map[string]any{"text": text, "kind": kind, "title": told.Title, "detail": told.Detail})
+		return
+	}
 	a.emit("notice", map[string]string{"text": text, "kind": kind})
 }
 

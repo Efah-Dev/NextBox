@@ -70,15 +70,16 @@ import QtQuick
 import NextBox
 
 // The core's methods. Every function returns a Promise: it resolves with the
-// method's result, or rejects with { code, message } (code as in
-// internal/ipc: "NB-…").
+// method's result, or rejects with { code, message, title, detail, retry,
+// method, params }: code as in internal/ipc ("NB-…"), title / detail / retry
+// what the failure means (internal/errtext), method and params the call.
 QtObject {
     id: api
     property var waiting: ({})
 
     function call(method, params) {
         return new Promise(function (resolve, reject) {
-            api.waiting[Core.call(method, params)] = [resolve, reject]
+            api.waiting[Core.call(method, params)] = [resolve, reject, method, params]
         })
     }
 
@@ -88,7 +89,8 @@ QtObject {
             var w = api.waiting[id]
             if (!w) return
             delete api.waiting[id]
-            if (error && error.code) w[1](error)
+            // a failure names its call, for whoever offers to make it again
+            if (error && error.code) { error.method = w[2]; error.params = w[3]; w[1](error) }
             else w[0](result)
         }
     }

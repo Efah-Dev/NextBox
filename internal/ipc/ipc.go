@@ -38,7 +38,16 @@ type Hello struct {
 type Error struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	// The message as it is shown (see internal/errtext): what failed, why and
+	// what can be done, and whether trying again may work. Set for the
+	// failure of a method by Explain.
+	Title  string `json:"title,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	Retry  bool   `json:"retry,omitempty"`
 }
+
+// Explain, when set, fills in Title, Detail and Retry of a method's failure.
+var Explain func(e *Error)
 
 func (e *Error) Error() string { return e.Message }
 
@@ -85,24 +94,24 @@ func methodsOf(target any) methods {
 func (m methods) call(name string, params []json.RawMessage) (result json.RawMessage, err *Error) {
 	fn, ok := m[name]
 	if !ok {
-		return nil, &Error{CodeUnknownMethod, "unknown method " + name}
+		return nil, &Error{Code: CodeUnknownMethod, Message: "unknown method " + name}
 	}
 	t := fn.Type()
 	if t.IsVariadic() || len(params) != t.NumIn() {
-		return nil, &Error{CodeBadParams, fmt.Sprintf("%s takes %d arguments, got %d", name, t.NumIn(), len(params))}
+		return nil, &Error{Code: CodeBadParams, Message: fmt.Sprintf("%s takes %d arguments, got %d", name, t.NumIn(), len(params))}
 	}
 	args := make([]reflect.Value, t.NumIn())
 	for i := range args {
 		arg := reflect.New(t.In(i))
 		if e := json.Unmarshal(params[i], arg.Interface()); e != nil {
-			return nil, &Error{CodeBadParams, fmt.Sprintf("%s: argument %d: %v", name, i+1, e)}
+			return nil, &Error{Code: CodeBadParams, Message: fmt.Sprintf("%s: argument %d: %v", name, i+1, e)}
 		}
 		args[i] = arg.Elem()
 	}
 	// a method that panics fails its call, not the core
 	defer func() {
 		if r := recover(); r != nil {
-			result, err = nil, &Error{CodePanic, fmt.Sprintf("%s: %v", name, r)}
+			result, err = nil, &Error{Code: CodePanic, Message: fmt.Sprintf("%s: %v", name, r)}
 		}
 	}()
 	out := fn.Call(args)
@@ -113,7 +122,11 @@ func (m methods) call(name string, params []json.RawMessage) (result json.RawMes
 			if errors.As(e, &coded) {
 				code = coded.Code()
 			}
-			return nil, &Error{code, e.Error()}
+			failed := &Error{Code: code, Message: e.Error()}
+			if Explain != nil {
+				Explain(failed)
+			}
+			return nil, failed
 		}
 		out = out[:n-1]
 	}
@@ -122,7 +135,7 @@ func (m methods) call(name string, params []json.RawMessage) (result json.RawMes
 	}
 	b, e := json.Marshal(out[0].Interface())
 	if e != nil {
-		return nil, &Error{CodeGeneric, name + ": " + e.Error()}
+		return nil, &Error{Code: CodeGeneric, Message: name + ": " + e.Error()}
 	}
 	return b, nil
 }

@@ -190,7 +190,7 @@ func (s *Server) handle(nc net.Conn) {
 	for sc.Scan() {
 		var req request
 		if err := json.Unmarshal(sc.Bytes(), &req); err != nil || req.Method == "" {
-			line, _ := json.Marshal(message{ID: req.ID, Error: &Error{CodeBadParams, "bad request"}})
+			line, _ := json.Marshal(message{ID: req.ID, Error: &Error{Code: CodeBadParams, Message: "bad request"}})
 			c.send(line)
 			continue
 		}

@@ -309,7 +309,7 @@ func (a *App) emitState() {
 	a.refreshTray()
 }
 
-func (a *App) emitError(msg string) { a.emit("error", msg) }
+func (a *App) emitError(msg string) { a.notice(msg, "error") }
 
 func (a *App) emitProfiles(groupID int64) {
 	a.emit("profiles", groupID)

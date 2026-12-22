@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"nextbox/internal/errtext"
 	"nextbox/internal/i18n"
 	"nextbox/internal/ipc"
 	"nextbox/internal/sys"
@@ -36,6 +37,11 @@ func RunCore(o CoreOptions) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// the pipe first: it is also what makes this the only core of the user
+	// a failure reaches the interface with what it means (see internal/errtext)
+	ipc.Explain = func(e *ipc.Error) {
+		told := errtext.Explain(e.Message)
+		e.Title, e.Detail, e.Retry = told.Title, told.Detail, told.Retry
+	}
 	srv, err := ipc.Listen(o.Pipe, a, Version)
 	if err != nil {
 		return err
