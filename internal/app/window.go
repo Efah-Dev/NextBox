@@ -12,8 +12,12 @@ import (
 )
 
 // UIReady is called by the page once its first screen is drawn: the window
-// shows then (it starts hidden). A start by Windows stays in the tray.
+// shows then (it starts hidden). A start by Windows stays in the tray. An
+// interface that was not there when a connect NextBox made by itself failed
+// is told now (autoconnect.go).
 func (a *App) UIReady() {
+	a.uiUp.Store(true)
+	a.tellAutoFail()
 	if a.autoStarted {
 		return
 	}

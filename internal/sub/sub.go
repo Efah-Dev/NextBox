@@ -14,10 +14,12 @@ import (
 	"net/http"
 	"net/url"
 	"nextbox/internal/i18n"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"nextbox/internal/clash"
 	"nextbox/internal/link"
@@ -88,7 +90,7 @@ func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error
 		Skipped: skipped,
 		Usage:   parseUserInfo(header.Get("subscription-userinfo")),
 		Clash:   ex,
-		Title:   Title(header),
+		Title:   titleFor(header, rawURL),
 	}, nil
 }
 
@@ -101,6 +103,13 @@ func get(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]
 	req.Header.Set("User-Agent", userAgent)
 	resp, err := client.Do(req)
 	if err != nil {
+		// the error names the address it asked, and the address of a
+		// subscription is its password: the message (which goes to the log,
+		// and from there into reports) keeps the site only
+		var asked *url.Error
+		if errors.As(err, &asked) {
+			asked.URL = MaskURL(asked.URL)
+		}
 		return nil, nil, fmt.Errorf(i18n.T("下载订阅失败: %w"), err)
 	}
 	defer resp.Body.Close()
@@ -112,6 +121,17 @@ func get(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]
 		return nil, nil, err
 	}
 	return unpack(body), resp.Header, nil
+}
+
+// MaskURL is a subscription address as it may be written to the log: the
+// scheme and the host, with "…" for the path and the query, where its token
+// is ("https://sub.example.com/…").
+func MaskURL(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" {
+		return "…"
+	}
+	return u.Scheme + "://" + u.Host + "/…"
 }
 
 // unpack decompresses a body sent gzip or zlib compressed without saying so
@@ -191,31 +211,94 @@ func nameFilter(expr string) *regexp.Regexp {
 }
 
 // Title reads the subscription's name from the response headers:
-// "profile-title" (plain or "base64:…"), else the file name in
-// Content-Disposition without its extension.
+// "profile-title" (plain, percent-encoded or "base64:…"), else the file name
+// in Content-Disposition without its extension. A title that cannot be read
+// (a base64 that is none, bytes that are no text) is passed over for the
+// file name; a file name that only says what kind of file it is (genericFile)
+// names nothing.
 func Title(h http.Header) string {
 	if t := strings.TrimSpace(h.Get("profile-title")); t != "" {
 		if rest, ok := strings.CutPrefix(t, "base64:"); ok {
+			t = ""
 			for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
-				if b, err := enc.DecodeString(strings.TrimSpace(rest)); err == nil {
-					return strings.TrimSpace(string(b))
+				if b, err := enc.DecodeString(strings.TrimSpace(rest)); err == nil && utf8.Valid(b) {
+					t = strings.TrimSpace(string(b))
+					break
 				}
 			}
-			return ""
+		} else {
+			t = unescaped(t)
 		}
-		return t
+		if t != "" {
+			return t
+		}
 	}
 	if _, params, err := mime.ParseMediaType(h.Get("Content-Disposition")); err == nil {
-		name := strings.TrimSpace(params["filename"]) // filename*=UTF-8''… is decoded too
+		// filename*=UTF-8''… is decoded by the parser; a plain filename may
+		// be percent-encoded all the same
+		name := strings.TrimSpace(unescaped(strings.TrimSpace(params["filename"])))
 		if dot := strings.LastIndexByte(name, '.'); dot > 0 {
 			switch strings.ToLower(name[dot:]) {
 			case ".yaml", ".yml", ".txt", ".json", ".conf":
 				name = name[:dot]
 			}
 		}
-		return strings.TrimSpace(name)
+		if name = strings.TrimSpace(name); !genericFile[strings.ToLower(name)] {
+			return name
+		}
 	}
 	return ""
+}
+
+// titleFor is Title without a title the server took from the link itself.
+// Self-hosted converters answer with the last piece of the address as the
+// title, and that piece is usually the key of the subscription: as a name it
+// says nothing, and it would show the key wherever the group's name shows.
+func titleFor(h http.Header, rawURL string) string {
+	t := Title(h)
+	if t == "" {
+		return ""
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return t
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg != "" && (seg == t || strings.TrimSuffix(seg, path.Ext(seg)) == t) {
+			return ""
+		}
+	}
+	for _, vals := range u.Query() {
+		for _, v := range vals {
+			// the name the user's own link asks for (?name=) is taken where the link is read
+			if v == t {
+				return ""
+			}
+		}
+	}
+	return t
+}
+
+// genericFile are file names servers send for every subscription alike:
+// they say the format or "this is a download", not whose subscription it is.
+var genericFile = map[string]bool{
+	"config": true, "clash": true, "mihomo": true, "sing-box": true, "singbox": true, "v2ray": true,
+	"sub": true, "subscribe": true, "subscription": true, "download": true, "index": true,
+	"nodes": true, "proxies": true, "profile": true,
+}
+
+var percentCoded = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
+
+// unescaped decodes a percent-encoded value ("%E6%9C%BA%E5%9C%BA"); one that
+// is not encoded, or does not decode to text, is returned as it is.
+func unescaped(s string) string {
+	if !percentCoded.MatchString(s) {
+		return s
+	}
+	if d, err := url.PathUnescape(s); err == nil && utf8.ValidString(d) {
+		return d
+	}
+	return s
 }
 
 // parseUserInfo parses "upload=1; download=2; total=3; expire=4".

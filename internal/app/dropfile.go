@@ -139,8 +139,11 @@ func (a *App) ImportConfigFile(path string) (string, error) {
 	for _, n := range nodes {
 		list = append(list, store.Profile{Name: n.Name, Type: n.Type(), Outbound: n.Outbound})
 	}
-	all := len(list)
-	list = store.DedupeList(list)
+	// copies within the file are left out, unless the user keeps them
+	var gone *store.Deduped
+	if !a.store.Settings().KeepDuplicates {
+		list, gone = store.Dedupe(list)
+	}
 	g, err := a.store.AddGroup(store.Group{Name: f.Name})
 	if err != nil {
 		return "", err
@@ -161,9 +164,7 @@ func (a *App) ImportConfigFile(path string) (string, error) {
 	a.emitProfiles(g.ID)
 	go a.locateServers(idsOf(added), false)
 	msg := fmt.Sprintf(i18n.T("已从“%s”导入 %d 个节点"), filepath.Base(path), len(added))
-	if n := all - len(list); n > 0 {
-		msg += fmt.Sprintf(i18n.T("（去掉了 %d 个重复节点）"), n)
-	}
+	msg += a.dedupeNote(g, gone)
 	msg += a.skipNote(skipped)
 	a.log(msg)
 	return msg, nil

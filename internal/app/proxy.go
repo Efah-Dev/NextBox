@@ -51,12 +51,25 @@ func (a *App) outboundKey(p store.Profile) string {
 // ---------------------------------------------------------------- core control
 
 func (a *App) Connect() error {
+	// what a connect NextBox made by itself said no longer holds: this one
+	// has an answer of its own
+	a.forgetAutoFail()
+	return a.connect()
+}
+
+// connect is Connect for the callers that say themselves how it went
+// (connectByItself).
+func (a *App) connect() error {
+	a.connecting.Add(1)
+	defer a.connecting.Add(-1)
 	a.opMu.Lock()
 	defer a.opMu.Unlock()
 	err := a.startLocked()
 	a.emitState()
 	if err == nil {
-		go a.refreshAdList() // the chosen ad-blocking list, through the proxy now
+		// the chosen ad-blocking list, and what could not be had before
+		// connecting, through the proxy now
+		go a.refreshRuleSets(true)
 	}
 	return err
 }
@@ -64,6 +77,7 @@ func (a *App) Connect() error {
 func (a *App) Disconnect() error {
 	a.opMu.Lock()
 	defer a.opMu.Unlock()
+	a.forgetAutoFail()
 	a.stopLocked()
 	a.emitState()
 	return nil
@@ -128,9 +142,9 @@ func (a *App) startLocked() error {
 		return err
 	}
 	api := core.NewAPI("127.0.0.1:"+strconv.Itoa(port), core.RandomSecret())
-	if missing := a.ensureRuleSets(); len(missing) > 0 {
-		a.log(i18n.T("规则集不可用，已暂时跳过相关规则: ") + strings.Join(missing, ", "))
-	}
+	// what cannot be had now is left out of the config, and said after the
+	// start (setRuleSetsUnused)
+	a.ensureRuleSets()
 	// The rest of the node's group is loaded too, so that switching to one of
 	// them does not need a restart (see switchNode).
 	in := config.Input{
@@ -164,8 +178,8 @@ func (a *App) startLocked() error {
 			}
 		}
 	}
-	var missingNIC, skippedDNS []string
-	in.MissingNIC, in.SkippedDNS = &missingNIC, &skippedDNS
+	var missingNIC, skippedDNS, unusedSets []string
+	in.MissingNIC, in.SkippedDNS, in.UnusedRuleSets = &missingNIC, &skippedDNS, &unusedSets
 	cfg, err := config.Build(in)
 	if err != nil {
 		if node == nil {
@@ -277,6 +291,7 @@ func (a *App) startLocked() error {
 			a.log(i18n.T("设置系统代理失败: ") + err.Error())
 		}
 	}
+	a.setRuleSetsUnused(s, unusedSets)
 	go a.trafficLoop(trafficCtx, proc)
 	go a.exitLoop(trafficCtx)
 	go a.policyLoop(trafficCtx)

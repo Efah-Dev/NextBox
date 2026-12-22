@@ -5,7 +5,8 @@
 // it can be closed while this one keeps the connection up.
 //
 //	NextBox                 run (one per Windows user) and open the window;
-//	                        when NextBox runs already, show its window
+//	                        when NextBox runs already, show its window and
+//	                        tell it that it was opened (App.Opened)
 //	NextBox --minimized     started by Windows: no window is asked for
 //	NextBox --no-window     started by the interface, which is open already
 //	NextBox --describe      print the methods the interface can call, as JSON
@@ -19,6 +20,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +35,7 @@ import (
 	"nextbox/internal/geo"
 	"nextbox/internal/i18n"
 	"nextbox/internal/ipc"
+	"nextbox/internal/ruleset"
 	"nextbox/internal/selfupdate"
 	"nextbox/internal/service"
 	"nextbox/internal/sys"
@@ -99,6 +102,9 @@ func main() {
 	if err := geo.LoadPlaces(shared.Places); err != nil {
 		log.Println("places:", err)
 	}
+	if err := ruleset.LoadCatalog(shared.RuleSets); err != nil {
+		log.Println("rule-sets:", err)
+	}
 	if o.Pipe == "" {
 		pipe, err := ipc.PipeName()
 		if err != nil {
@@ -117,12 +123,29 @@ func main() {
 					sys.MessageBox("NextBox", err.Error())
 					os.Exit(1)
 				}
+				tellOpened(o.Pipe)
 				return
 			}
 			os.Exit(3)
 		}
 		log.Fatal(err)
 	}
+}
+
+// tellOpened tells the NextBox that runs already that the user opened it
+// again: with 打开时自动连接 on it connects then (App.Opened), as a first
+// start does. The window is on its way by now and does not depend on this:
+// a core that does not answer in a few seconds, or speaks another version of
+// the protocol, is simply not told.
+func tellOpened(pipe string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	cl, err := ipc.Dial(ctx, pipe)
+	if err != nil {
+		return
+	}
+	defer cl.Close()
+	cl.Call(ctx, "Opened", nil)
 }
 
 // restoreProxy removes a system proxy pointing at addr, unless something

@@ -53,7 +53,7 @@ var appearanceSettings = []string{
 var portableSettings = []string{
 	"remoteDns", "directDns", "dnsOverrides", "enableIpv6", "sniff",
 	"testUrl", "testTimeout", "testConcurrency", "testMode",
-	"subUserAgent", "subUpdateByProxy", "subFetch", "subAutoUpdate", "subUpdateHours",
+	"subUserAgent", "subUpdateByProxy", "subFetch", "subAutoUpdate", "subUpdateHours", "keepDuplicates",
 	"countrySource", "autoCheckUpdate", "updateMode", "sortAfterTest",
 	"speedTestUrl", "speedTestSeconds", "speedTestMb",
 }
@@ -234,16 +234,18 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	if encrypted && o.Password == "" {
 		return "", errors.New(i18n.T("请输入备份密码"))
 	}
-	var done []string
+	var done []string // the parts taken besides the node list
+	nodes := ""       // what happened to the node list
 	var ids store.IDMap
+	imported := false
 	if o.Nodes && len(doc.Profiles) > 0 {
 		m, err := a.store.ImportData(doc.Profiles, o.Replace)
 		if err != nil {
 			return "", fmt.Errorf(i18n.T("导入节点失败: %w"), err)
 		}
-		ids = m
+		ids, imported = m, true
 		sum, _ := store.SummarizeData(doc.Profiles)
-		done = append(done, fmt.Sprintf(i18n.T("%d 个节点"), sum.Nodes+sum.Chains))
+		nodes = ids.Stats.Told(sum.Nodes + sum.Chains)
 	}
 	if (o.Rules || o.Appearance || o.Settings) && len(doc.Settings) > 0 {
 		keys := importKeys(doc, o)
@@ -254,12 +256,12 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		next.RemapTargets(ids)
-		next.RemapGroups(ids)
+		store.RemapImported(&next, a.backupIDs(doc, ids, imported), ids,
+			o.Rules && hasAny(keys, "rules", "scenes", "finalTarget"), slices.Contains(keys, "trayHiddenGroups"))
 		if o.Settings {
 			legacyTestMode(&next, doc)
 		}
-		if err := a.SaveSettings(next); err != nil {
+		if err := a.saveSettings(next); err != nil {
 			return "", err
 		}
 		if o.Rules {
@@ -271,8 +273,16 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 		if o.Settings {
 			done = append(done, i18n.T("设置"))
 		}
+	} else if imported {
+		// only the node list: the routing here stays, and has to find its
+		// policy groups and nodes again when the list under it was replaced
+		if s := a.store.Settings(); store.RemapImported(&s, ids, ids, false, false) {
+			if err := a.store.SaveSettings(s); err != nil {
+				return "", err
+			}
+		}
 	}
-	if len(done) == 0 {
+	if nodes == "" && len(done) == 0 {
 		return "", errors.New(i18n.T("备份里没有选中的内容"))
 	}
 	a.store.Flush()
@@ -280,9 +290,31 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	a.emitProfiles(a.store.CurrentGroupID())
 	go a.restartIfRunning()
 	a.dropIncoming(path)
-	msg := i18n.T("已导入：") + strings.Join(done, i18n.T("、"))
+	msg := store.ImportMessage(nodes, done, ids.Stats)
 	a.log(msg)
 	return msg, nil
+}
+
+// backupIDs says what the IDs of a backup mean here, for the rules taken
+// from it: how its node list was imported, or, when it was not, which of its
+// policy groups and nodes are here already (none for a backup without a node
+// list: its rules then go to the selected node, as they always did).
+func (a *App) backupIDs(doc backupDoc, ids store.IDMap, imported bool) store.IDMap {
+	if imported || len(doc.Profiles) == 0 {
+		return ids
+	}
+	m, _ := a.store.MatchData(doc.Profiles)
+	return m
+}
+
+// hasAny reports whether list has one of keys.
+func hasAny(list []string, keys ...string) bool {
+	for _, k := range keys {
+		if slices.Contains(list, k) {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeSettings applies the given keys of an imported settings document (all
@@ -383,12 +415,12 @@ func (a *App) Unlock(password string) error {
 	a.emitProfiles(a.store.CurrentGroupID())
 	s := a.store.Settings()
 	switch {
-	case a.autoStarted && s.AutoStartConnect && a.store.SelectedID() == 0:
+	case a.autoStarted && s.AutoStartConnect && !a.hasTarget():
 		a.recordAutoStart("noNode", "")
 	case a.autoStarted && s.AutoStartConnect:
 		a.recordAutoStart("started", "")
 		go a.autoConnect()
-	case s.ConnectOnStart && a.store.SelectedID() != 0:
+	case s.ConnectOnStart && a.hasTarget():
 		go a.autoConnect()
 	}
 	return nil

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"nextbox/internal/geo"
+	"nextbox/internal/i18n"
 )
 
 // Rule sends traffic that matches any of Values to Target. Rules apply in
@@ -411,6 +412,7 @@ func NormalizeValue(kind, v string) string {
 		if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return ""
 		}
+		v = FileURL(v)
 	case "port":
 		// a port or a range ("443", "1000-2000"; Clash also "1000:2000")
 		lo, hi, isRange := strings.Cut(strings.ReplaceAll(v, ":", "-"), "-")
@@ -443,6 +445,30 @@ func NormalizeValue(kind, v string) string {
 		}
 	}
 	return v
+}
+
+// FileURL is the address a file is downloaded from, for an address that
+// shows it on a web page: GitHub's page of a file,
+// https://github.com/<owner>/<repo>/blob/<ref>/<path>, is what the address
+// bar says and what gets copied, and it answers with a web page, not with the
+// file. That becomes https://raw.githubusercontent.com/<owner>/<repo>/<ref>/<path>.
+// (A ref with a slash in it cannot be told from the path: the first segment
+// is taken, as GitHub's own "Raw" button does for ordinary branches. /raw/
+// addresses are left alone: they redirect to the file.) Any other address is
+// returned as it is.
+func FileURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	if host := strings.ToLower(u.Host); host != "github.com" && host != "www.github.com" {
+		return raw
+	}
+	seg := strings.Split(strings.Trim(u.EscapedPath(), "/"), "/")
+	if len(seg) < 5 || seg[2] != "blob" || slices.Contains(seg, "") {
+		return raw
+	}
+	return "https://raw.githubusercontent.com/" + seg[0] + "/" + seg[1] + "/" + strings.Join(seg[3:], "/")
 }
 
 // cleanRules drops empty values and rules of unknown kinds. A rule without
@@ -608,9 +634,10 @@ func (s *Settings) migrateRules() {
 type Policy struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
-	// Match is PolicyCountry (nodes in Country), PolicyKeyword (nodes whose
-	// name contains any of the space separated Keyword) or PolicyManual
-	// (the nodes in Members).
+	// Match is PolicyCountry (nodes in Country), PolicyKeyword (nodes that
+	// Keyword finds, see KeywordTerms), PolicyManual (the nodes in Members)
+	// or PolicyAll (every node of the group GroupID, as it is at the time:
+	// a whole subscription as one target).
 	Match   string  `json:"match"`
 	Country string  `json:"country,omitempty"`
 	Keyword string  `json:"keyword,omitempty"`
@@ -648,6 +675,8 @@ const (
 	PolicyCountry = "country"
 	PolicyKeyword = "keyword"
 	PolicyManual  = "manual"
+	// PolicyAll: every node of the group Policy.GroupID, however many
+	PolicyAll = "all"
 
 	PolicyAuto   = "auto"
 	PolicySpeed  = "speed"
@@ -665,7 +694,8 @@ const (
 	// that it uses up the traffic.
 	MinSpeedInterval = 30
 
-	// MaxPolicyMembers caps how many nodes one policy group loads into the core.
+	// MaxPolicyMembers caps how many nodes one policy group loads into the
+	// core (not a PolicyAll group, which is the whole of its group).
 	MaxPolicyMembers = 100
 
 	// DefaultPolicyInterval and MaxPolicyInterval are in minutes.
@@ -744,11 +774,17 @@ func ParseClock(s string) (int, bool) {
 	return hh*60 + mm, true
 }
 
-// Tidy puts a policy group's test settings in their saved form: a known
-// mode, the interval in range, the times as "HH:MM" in order.
+// Tidy puts a policy group in its saved form: a known mode, the interval in
+// range, the times as "HH:MM" in order, and for the whole of a group no
+// condition or members of its own.
 func (p *Policy) Tidy() {
-	if p.Mode != PolicySelect && p.Mode != PolicySpeed {
+	switch p.Mode {
+	case PolicySelect, PolicySpeed, PolicyFallback:
+	default:
 		p.Mode = PolicyAuto
+	}
+	if p.Match == PolicyAll {
+		p.Country, p.Keyword, p.Members = "", "", nil
 	}
 	p.Interval = max(0, min(p.Interval, MaxPolicyInterval))
 	p.SpeedTop = max(0, min(p.SpeedTop, MaxSpeedTop))
@@ -763,15 +799,81 @@ func (p *Policy) Tidy() {
 	}
 }
 
-// Keywords splits the keyword condition.
-func (p Policy) Keywords() []string {
-	var out []string
-	for _, k := range strings.FieldsFunc(p.Keyword, func(r rune) bool { return r == ' ' || r == ',' || r == '，' || r == '|' }) {
-		if k = strings.TrimSpace(k); k != "" {
-			out = append(out, strings.ToLower(k))
+// KeywordTerms reads the keyword condition the way the node search reads
+// what is typed there: "," "，" ";" "；" and "|" separate alternatives, any
+// one of which is enough; the words of one alternative, separated by spaces,
+// must all be found ("香港 IEPL, 日本" is the IEPL nodes of Hong Kong and
+// every node of Japan). In lower case.
+func (p Policy) KeywordTerms() [][]string {
+	var out [][]string
+	for _, term := range strings.FieldsFunc(p.Keyword, func(r rune) bool { return strings.ContainsRune(",，;；|", r) }) {
+		if words := strings.Fields(strings.ToLower(term)); len(words) > 0 {
+			out = append(out, words)
 		}
 	}
 	return out
+}
+
+// KeywordMatcher tells which nodes a keyword condition finds.
+type KeywordMatcher struct {
+	terms   [][]string
+	regions map[string][]string // what each region met so far is called
+}
+
+// KeywordMatcher is the keyword condition of p, ready to be asked.
+func (p Policy) KeywordMatcher() *KeywordMatcher {
+	return &KeywordMatcher{terms: p.KeywordTerms(), regions: map[string][]string{}}
+}
+
+// Match reports whether the condition finds a node by its name and its
+// region (an ISO code, "" when unknown). A word is found when the name
+// contains it, or when it is what the region is called: its code or its
+// name ("jp", "日本", "japan"), so that "JP" also finds a node that only says
+// 东京. Only the whole word counts for the region: "ai" is a label in node
+// names, not every node of Thailand.
+func (m *KeywordMatcher) Match(name, region string) bool {
+	name = strings.ToLower(name)
+	called, ok := m.regions[region]
+	if !ok {
+		called = geo.RegionWords(region)
+		for _, w := range called {
+			if tw := i18n.Traditional(w); tw != w {
+				called = append(called, tw)
+			}
+		}
+		m.regions[region] = called
+	}
+	for _, words := range m.terms {
+		// a name of several words ("hong kong") is one alternative as a whole
+		if len(words) > 1 && slices.Contains(called, strings.Join(words, " ")) {
+			return true
+		}
+		all := true
+		for _, w := range words {
+			if !strings.Contains(name, w) && !slices.Contains(called, w) {
+				all = false
+				break
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
+// spacedKeywords turns a keyword condition written before spaces meant "all
+// of these" (then every separator, the space too, meant "any of these") into
+// the same condition as it is written now: its words with commas between.
+func spacedKeywords(keyword string) string {
+	words := strings.FieldsFunc(keyword, func(r rune) bool { return r == ' ' || r == ',' || r == '，' || r == '|' })
+	out := words[:0]
+	for _, w := range words {
+		if w = strings.TrimSpace(w); w != "" {
+			out = append(out, w)
+		}
+	}
+	return strings.Join(out, ",")
 }
 
 // RemapGroups points the group lists of imported settings (the tray's
@@ -805,4 +907,92 @@ func (s *Settings) RemapTargets(m IDMap) {
 		}
 		return t
 	})
+}
+
+// KeepTargets is for routing that stayed while the node list under it was
+// replaced by an import (m.Replaced): a target whose policy group or node is
+// in the new list points at it there, one that is gone goes to the selected
+// node, as when it is deleted. After an import that only added to the list
+// nothing changes: everything is where it was. It reports whether a target
+// changed.
+func (s *Settings) KeepTargets(m IDMap) bool {
+	if !m.Replaced {
+		return false
+	}
+	return s.MapTargets(func(t string) string {
+		if id := TargetPolicy(t); id != 0 {
+			if n := m.WasPolicies[id]; n != 0 {
+				return PolicyTarget(n)
+			}
+			return TargetProxy
+		}
+		if id := TargetNode(t); id != 0 {
+			if n := m.WasNodes[id]; n != 0 {
+				return NodeTarget(n)
+			}
+			return TargetProxy
+		}
+		return t
+	})
+}
+
+// KeepGroups is KeepTargets for the group lists of the settings (the tray's
+// hidden groups).
+func (s *Settings) KeepGroups(m IDMap) bool {
+	if !m.Replaced || len(s.TrayHiddenGroups) == 0 {
+		return false
+	}
+	var out []int64
+	for _, id := range s.TrayHiddenGroups {
+		if n := m.WasGroups[id]; n != 0 {
+			out = append(out, n)
+		}
+	}
+	changed := !slices.Equal(out, s.TrayHiddenGroups)
+	s.TrayHiddenGroups = out
+	return changed
+}
+
+// RemapImported puts the IDs in the settings right after a backup was
+// imported, and reports whether it changed anything. The routing's targets
+// and the group lists are in one of two sets of IDs:
+//
+//   - the backup's, when they were taken from it (rulesFromBackup,
+//     groupsFromBackup): theirs says what the backup's IDs are here, and what
+//     it does not have goes to the selected node (RemapTargets) or is dropped
+//     (RemapGroups);
+//   - the ones that were here, when they were not: those are still right,
+//     unless the import replaced the node list under them (imported.Replaced),
+//     in which case they are found again in the new list (KeepTargets,
+//     KeepGroups).
+//
+// So an import of the look or of other settings alone leaves the targets of
+// the rules here as they are.
+func RemapImported(s *Settings, theirs, imported IDMap, rulesFromBackup, groupsFromBackup bool) bool {
+	before := s.routingIDs()
+	if rulesFromBackup {
+		s.RemapTargets(theirs)
+	} else {
+		s.KeepTargets(imported)
+	}
+	if groupsFromBackup {
+		s.RemapGroups(theirs)
+	} else {
+		s.KeepGroups(imported)
+	}
+	return !slices.Equal(before, s.routingIDs())
+}
+
+// routingIDs lists everything in the settings that names a policy group, a
+// node or a group by its ID, to tell whether a remap changed any.
+func (s *Settings) routingIDs() []string {
+	var out []string
+	s.MapTargets(func(t string) string {
+		out = append(out, t)
+		return t
+	})
+	for _, id := range s.TrayHiddenGroups {
+		out = append(out, strconv.FormatInt(id, 10))
+	}
+	return out
 }

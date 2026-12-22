@@ -6,12 +6,15 @@
 //	i18n/zh-TW.json  the phrases and characters Traditional Chinese is made
 //	                 with (internal/i18n)
 //	places.json      words in node names that point to a country (internal/geo)
+//	rule-sets.json   the site categories and IP regions there are, with the
+//	                 common ones and what some of them are (internal/ruleset;
+//	                 cmd/genrulesets refreshes its lists)
 //	services.json    well-known services, id → name   (the interface only)
 //	rule-kinds.json  what a rule matches by, id → label (the interface only)
 //
 // The interface takes them through ui/tools/gen-data.mjs (qml/Data.js) and
 // ui/tools/i18n-build.mjs (qml/Strings.js). The Android app keeps copies of
-// en.json, zh-TW.json and places.json of its own.
+// en.json, zh-TW.json, places.json and rule-sets.json of its own.
 package shared
 
 import _ "embed"
@@ -24,3 +27,6 @@ var I18nTW []byte
 
 //go:embed places.json
 var Places []byte
+
+//go:embed rule-sets.json
+var RuleSets []byte

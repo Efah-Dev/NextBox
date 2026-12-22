@@ -41,8 +41,9 @@ foreach ($rel in $list) {
     }
 }
 # the tables both apps read: the English and Traditional Chinese of the shared
-# code's messages, and the words in node names that point to a country
-$data = @{ 'i18n\en.json' = 'i18n\en.json'; 'i18n\zh-TW.json' = 'i18n\zh-TW.json'; 'places.json' = 'places.json' }
+# code's messages, the words in node names that point to a country, and the
+# catalogue of site categories and IP regions
+$data = @{ 'i18n\en.json' = 'i18n\en.json'; 'i18n\zh-TW.json' = 'i18n\zh-TW.json'; 'places.json' = 'places.json'; 'rule-sets.json' = 'rule-sets.json' }
 $Mobile = (Resolve-Path (Join-Path $Android '..\mobile')).Path
 foreach ($rel in $data.Keys) {
     $src = Join-Path $Root "shared\$rel"

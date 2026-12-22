@@ -72,6 +72,9 @@ func connMatch(c core.Connection, rules []store.Rule) *core.ConnMatch {
 	switch {
 	case rule == "" || strings.HasPrefix(rule, "final"):
 		return &core.ConnMatch{Source: "final"}
+	case strings.Contains(rule, "inbound="+config.TagProbe):
+		// the exit and unlock checks of the home page, on their own way in
+		return &core.ConnMatch{Source: "probe"}
 	case strings.Contains(rule, "ip_is_private"):
 		return &core.ConnMatch{Source: "private"}
 	case strings.Contains(rule, "hijack-dns"):

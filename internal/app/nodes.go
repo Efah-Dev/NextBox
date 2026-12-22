@@ -42,40 +42,50 @@ func (a *App) AddGroup(name string) (store.Group, error) {
 	return g, err
 }
 
+// AddSubscription adds a subscription and downloads it. name is the name the
+// user typed or the link itself carries (link.Classified.Named); with none,
+// the subscription is called what its server calls it, else by the host of
+// its address, and that name follows the server from then on
+// (store.Group.AutoName). A download that fails leaves the group, which can
+// then be updated again.
 func (a *App) AddSubscription(name, url string) (string, error) {
 	url = strings.TrimSpace(url)
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		return "", errors.New(i18n.T("订阅地址必须以 http:// 或 https:// 开头"))
 	}
-	if strings.TrimSpace(name) == "" {
-		name = i18n.T("新订阅")
+	g := store.Group{Name: strings.TrimSpace(name), URL: url}
+	if g.Name == "" {
+		// the host for now: the update below renames it when the server sends a title
+		g.Name, g.AutoName = hostName(url), true
 	}
-	// downloaded a moment ago by AddSubscriptionAuto, which asked for the name
-	pending := a.pendingSub.Take(url)
-	g, err := a.store.AddGroup(store.Group{Name: strings.TrimSpace(name), URL: url})
+	g, err := a.store.AddGroup(g)
 	if err != nil {
 		return "", err
 	}
 	a.store.SetCurrentGroup(g.ID)
 	a.emitState()
-	if pending != nil {
-		return a.addedSubscription(g, pending)
-	}
 	return a.UpdateSubscription(g.ID)
+}
+
+// hostName is the name of a subscription nothing names: its host, or the
+// placeholder when the address has none to show.
+func hostName(url string) string {
+	if h := store.HostName(url); h != "" {
+		return h
+	}
+	return i18n.T("新订阅")
 }
 
 // SubscriptionAdd is what AddSubscriptionAuto did.
 type SubscriptionAdd struct {
 	Message string `json:"message,omitempty"`
-	// NeedName: the subscription names itself nowhere; it was downloaded and
-	// AddSubscription(name, url) adds it without downloading it again.
-	NeedName bool   `json:"needName,omitempty"`
-	Suggest  string `json:"suggest,omitempty"` // the host, to start the name with
 }
 
 // AddSubscriptionAuto adds a subscription found in the clipboard, a dropped
-// file or the import button. Its name is the one given (from the link), else
-// the one its server sends; with neither, the user is asked (NeedName).
+// file or the import button. Its name is the one given (typed, or the link's
+// own), else the one its server sends, else the host of its address: nobody
+// is asked. Without a name it is downloaded first, so that an address that
+// does not answer adds nothing.
 func (a *App) AddSubscriptionAuto(url, name string) (SubscriptionAdd, error) {
 	url = strings.TrimSpace(url)
 	if strings.TrimSpace(name) != "" {
@@ -85,18 +95,13 @@ func (a *App) AddSubscriptionAuto(url, name string) (SubscriptionAdd, error) {
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		return SubscriptionAdd{}, errors.New(i18n.T("订阅地址必须以 http:// 或 https:// 开头"))
 	}
-	a.log(i18n.T("正在读取订阅: ") + url)
+	a.log(i18n.T("正在读取订阅: ") + sub.MaskURL(url))
 	res, err := a.fetchSubscription(url, "")
 	if err != nil {
 		a.log(err.Error())
 		return SubscriptionAdd{}, err
 	}
-	name = sub.AutoName("", res)
-	if name == "" {
-		a.pendingSub.Keep(url, res)
-		return SubscriptionAdd{NeedName: true, Suggest: link.Classify(url).Name}, nil
-	}
-	g, err := a.store.AddGroup(store.Group{Name: name, URL: url})
+	g, err := a.store.AddGroup(store.Group{Name: hostName(url), AutoName: true, URL: url})
 	if err != nil {
 		return SubscriptionAdd{}, err
 	}
@@ -121,7 +126,10 @@ func (a *App) EditGroup(g store.Group) error {
 	if !ok {
 		return errors.New(i18n.T("分组不存在"))
 	}
-	old.Name = strings.TrimSpace(g.Name)
+	if name := strings.TrimSpace(g.Name); name != old.Name {
+		// a name of the user's own: updates leave it alone from now on
+		old.Name, old.AutoName = name, false
+	}
 	old.URL = strings.TrimSpace(g.URL)
 	old.UserAgent = strings.TrimSpace(g.UserAgent)
 	err := a.store.UpdateGroup(old) // its DNS is set in Settings → DNS (SetGroupDNS)
@@ -214,28 +222,42 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	for _, n := range res.Nodes {
 		profiles = append(profiles, store.Profile{Name: n.Name, Type: n.Type(), Outbound: n.Outbound})
 	}
-	all := len(profiles)
-	profiles = store.DedupeList(profiles)
-	before := map[string]bool{}
-	for _, p := range a.store.Profiles(groupID) {
-		before[store.DupKey(&p)] = true
+	// copies within the subscription are left out, unless the user keeps them
+	var gone *store.Deduped
+	if !a.store.Settings().KeepDuplicates {
+		profiles, gone = store.Dedupe(profiles)
 	}
-	hadNodes := len(before) > 0
+	// how many nodes there were of each way to connect, to count what came
+	// and what went (kept duplicates count one each)
+	before := map[string]int{}
+	hadNodes := false
+	for _, p := range a.store.Profiles(groupID) {
+		before[store.DupKey(&p)]++
+		hadNodes = true
+	}
 	if err := a.store.ReplaceGroupProfiles(groupID, profiles, true); err != nil {
 		return "", err
 	}
 	added := 0
 	for i := range profiles {
 		k := store.DupKey(&profiles[i])
-		if !before[k] {
+		if before[k] == 0 {
 			added++
+		} else {
+			before[k]--
 		}
-		delete(before, k)
 	}
-	removed := len(before)
+	removed := 0
+	for _, n := range before {
+		removed += n
+	}
 	go a.locateServers(idsOf(a.store.Profiles(groupID)), false)
 	g, _ := a.store.Group(groupID)
 	g.UpdatedAt = time.Now().Unix()
+	// a name nobody typed follows what the server calls the subscription
+	if was := g.Name; g.FollowTitle(res.Title) {
+		a.log(fmt.Sprintf(i18n.T("订阅“%s”改名为“%s”（服务器给的名称）"), was, g.Name))
+	}
 	if res.Usage != nil {
 		g.Usage, g.UsageAt = res.Usage, g.UpdatedAt
 	}
@@ -253,9 +275,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	if hadNodes && added+removed > 0 {
 		msg += fmt.Sprintf(i18n.T("，新增 %d · 移除 %d"), added, removed)
 	}
-	if n := all - len(profiles); n > 0 {
-		msg += fmt.Sprintf(i18n.T("（去掉了 %d 个重复节点）"), n)
-	}
+	msg += a.dedupeNote(g, gone)
 	msg += a.skipNote(res.Skipped)
 	if res.Clash != nil {
 		a.setClashExtras(groupID, res.Clash)
@@ -375,6 +395,45 @@ func (a *App) DeleteProfiles(ids []int64) error {
 	}
 	a.emitState()
 	return err
+}
+
+// dedupeNote keeps what an update or an import left out as duplicates (nil:
+// nothing), tells the interface, which can then show which nodes went
+// ("deduped", store.Deduped), and returns the suffix for the result message.
+func (a *App) dedupeNote(g store.Group, gone *store.Deduped) string {
+	a.mu.Lock()
+	if a.deduped == nil {
+		a.deduped = map[int64]*store.Deduped{}
+	}
+	// what an earlier update of the group left out is no longer true
+	delete(a.deduped, g.ID)
+	if last := a.deduped[0]; last != nil && last.GroupID == g.ID {
+		delete(a.deduped, 0)
+	}
+	if gone != nil {
+		gone.Group, gone.GroupID = g.Name, g.ID
+		a.deduped[g.ID], a.deduped[0] = gone, gone
+	}
+	a.mu.Unlock()
+	if gone == nil {
+		return ""
+	}
+	a.emit("deduped", gone)
+	return fmt.Sprintf(i18n.T("（去掉了 %d 个重复节点）"), gone.Count)
+}
+
+// GetDeduped returns the duplicate nodes the last update of a group left out
+// (0: the last update or import of any group that left some out), each with
+// the node it is a copy of. Count is 0 when there are none: the update left
+// nothing out, duplicates are kept (Settings.KeepDuplicates), or the group
+// has not been updated since NextBox started.
+func (a *App) GetDeduped(groupID int64) store.Deduped {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if d := a.deduped[groupID]; d != nil {
+		return *d
+	}
+	return store.Deduped{GroupID: groupID, Items: []store.DedupedItem{}}
 }
 
 // FindDuplicates lists the nodes of all groups that connect the same way as

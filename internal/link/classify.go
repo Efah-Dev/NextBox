@@ -15,7 +15,8 @@ type Classified struct {
 	Name  string `json:"name,omitempty"` // the link's name, else the host
 	Count int    `json:"count,omitempty"`
 	// Named is set when the link itself names the subscription (a #name,
-	// name=…), so Name is not just the host.
+	// name=… or remarks=…), so Name is not just the host. A subscription
+	// added without a name of the link or the user takes its server's.
 	Named bool `json:"named,omitempty"`
 	// LikelyProxy marks an http(s) address that looks more like an HTTP
 	// proxy ("http://user:pass@1.2.3.4:8080") than a subscription; the apps
@@ -103,9 +104,19 @@ func subscriptionURL(s string) (target, name string, named, ok bool) {
 	return "", "", false, false
 }
 
+// nameFromURL is the name of a subscription at u: the one its link gives
+// (name: a #fragment, the name of a one-click link), else one the address
+// itself carries in its query ("?name=…", "?remarks=…"; that one stays in the
+// address, the server may read it too), else the host.
 func nameFromURL(u *url.URL, name string) (string, bool) {
 	if name = strings.TrimSpace(name); name != "" {
 		return name, true
+	}
+	q := u.Query()
+	for _, key := range []string{"name", "remarks"} {
+		if name = strings.TrimSpace(q.Get(key)); name != "" {
+			return name, true
+		}
 	}
 	return strings.TrimPrefix(u.Hostname(), "www."), false
 }

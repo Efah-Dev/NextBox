@@ -75,3 +75,62 @@ func TestDedupeList(t *testing.T) {
 		t.Fatalf("got %+v", out)
 	}
 }
+
+// Dedupe says which nodes it left out and which node each is a copy of.
+func TestDedupeTells(t *testing.T) {
+	out, gone := Dedupe([]Profile{socks("a", "1.1.1.1"), socks("b", "1.1.1.1"), socks("c", "2.2.2.2"), socks("d", "1.1.1.1")})
+	if len(out) != 2 || gone == nil || gone.Count != 2 {
+		t.Fatalf("kept %+v, left out %+v", out, gone)
+	}
+	if gone.Items[0] != (DedupedItem{Name: "b", Same: "a"}) || gone.Items[1] != (DedupedItem{Name: "d", Same: "a"}) {
+		t.Errorf("items: %+v", gone.Items)
+	}
+	if _, none := Dedupe([]Profile{socks("a", "1.1.1.1"), socks("c", "2.2.2.2")}); none != nil {
+		t.Errorf("nothing to leave out, got %+v", none)
+	}
+	// the count is of all of them, the list has an end
+	many := make([]Profile, MaxDedupedItems+50)
+	for i := range many {
+		many[i] = socks("n", "9.9.9.9")
+	}
+	if _, gone := Dedupe(many); gone.Count != MaxDedupedItems+49 || len(gone.Items) != MaxDedupedItems {
+		t.Errorf("count %d, %d items", gone.Count, len(gone.Items))
+	}
+}
+
+// A rule that sends traffic to a copy, and a policy group that has one
+// fixed, use the node that is kept.
+func TestDeleteDuplicatesRepoints(t *testing.T) {
+	s := open(t, t.TempDir())
+	sub, _ := s.AddGroup(Group{Name: "sub", URL: "https://a.example/sub"})
+	mine, _ := s.AddGroup(Group{Name: "mine"})
+	a, _ := s.AddProfiles(sub.ID, []Profile{socks("JP", "2.2.2.2"), socks("US", "3.3.3.3")})
+	m, _ := s.AddProfiles(mine.ID, []Profile{socks("my JP", "2.2.2.2")})
+	pol, _ := s.SavePolicy(Policy{Name: "p", Match: PolicyManual, Members: []int64{a[0].ID, a[1].ID}, Mode: PolicyAuto, Pinned: a[0].ID})
+	set := s.Settings()
+	set.Rules = []Rule{
+		{Kind: "suffix", Values: []string{"a.example"}, Target: NodeTarget(a[0].ID)},
+		{Kind: "suffix", Values: []string{"b.example"}, Target: NodeTarget(a[1].ID)},
+	}
+	set.FinalTarget = NodeTarget(a[0].ID)
+	if err := s.SaveSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.DeleteDuplicates(0); err != nil || n != 1 {
+		t.Fatalf("deleted %d, %v", n, err)
+	}
+	// from the file: the settings were saved with the node list
+	r := open(t, s.Dir)
+	var targets []string
+	for _, rule := range r.Settings().Rules {
+		if !rule.IsStep() {
+			targets = append(targets, rule.Target)
+		}
+	}
+	if len(targets) != 2 || targets[0] != NodeTarget(m[0].ID) || targets[1] != NodeTarget(a[1].ID) || r.Settings().FinalTarget != NodeTarget(m[0].ID) {
+		t.Errorf("rules now %v, last step %q (the kept node is %d)", targets, r.Settings().FinalTarget, m[0].ID)
+	}
+	if p, _ := r.Policy(pol.ID); p.Pinned != m[0].ID {
+		t.Errorf("pinned %d, want %d", p.Pinned, m[0].ID)
+	}
+}

@@ -32,7 +32,7 @@ func (a *App) backgroundLoop(ctx context.Context) {
 		case <-timer.C:
 		}
 		a.autoUpdateSubscriptions(failed)
-		a.refreshAdList()
+		a.refreshRuleSets(false)
 		if a.store.Settings().UpdateMode != store.UpdateOff && time.Since(checked) >= 24*time.Hour {
 			checked = time.Now()
 			if info, err := a.CheckUpdate(); err != nil {

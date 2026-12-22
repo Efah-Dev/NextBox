@@ -2,6 +2,8 @@ package store
 
 import (
 	"net"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -66,7 +68,7 @@ func (p *Profile) CopyResults(from Profile) {
 // UnlockResult is what one service said about a node (package unlock).
 type UnlockResult struct {
 	Service string `json:"service"`
-	Status  string `json:"status"` // yes, partial, no, failed
+	Status  string `json:"status"` // yes, partial, no, unknown, failed
 	Region  string `json:"region,omitempty"`
 	Note    string `json:"note,omitempty"`
 }
@@ -101,8 +103,13 @@ func (p *Profile) Server() string {
 }
 
 type Group struct {
-	ID        int64             `json:"id"`
-	Name      string            `json:"name"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// AutoName: the name was not typed by the user but taken from the
+	// subscription's server (its title) or, when it gives none, from the host
+	// of its address. Such a name follows the server: an update that brings
+	// another title renames the group. Renaming it by hand clears this.
+	AutoName  bool              `json:"autoName,omitempty"`
 	URL       string            `json:"url"` // subscription URL, empty for a manual group
 	UserAgent string            `json:"userAgent,omitempty"`
 	UpdatedAt int64             `json:"updatedAt,omitempty"`
@@ -364,10 +371,19 @@ type Settings struct {
 	// SubFetch is how subscriptions are downloaded (v2.7): "" (auto: through
 	// the proxy while connected, direct if that fails), "direct" or "proxy"
 	// (while connected). SubUpdateByProxy of earlier versions means "proxy".
-	SubFetch        string `json:"subFetch,omitempty"`
-	SubAutoUpdate   bool   `json:"subAutoUpdate"`   // refresh subscriptions in the background
-	SubUpdateHours  int    `json:"subUpdateHours"`  // ... once they are older than this
-	AutoCheckUpdate bool   `json:"autoCheckUpdate"` // before 2.6.0; see UpdateMode
+	SubFetch       string `json:"subFetch,omitempty"`
+	SubAutoUpdate  bool   `json:"subAutoUpdate"`  // refresh subscriptions in the background
+	SubUpdateHours int    `json:"subUpdateHours"` // ... once they are older than this
+	// KeepDuplicates keeps the nodes of a subscription (or of an imported
+	// Clash / sing-box config) that connect the same way as one before them
+	// in its list; without it they are left out, and the update says which.
+	KeepDuplicates bool `json:"keepDuplicates"`
+	// DupPoliciesAsked: the interface has told once that there are policy
+	// groups of the same name (the copies earlier versions made every time a
+	// backup was imported again) and offered to merge them
+	// (Store.MergeDuplicatePolicies).
+	DupPoliciesAsked bool `json:"dupPoliciesAsked,omitempty"`
+	AutoCheckUpdate  bool `json:"autoCheckUpdate"` // before 2.6.0; see UpdateMode
 	// UpdateMode: "" checks GitHub once a day and asks whether to download a
 	// new version (2.6.0, on for everyone); UpdateOff does not check.
 	UpdateMode string `json:"updateMode,omitempty"`
@@ -606,3 +622,43 @@ func (s *Settings) fillDefaults() {
 
 // UpdateOff is the UpdateMode that does not look for new versions.
 const UpdateOff = "off"
+
+// HostName is what a subscription is called when nothing names it: the host
+// of its address, without "www." (as link.Classify gives it).
+func HostName(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(u.Hostname(), "www.")
+}
+
+// placeholderNames are what a subscription added without a name was called
+// before it took its server's (新订阅, in the three languages).
+var placeholderNames = []string{"新订阅", "新訂閱", "New subscription"}
+
+// NameFollows reports whether the name of a subscription is not the user's
+// own and follows the server: an update that brings a title renames it.
+// That is a name marked AutoName; and for a subscription added before names
+// were marked, one that still is what it got without anybody typing it (the
+// host of its address, or the placeholder).
+func (g *Group) NameFollows() bool {
+	if g.URL == "" {
+		return false
+	}
+	name := strings.TrimSpace(g.Name)
+	return g.AutoName || name == HostName(g.URL) || slices.Contains(placeholderNames, name)
+}
+
+// FollowTitle gives the group the name its server sends (title, "" for
+// none) when its name follows the server; it reports whether the name
+// changed.
+func (g *Group) FollowTitle(title string) bool {
+	title = strings.TrimSpace(title)
+	if title == "" || !g.NameFollows() {
+		return false
+	}
+	changed := title != g.Name
+	g.Name, g.AutoName = title, true
+	return changed
+}

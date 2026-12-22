@@ -20,12 +20,15 @@ import (
 	"nextbox/internal/store"
 )
 
-// Statuses of a result.
+// Statuses of a result. A check says No only when the service itself says
+// so; when the page came but what the check looks for is not on it (the
+// service changed its page), the answer is Unknown, never No.
 const (
 	Yes     = "yes"     // the service works
 	Partial = "partial" // only part of it (Netflix originals only, another region)
 	No      = "no"      // not available from there
-	Failed  = "failed"  // could not tell (timeout, unexpected answer)
+	Unknown = "unknown" // the service answered, but not in a way that tells
+	Failed  = "failed"  // no answer to read (timeout, an error of the server)
 )
 
 // Result is what one service said: Service is one of Services' IDs, Region
@@ -104,11 +107,20 @@ func failed(err error) Result {
 }
 
 var (
-	ccJSON   = regexp.MustCompile(`"(?:countryCode|requestCountry|currentCountry|region|GL|INNERTUBE_CONTEXT_GL)"\s*:\s*(?:\{\s*"id"\s*:\s*)?"([A-Z]{2})"`)
-	nfReq    = regexp.MustCompile(`"requestCountry":{[^}]*"id":"([A-Z]{2})"`)
-	gmOn     = regexp.MustCompile(`45631641(?:,null,|\\?":)true`) // the flag Gemini is offered by
-	ccPath   = regexp.MustCompile(`netflix\.com/([a-z]{2})(?:-[a-z]{2})?/title`)
-	traceLoc = regexp.MustCompile(`(?m)^loc=([A-Z]{2})$`)
+	ccJSON = regexp.MustCompile(`"(?:countryCode|requestCountry|currentCountry|region|GL|INNERTUBE_CONTEXT_GL)"\s*:\s*(?:\{\s*"id"\s*:\s*)?"([A-Z]{2})"`)
+	nfReq  = regexp.MustCompile(`"requestCountry":{[^}]*"id":"([A-Z]{2})"`)
+	// Gemini: the flag it was offered by until Google took it off the page,
+	// the viewer's country as the page carries it now (,2,1,200,"USA"), and
+	// the notice a country without Gemini gets. The notice has to be about
+	// Gemini itself: the page of a country that has it may well say that one
+	// feature or another is not available there. (The apostrophe of "isn't"
+	// comes in many spellings: ', ’, &#39;, \x27, \u2019.)
+	gmOn      = regexp.MustCompile(`45631641(?:,null,|\\?":)true`)
+	gmOff     = regexp.MustCompile(`45631641(?:,null,|\\?":)false`)
+	gmCountry = regexp.MustCompile(`,2,1,200,\\?"([A-Z]{3})\\?"`)
+	gmNotice  = regexp.MustCompile(`(?i)\b(?:gemini|bard)(?: apps?)? (?:isn.{1,8}?t|is not|aren.{1,8}?t|are not)(?: currently| yet)? (?:supported|available) in your (?:country|region)`)
+	ccPath    = regexp.MustCompile(`netflix\.com/([a-z]{2})(?:-[a-z]{2})?/title`)
+	traceLoc  = regexp.MustCompile(`(?m)^loc=([A-Z]{2})$`)
 )
 
 func region(body string) string {
@@ -143,6 +155,12 @@ func netflix(ctx context.Context, c *http.Client) Result {
 			r.Status, r.Note = Partial, "originals"
 			return r
 		}
+	case http.StatusForbidden:
+		// how Netflix refuses an address
+	default:
+		// an error of the server or a limit says nothing about the node
+		r.Status, r.Note = Failed, fmt.Sprintf("HTTP %d", code)
+		return r
 	}
 	r.Status = No
 	return r
@@ -205,16 +223,62 @@ func chatgpt(ctx context.Context, c *http.Client) Result {
 	return r
 }
 
-// gemini: the app page carries a flag that is true where it is offered.
+// gemini: the app page comes with the viewer's country where Gemini is
+// offered; where it is not, Google sends its "not supported in your country"
+// notice instead. (The page used to carry a flag that was true where it was
+// offered; it is still read when it is there.) A page with none of these is
+// one the check cannot read: unknown.
 func gemini(ctx context.Context, c *http.Client) Result {
-	_, _, body, err := get(ctx, c, "https://gemini.google.com/", nil)
+	code, final, body, err := get(ctx, c, "https://gemini.google.com/", nil)
 	if err != nil {
 		return failed(err)
 	}
-	if gmOn.MatchString(body) {
-		return Result{Status: Yes}
+	r := Result{}
+	if m := gmCountry.FindStringSubmatch(body); m != nil {
+		r.Region = alpha2(m[1])
 	}
-	return Result{Status: No}
+	host := ""
+	if u, err := url.Parse(final); err == nil {
+		host = u.Hostname()
+	}
+	switch {
+	case gmNotice.MatchString(body), strings.Contains(final, "unsupported"), strings.Contains(final, "available-regions"):
+		return Result{Status: No}
+	case gmOn.MatchString(body):
+		r.Status = Yes
+	case gmOff.MatchString(body):
+		return Result{Status: No}
+	case code == http.StatusOK && host == "gemini.google.com" && r.Region != "":
+		r.Status = Yes
+	case code >= 400:
+		return Result{Status: Failed, Note: fmt.Sprintf("HTTP %d", code)}
+	default:
+		return Result{Status: Unknown}
+	}
+	return r
+}
+
+// alpha3 are the three-letter country codes Google's pages use, for the
+// countries nodes are usually in, with the two-letter ones the apps show.
+var alpha3 = map[string]string{
+	"USA": "US", "CAN": "CA", "MEX": "MX", "BRA": "BR", "ARG": "AR", "CHL": "CL", "COL": "CO", "PER": "PE",
+	"GBR": "GB", "IRL": "IE", "FRA": "FR", "DEU": "DE", "NLD": "NL", "BEL": "BE", "LUX": "LU", "CHE": "CH",
+	"AUT": "AT", "ITA": "IT", "ESP": "ES", "PRT": "PT", "SWE": "SE", "NOR": "NO", "DNK": "DK", "FIN": "FI",
+	"ISL": "IS", "POL": "PL", "CZE": "CZ", "SVK": "SK", "HUN": "HU", "ROU": "RO", "BGR": "BG", "GRC": "GR",
+	"HRV": "HR", "SVN": "SI", "SRB": "RS", "EST": "EE", "LVA": "LV", "LTU": "LT", "UKR": "UA", "MDA": "MD",
+	"RUS": "RU", "TUR": "TR", "ISR": "IL", "ARE": "AE", "SAU": "SA", "QAT": "QA", "EGY": "EG", "ZAF": "ZA",
+	"NGA": "NG", "KEN": "KE", "IND": "IN", "PAK": "PK", "BGD": "BD", "KAZ": "KZ", "JPN": "JP", "KOR": "KR",
+	"CHN": "CN", "HKG": "HK", "MAC": "MO", "TWN": "TW", "SGP": "SG", "MYS": "MY", "THA": "TH", "VNM": "VN",
+	"IDN": "ID", "PHL": "PH", "KHM": "KH", "AUS": "AU", "NZL": "NZ",
+}
+
+// alpha2 is the two-letter code of a three-letter one; the three letters
+// themselves for a country the table does not have.
+func alpha2(code string) string {
+	if c, ok := alpha3[code]; ok {
+		return c
+	}
+	return code
 }
 
 // tiktok: the page names the region; blocked regions get no app page.

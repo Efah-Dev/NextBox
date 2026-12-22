@@ -15,6 +15,7 @@ type place struct {
 	zh    []string
 	latin *regexp.Regexp
 	words []string // zh and the Latin words, for searching (PlaceWords)
+	name  string   // the first Latin word: the country's own name ("japan")
 }
 
 var (
@@ -50,6 +51,9 @@ func LoadPlaces(data []byte) error {
 			p.latin = regexp.MustCompile(`(^|[^a-z])(` + strings.Join(quoted, "|") + `)($|[^a-z])`)
 		}
 		p.words = append(append([]string{}, p.zh...), latin...)
+		if len(latin) > 0 {
+			p.name = latin[0]
+		}
 		list = append(list, p)
 		set[p.code] = true
 	}
@@ -67,6 +71,37 @@ func PlaceWords() map[string][]string {
 	out := make(map[string][]string, len(places))
 	for _, p := range places {
 		out[p.code] = append(out[p.code], p.words...)
+	}
+	return out
+}
+
+// RegionWords lists what a region is called itself, in lower case: its code
+// ("uk" too for GB) and, from the table, its first Chinese word and its first
+// Latin one ("jp", "日本", "japan"). The words after those name cities, which
+// say less than the region. nil for no code.
+func RegionWords(code string) []string {
+	if code == "" {
+		return nil
+	}
+	out := []string{strings.ToLower(code)}
+	for alias, c := range codeAliases {
+		if c == code {
+			out = append(out, strings.ToLower(alias))
+		}
+	}
+	placesMu.RLock()
+	defer placesMu.RUnlock()
+	for _, p := range places {
+		if p.code != code {
+			continue
+		}
+		if len(p.zh) > 0 {
+			out = append(out, p.zh[0])
+		}
+		if p.name != "" {
+			out = append(out, p.name)
+		}
+		break
 	}
 	return out
 }

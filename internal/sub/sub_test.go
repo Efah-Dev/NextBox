@@ -134,11 +134,88 @@ func TestTitle(t *testing.T) {
 		{"Content-Disposition", `attachment; filename*=UTF-8''%E6%9C%BA%E5%9C%BA.yaml`, "机场"},
 		{"Content-Disposition", `attachment; filename="air.txt"`, "air"},
 		{"X-Other", "x", ""},
+		// percent-encoded where it should not be: decoded all the same
+		{"profile-title", "%E6%9C%BA%E5%9C%BA%20Pro", "机场 Pro"},
+		{"Content-Disposition", `attachment; filename="%E6%9C%BA%E5%9C%BA.yaml"`, "机场"},
+		{"Content-Disposition", `attachment; filename=%E6%9C%BA%E5%9C%BA.txt`, "机场"},
+		// a percent sign that is no encoding, and bytes that are no text, stay as written
+		{"profile-title", "100% Fast", "100% Fast"},
+		{"profile-title", "50%OFF now", "50%OFF now"},
+		{"profile-title", "%FF%FE", "%FF%FE"},
+		// a file name that says what kind of file it is names nothing
+		{"Content-Disposition", `attachment; filename="config.yaml"`, ""},
+		{"Content-Disposition", `attachment; filename=Clash.yml`, ""},
+		{"Content-Disposition", `attachment; filename="sub.txt"`, ""},
+		{"Content-Disposition", `attachment; filename="subscription"`, ""},
+		{"Content-Disposition", `attachment; filename="download.json"`, ""},
+		{"Content-Disposition", `attachment; filename="proxies.yaml"`, ""},
+		{"Content-Disposition", `attachment; filename="config-air.yaml"`, "config-air"},
+		// a title of that kind is the server's own word and is taken
+		{"profile-title", "Clash", "Clash"},
 	} {
 		h := http.Header{}
 		h.Set(c.k, c.v)
 		if got := Title(h); got != c.want {
 			t.Errorf("Title(%s: %s) = %q, want %q", c.k, c.v, got, c.want)
+		}
+	}
+	// a title that cannot be read is passed over for the file name
+	for _, c := range []struct{ title, want string }{
+		{"base64:!!!not base64!!!", "air"},
+		{"base64:/v8=", "air"}, // decodes, but to bytes that are no text
+		{"base64:", "air"},
+		{"base64:5py65Zy6", "机场"},
+	} {
+		h := http.Header{}
+		h.Set("profile-title", c.title)
+		h.Set("Content-Disposition", `attachment; filename="air.yaml"`)
+		if got := Title(h); got != c.want {
+			t.Errorf("Title(profile-title: %s, with a file name) = %q, want %q", c.title, got, c.want)
+		}
+	}
+	h := http.Header{}
+	h.Set("profile-title", "base64:!!!")
+	if got := Title(h); got != "" {
+		t.Errorf("an unreadable title and nothing else: %q", got)
+	}
+}
+
+// The address of a subscription is its password: what is written to the log
+// about it, the errors of a download among it, names the site only.
+func TestMaskURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://sub.example.com/api/v1/client/subscribe?token=SECRET": "https://sub.example.com/…",
+		"http://user:pass@1.2.3.4:8080/path/SECRET":                    "http://1.2.3.4:8080/…",
+		" https://sub.example.com ":                                    "https://sub.example.com/…",
+		"not an address":                                               "…",
+	} {
+		if got := MaskURL(in); got != want {
+			t.Errorf("MaskURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// nothing listens there: the error of the download names the address
+	_, err := Fetch(context.Background(), "http://127.0.0.1:1/sub/SECRET-PATH?token=SECRET-TOKEN", "x", "")
+	if err == nil {
+		t.Fatal("expected the download to fail")
+	}
+	if msg := err.Error(); strings.Contains(msg, "SECRET") || !strings.Contains(msg, "http://127.0.0.1:1/…") {
+		t.Errorf("the error shows the address: %s", msg)
+	}
+}
+
+// A title the server took from the address (the key of the subscription) is
+// no name; one of its own is.
+func TestTitleFromLink(t *testing.T) {
+	h := func(title string) http.Header { return http.Header{"Profile-Title": {title}} }
+	for _, c := range []struct{ title, url, want string }{
+		{"k3yOfTheSub", "https://sub.example.com/k3yOfTheSub", ""},
+		{"k3yOfTheSub", "https://sub.example.com/api/k3yOfTheSub.yaml?flag=clash", ""},
+		{"k3yOfTheSub", "https://sub.example.com/link?token=k3yOfTheSub", ""},
+		{"My Air", "https://sub.example.com/k3yOfTheSub", "My Air"},
+		{"air", "https://air.example.com/sub?token=abc", "air"},
+	} {
+		if got := titleFor(h(c.title), c.url); got != c.want {
+			t.Errorf("%q from %s: %q, want %q", c.title, c.url, got, c.want)
 		}
 	}
 }

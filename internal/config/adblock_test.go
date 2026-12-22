@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"nextbox/internal/ruleset"
 	"nextbox/internal/store"
 )
 
@@ -33,7 +34,15 @@ func TestAdBlockSource(t *testing.T) {
 	if got := uses(); strings.Contains(got, tag) {
 		t.Errorf("used the list before it was downloaded: %s", got)
 	}
+	// a file nobody looked at when it was downloaded (an earlier version
+	// wrote whatever the address answered with) is not the list yet
 	os.WriteFile(filepath.Join(dir, tag+".srs"), []byte("SRS"), 0o644)
+	if got := uses(); strings.Contains(got, tag) {
+		t.Errorf("used a file that was never looked at: %s", got)
+	}
+	if err := ruleset.MarkValid(dir, tag, ruleset.Info{Format: ruleset.Binary}); err != nil {
+		t.Fatal(err)
+	}
 	if got := uses(); !strings.Contains(got, tag) {
 		t.Errorf("downloaded list not used: %s", got)
 	}

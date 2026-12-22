@@ -1,9 +1,6 @@
 package config
 
 import (
-	"os"
-	"path/filepath"
-
 	"nextbox/internal/store"
 )
 
@@ -54,7 +51,7 @@ func withAdsFallback(entries []Entry, dir string) []Entry {
 		if e.Source != "ads" || len(e.sets) != 1 || !IsURLRuleSet(e.sets[0]) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(dir, e.sets[0]+".srs")); err != nil {
+		if !HasRuleSet(dir, e.sets[0]) {
 			e.sets = []string{adsRuleSet}
 			entries[i] = e
 		}

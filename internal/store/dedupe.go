@@ -106,9 +106,9 @@ func (s *Store) findDuplicatesLocked(running int64) []DupSet {
 	return out
 }
 
-// DeleteDuplicates removes the copies FindDuplicates lists. Chain proxies and
-// policy groups that used a copy use the node that is kept instead. It
-// returns how many nodes were removed.
+// DeleteDuplicates removes the copies FindDuplicates lists. Chain proxies,
+// policy groups and rules that used a copy use the node that is kept
+// instead. It returns how many nodes were removed.
 func (s *Store) DeleteDuplicates(running int64) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -152,25 +152,76 @@ func (s *Store) DeleteDuplicates(running int64) (int, error) {
 		if k, ok := to[pol.Selected]; ok {
 			pol.Selected = k
 		}
+		if k, ok := to[pol.Pinned]; ok {
+			pol.Pinned = k
+		}
 	}
 	if k, ok := to[s.data.SelectedID]; ok {
 		s.data.SelectedID = k
 	}
+	// rules sent to a copy by itself ("node:<id>") go to the kept node
+	repointed := s.settings.MapTargets(func(t string) string {
+		if k, ok := to[TargetNode(t)]; ok {
+			return NodeTarget(k)
+		}
+		return t
+	})
+	if repointed {
+		if err := s.saveSettingsLocked(); err != nil {
+			return len(to), err
+		}
+	}
 	return len(to), s.saveDataLocked()
 }
+
+// Deduped is what leaving out the duplicates of a list removed: for the
+// message of an update, which lets the user see which nodes went.
+type Deduped struct {
+	Group   string        `json:"group"`             // the name of the group it was
+	GroupID int64         `json:"groupId,omitempty"` // and its ID
+	Count   int           `json:"count"`
+	Items   []DedupedItem `json:"items"` // the first MaxDedupedItems
+}
+
+// DedupedItem is one node left out, and the node before it in the list that
+// connects the same way.
+type DedupedItem struct {
+	Name string `json:"name"`
+	Same string `json:"same"`
+}
+
+// MaxDedupedItems caps the list of a Deduped.
+const MaxDedupedItems = 200
 
 // DedupeList drops the nodes of a subscription that connect the same way as
 // one before them in the list.
 func DedupeList(list []Profile) []Profile {
-	seen := map[string]bool{}
+	out, _ := Dedupe(list)
+	return out
+}
+
+// Dedupe is DedupeList that also tells what it dropped (Group is left for
+// the caller); nil when it dropped nothing.
+func Dedupe(list []Profile) ([]Profile, *Deduped) {
+	first := map[string]string{} // how a node connects → the name of the first such
 	out := list[:0:0]
+	var gone *Deduped
 	for _, p := range list {
 		k := DupKey(&p)
-		if k != "" && seen[k] {
+		if same, seen := first[k]; k != "" && seen {
+			if gone == nil {
+				gone = &Deduped{Items: []DedupedItem{}}
+			}
+			gone.Count++
+			if len(gone.Items) < MaxDedupedItems {
+				gone.Items = append(gone.Items, DedupedItem{Name: p.Name, Same: same})
+			}
 			continue
 		}
-		seen[k] = true
+		if k != "" {
+			first[k] = p.Name
+		}
 		out = append(out, p)
 	}
-	return out
+	return out, gone
 }

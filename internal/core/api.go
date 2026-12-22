@@ -220,7 +220,8 @@ func (a *API) StreamTraffic(ctx context.Context, fn func(up, down int64)) error 
 type ConnMatch struct {
 	// Source is "rule" (one of the user's rules or rule sets), "scene",
 	// "private" (LAN addresses), "excluded" (TUN exclusions), "dns" (DNS
-	// queries the core answers itself), "final" (no step matched) or
+	// queries the core answers itself), "probe" (the exit and unlock checks
+	// NextBox makes itself), "final" (no step matched) or
 	// "other" (Rule says which).
 	Source string `json:"source"`
 	Scene  string `json:"scene,omitempty"`

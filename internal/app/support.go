@@ -5,13 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
-	"nextbox/internal/clash"
 	"nextbox/internal/i18n"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -129,7 +130,9 @@ func (a *App) fetchRuleSetsLocked(names []string, proxy string) error {
 			if !ok {
 				continue
 			}
-			if err := a.fetchURLRuleSet(client, u, dest); err != nil {
+			_, err := a.fetchURLRuleSet(client, u, dest, false)
+			a.noteRuleSet(name, err)
+			if err != nil {
 				err = fmt.Errorf(i18n.T("下载规则集 %s 失败: %w"), u, err)
 				a.log(err.Error())
 				errs = append(errs, err)
@@ -153,8 +156,13 @@ func (a *App) fetchRuleSetsLocked(names []string, proxy string) error {
 		}
 		err := downloadFile(a.ctx, client, config.RuleSetURL(remote, name), dest)
 		if err == nil {
+			a.noteRuleSet(name, nil)
 			a.log(i18n.T("规则集已下载: ") + name)
 			continue
+		}
+		// (a name that does not exist is said as that, not as a failed download)
+		if ruleset.Known(name) {
+			a.noteRuleSet(name, fmt.Errorf(i18n.T("下载失败: %w"), err))
 		}
 		err = fmt.Errorf(i18n.T("下载规则集 %s 失败: %w（可在设置中更换镜像）"), name, err)
 		a.log(err.Error())
@@ -167,69 +175,131 @@ func (a *App) fetchRuleSetsLocked(names []string, proxy string) error {
 	return errors.Join(errs...)
 }
 
-// fetchURLRuleSet downloads a sing-box rule-set that a rule set of the user
-// names by its address. A binary rule-set (.srs) is kept as it is; a source
-// rule-set (.json) is compiled into one with the core, which also checks it:
-// either way the core only ever loads binary files. A Clash rule provider
-// (YAML payload or plain list, not mrs) is converted into a source rule-set
-// first. Anything else (a web page) is refused.
-func (a *App) fetchURLRuleSet(client *http.Client, u, dest string) error {
-	tmp := dest + ".src"
-	defer os.Remove(tmp)
-	if err := downloadFile(a.ctx, client, u, tmp); err != nil {
-		return err
+// fetchURLRuleSet downloads the rule-set that a rule set of the user names by
+// its address, looks at what came (ruleset.Read: a web page or any other
+// text is refused) and writes it as dest. A binary rule-set (.srs) is kept as
+// it is; a source rule-set (.json) is compiled into one with the core, which
+// also checks it: either way the core only ever loads binary files. A Clash
+// rule provider (YAML payload or plain list, not mrs) is converted into a
+// source rule-set first. With count, a binary rule-set is read back with the
+// core to say how much is in it (which also tells a broken one). A file that
+// was written this way is marked as looked at (ruleset.MarkValid).
+func (a *App) fetchURLRuleSet(client *http.Client, u, dest string, count bool) (ruleset.Info, error) {
+	body, contentType, err := ruleset.Download(a.ctx, client, u)
+	if err != nil {
+		return ruleset.Info{URL: u}, err
 	}
-	head := make([]byte, 3)
-	if f, err := os.Open(tmp); err == nil {
-		io.ReadFull(f, head)
-		f.Close()
+	info, source, err := ruleset.Read(body, contentType)
+	info.URL = u
+	if err != nil {
+		return info, err
 	}
-	if string(head) == "SRS" { // the magic of binary rule-sets
-		return os.Rename(tmp, dest)
-	}
-	if err := compileRuleSet(a.ctx, a.corePath(), tmp, dest); err != nil {
-		// not a sing-box rule-set: a Clash rule provider?
-		body, _ := os.ReadFile(tmp)
-		src, cerr := clash.ProviderToSource(body)
-		if cerr == nil {
-			if cerr = os.WriteFile(tmp, src, 0o644); cerr == nil {
-				cerr = compileRuleSet(a.ctx, a.corePath(), tmp, dest)
+	fresh := dest + ".new"
+	defer os.Remove(fresh)
+	if info.Format == ruleset.Binary {
+		if err := os.WriteFile(fresh, body, 0o644); err != nil {
+			return info, err
+		}
+		if count {
+			decompiled, err := decompileRuleSet(a.ctx, a.corePath(), fresh)
+			switch {
+			case err == nil:
+				info.Count(decompiled)
+			case ruleset.Uncountable(err):
+				// a good rule-set that has no source form: its counts stay -1
+			default:
+				return info, errors.New(i18n.T("这个文件不是规则集") + ": " + err.Error())
 			}
 		}
-		if cerr != nil {
-			return errors.New(i18n.T("不是 sing-box 规则集（.srs 或 .json），也不是 Clash 规则源: ") + err.Error())
+	} else {
+		src := dest + ".src"
+		defer os.Remove(src)
+		if err := os.WriteFile(src, source, 0o644); err != nil {
+			return info, err
+		}
+		if err := compileRuleSet(a.ctx, a.corePath(), src, fresh); err != nil {
+			return info, errors.New(i18n.T("这个文件不是规则集") + ": " + err.Error())
 		}
 	}
-	return nil
+	if err := os.Rename(fresh, dest); err != nil {
+		return info, err
+	}
+	tag := strings.TrimSuffix(filepath.Base(dest), ".srs")
+	return info, ruleset.MarkValid(filepath.Dir(dest), tag, info)
 }
 
-// compileRuleSet turns a source rule-set (JSON) into a binary one.
-func compileRuleSet(ctx context.Context, core, src, dest string) error {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
+// The core's own rule-set commands (variables: tests have no core to run).
+var (
+	compileRuleSet   = runCompileRuleSet
+	decompileRuleSet = runDecompileRuleSet
+)
+
+// runCompileRuleSet turns a source rule-set (JSON) into a binary one.
+func runCompileRuleSet(ctx context.Context, core, src, dest string) error {
 	out := dest + ".compiled"
-	cmd := exec.CommandContext(ctx, core, "rule-set", "compile", "--output", out, src)
-	sys.PrepareCmd(cmd)
-	if b, err := cmd.CombinedOutput(); err != nil {
+	if err := runRuleSetCommand(ctx, core, "compile", "--output", out, src); err != nil {
 		os.Remove(out)
-		msg := strings.TrimSpace(string(b))
-		if i := strings.LastIndex(msg, "\n"); i >= 0 {
-			msg = msg[i+1:]
-		}
-		if msg == "" {
-			msg = err.Error()
-		}
-		return errors.New(msg)
+		return err
 	}
 	return os.Rename(out, dest)
 }
 
+// runDecompileRuleSet reads a binary rule-set back into its source (JSON).
+func runDecompileRuleSet(ctx context.Context, core, path string) ([]byte, error) {
+	out := path + ".json"
+	defer os.Remove(out)
+	if err := runRuleSetCommand(ctx, core, "decompile", "--output", out, path); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(out)
+}
+
+// coreFatal is how the core starts the line it gives up with ("FATAL[0000] ").
+var coreFatal = regexp.MustCompile(`^FATAL\[\d+\]\s*`)
+
+// runRuleSetCommand runs "<core> rule-set <args>"; its error is the last
+// line the core printed, without the colours and the "FATAL" in front.
+func runRuleSetCommand(ctx context.Context, core string, args ...string) error {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, core, append([]string{"rule-set", "--disable-color"}, args...)...)
+	sys.PrepareCmd(cmd)
+	if b, err := cmd.CombinedOutput(); err != nil {
+		msg := strings.TrimSpace(string(b))
+		if i := strings.LastIndex(msg, "\n"); i >= 0 {
+			msg = msg[i+1:]
+		}
+		if msg = coreFatal.ReplaceAllString(strings.TrimSpace(msg), ""); msg == "" {
+			msg = err.Error()
+		}
+		return errors.New(msg)
+	}
+	return nil
+}
+
+// RuleSetInfo is what the rule-set at an address turned out to be
+// (InspectRuleSetURL).
+type RuleSetInfo = ruleset.Info
+
 // CheckRuleSetURL downloads the rule-set at u right away (through the proxy
 // when connected), so that the rule set dialog can say whether it works.
+// InspectRuleSetURL is the same and also says what it found.
 func (a *App) CheckRuleSetURL(u string) error {
-	u = store.NormalizeValue(store.KindURL, u)
+	_, err := a.InspectRuleSetURL(u)
+	return err
+}
+
+// InspectRuleSetURL downloads the rule-set at u right away (through the
+// proxy when connected) and says what it is: the address really used (the
+// page of a file on GitHub becomes the address of the file), its format, and
+// how much it matches by. An address that answers with a web page, or with
+// anything else that is no rule-set, fails with the reason. A rule-set the
+// running core was started without is put to use at once.
+func (a *App) InspectRuleSetURL(u string) (RuleSetInfo, error) {
+	given := strings.TrimSpace(u)
+	u = store.NormalizeValue(store.KindURL, given)
 	if u == "" {
-		return errors.New(i18n.T("请输入以 http:// 或 https:// 开头的规则集地址"))
+		return RuleSetInfo{}, errors.New(i18n.T("请输入以 http:// 或 https:// 开头的规则集地址"))
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	if a.isRunning() {
@@ -237,13 +307,133 @@ func (a *App) CheckRuleSetURL(u string) error {
 			transport.Proxy = http.ProxyURL(pu)
 		}
 	}
+	tag := config.URLRuleSetTag(u)
 	a.ruleSetMu.Lock()
-	defer a.ruleSetMu.Unlock()
-	if err := os.MkdirAll(a.ruleSetDir(), 0o755); err != nil {
-		return err
+	err := os.MkdirAll(a.ruleSetDir(), 0o755)
+	var info RuleSetInfo
+	if err == nil {
+		info, err = a.fetchURLRuleSet(&http.Client{Transport: transport, Timeout: 20 * time.Second}, u,
+			filepath.Join(a.ruleSetDir(), tag+".srs"), true)
 	}
-	return a.fetchURLRuleSet(&http.Client{Transport: transport, Timeout: 20 * time.Second}, u,
-		filepath.Join(a.ruleSetDir(), config.URLRuleSetTag(u)+".srs"))
+	a.ruleSetMu.Unlock()
+	info.URL, info.Rewritten = u, u != given
+	if info.SkippedKinds == nil {
+		info.SkippedKinds = []string{}
+	}
+	a.noteRuleSet(tag, err)
+	if err != nil {
+		return info, err
+	}
+	go a.useFetchedRuleSets()
+	return info, nil
+}
+
+// noteRuleSet remembers why the last download of a rule-set failed (nil: it
+// did not), for the lists that say which rule-sets are missing.
+func (a *App) noteRuleSet(tag string, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err == nil {
+		delete(a.ruleSetWhy, tag)
+		delete(a.ruleSetFailed, tag)
+		return
+	}
+	if a.ruleSetWhy == nil {
+		a.ruleSetWhy, a.ruleSetFailed = map[string]string{}, map[string]time.Time{}
+	}
+	a.ruleSetFailed[tag] = time.Now()
+	reason := err.Error()
+	if i := strings.IndexByte(reason, '\n'); i >= 0 {
+		reason = reason[:i]
+	}
+	a.ruleSetWhy[tag] = reason
+}
+
+// ruleSetRetryAfter is how long a rule-set whose download failed is left
+// alone by the refresh in the background (a connect asks again at once).
+const ruleSetRetryAfter = time.Hour
+
+// failedLately reports whether the download of a rule-set failed within
+// ruleSetRetryAfter.
+func (a *App) failedLately(tag string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	at, failed := a.ruleSetFailed[tag]
+	return failed && time.Since(at) < ruleSetRetryAfter
+}
+
+// missingRuleSets names the rule-sets of tags with the reason each is not
+// there.
+func (a *App) missingRuleSets(s store.Settings, tags []string) []config.MissingRuleSet {
+	a.mu.Lock()
+	why := maps.Clone(a.ruleSetWhy)
+	a.mu.Unlock()
+	return config.NameRuleSets(s, tags, why)
+}
+
+// setRuleSetsUnused records which rule-sets the core that was just started
+// does without (none: a clean start) and tells the interface when there are
+// some: their rules match less than the user thinks, or nothing.
+func (a *App) setRuleSetsUnused(s store.Settings, tags []string) {
+	list := a.missingRuleSets(s, tags)
+	a.mu.Lock()
+	a.ruleSetsUnused = list
+	a.mu.Unlock()
+	if len(list) == 0 {
+		return
+	}
+	said := make([]string, len(list))
+	for i, m := range list {
+		said[i] = m.Name + "（" + m.Reason + "）"
+	}
+	a.log(i18n.T("规则集不可用，已暂时跳过相关规则: ") + strings.Join(said, i18n.T("、")))
+	a.emit("rulesets-unused", map[string]any{"items": list})
+}
+
+// useFetchedRuleSets puts rule-sets to use that the running core was started
+// without and that are there now (the check of an address, an update, the
+// refresh in the background): the core is restarted with them, the way a
+// chosen ad-blocking list is taken up once it is downloaded.
+func (a *App) useFetchedRuleSets() {
+	a.mu.Lock()
+	unused, running := a.ruleSetsUnused, a.proc != nil
+	a.mu.Unlock()
+	if !running {
+		return
+	}
+	for _, m := range unused {
+		if config.HasRuleSet(a.ruleSetDir(), m.Tag) {
+			a.log(i18n.T("规则集已就绪，重新载入: ") + m.Name)
+			a.restartIfRunning()
+			return
+		}
+	}
+}
+
+// retryUnusedRuleSets tries again to get the site categories and IP regions
+// the running core was started without (through the proxy now), and takes up
+// whatever is there by now, the rule-sets from addresses included (those are
+// asked for again by refreshAdList). Names that do not exist are not asked
+// for again; nor, unless now, is one whose download failed a moment ago.
+func (a *App) retryUnusedRuleSets(now bool) {
+	a.mu.Lock()
+	unused, running := a.ruleSetsUnused, a.proc != nil
+	a.mu.Unlock()
+	if !running || len(unused) == 0 {
+		return
+	}
+	var tags []string
+	for _, m := range unused {
+		if !config.IsURLRuleSet(m.Tag) && ruleset.Known(m.Tag) && (now || !a.failedLately(m.Tag)) {
+			tags = append(tags, m.Tag)
+		}
+	}
+	if len(tags) > 0 {
+		a.ruleSetMu.Lock()
+		a.fetchRuleSetsLocked(tags, "http://"+proxyAddr(a.store.Settings()))
+		a.ruleSetMu.Unlock()
+	}
+	a.useFetchedRuleSets()
 }
 
 func downloadFile(ctx context.Context, client *http.Client, u, dest string) error {
@@ -289,6 +479,7 @@ func (a *App) UpdateRuleSets() (string, error) {
 	err := a.fetchRuleSetsLocked(names, proxy)
 	a.ruleSetMu.Unlock()
 	if err != nil {
+		go a.useFetchedRuleSets() // the ones that did come
 		return "", err
 	}
 	go a.restartIfRunning()
@@ -298,18 +489,24 @@ func (a *App) UpdateRuleSets() (string, error) {
 // AdBlockSources lists the ad-blocking lists the "block ads" step can use.
 func (a *App) AdBlockSources() []config.AdBlockSource { return config.AdBlockSources }
 
-// refreshAdList downloads the chosen ad-blocking list again once it is a day
-// old (through the proxy while connected). The core reloads a rule-set file
-// when it changes, so no restart is needed.
-func (a *App) refreshAdList() {
+// refreshAdList downloads the rule-sets given by an address (the chosen
+// ad-blocking list, and the ones in the user's rule sets) again once they
+// are a day old (through the proxy while connected). The core reloads a
+// rule-set file when it changes, so no restart is needed. One that is not
+// there because its download failed is asked for again after an hour, or at
+// once with now (right after connecting: the proxy may reach what the
+// direct way did not).
+func (a *App) refreshAdList(now bool) {
 	s := a.store.Settings()
-	if !s.BlockAds {
-		return
-	}
 	adTag := config.AdBlockTag(s)
 	for tag := range config.URLRuleSets(s) {
+		// (a file an earlier version wrote without looking at it is not there)
+		had := config.HasRuleSet(a.ruleSetDir(), tag)
 		info, err := os.Stat(filepath.Join(a.ruleSetDir(), tag+".srs"))
-		if err == nil && time.Since(info.ModTime()) < 24*time.Hour {
+		if had && err == nil && time.Since(info.ModTime()) < 24*time.Hour {
+			continue
+		}
+		if !now && a.failedLately(tag) {
 			continue
 		}
 		proxy := ""
@@ -320,8 +517,18 @@ func (a *App) refreshAdList() {
 		a.fetchRuleSetsLocked([]string{tag}, proxy)
 		a.ruleSetMu.Unlock()
 		// the list was not there: the core blocks with the built-in one until restarted
-		if _, after := os.Stat(filepath.Join(a.ruleSetDir(), tag+".srs")); tag == adTag && err != nil && after == nil {
+		if tag == adTag && !had && config.HasRuleSet(a.ruleSetDir(), tag) {
 			a.restartIfRunning()
 		}
 	}
+}
+
+// refreshRuleSets is what is done about rule-sets while NextBox runs, right
+// after connecting (now) and every now and then: the lists given by an
+// address are renewed once a day, and what the running core was started
+// without is asked for again (through the proxy now) and taken up when it
+// comes.
+func (a *App) refreshRuleSets(now bool) {
+	a.refreshAdList(now)
+	a.retryUnusedRuleSets(now)
 }

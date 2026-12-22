@@ -24,6 +24,30 @@ type data struct {
 	// the node SelectedID (0 = the node). SelectedID stays as it was, for
 	// when the user picks a node again.
 	SelectedPolicy int64 `json:"selectedPolicy,omitempty"`
+	// KeywordScheme is the version of the keyword condition the policy
+	// groups are written in (see upgrade).
+	KeywordScheme int `json:"keywordScheme,omitempty"`
+}
+
+// keywordScheme 1: in a policy group's keyword condition a space means "all
+// of these words" and only "," "，" ";" "；" "|" mean "any of these", as in
+// the node search (Policy.KeywordTerms). Before, the space meant "any" too.
+const keywordScheme = 1
+
+// upgrade brings a node list written by an older version (the one on disk, or
+// one in a backup) to the forms of this one. A keyword condition written
+// when a space meant "any of these" keeps finding the same nodes: its
+// spaces become commas.
+func (d *data) upgrade() {
+	if d.KeywordScheme >= keywordScheme {
+		return
+	}
+	for _, p := range d.Policies {
+		if p.Match == PolicyKeyword {
+			p.Keyword = spacedKeywords(p.Keyword)
+		}
+	}
+	d.KeywordScheme = keywordScheme
 }
 
 // Store keeps all user data in memory and persists it as JSON files in Dir.
@@ -53,6 +77,7 @@ func Open(dir string) (*Store, error) {
 	if err := s.loadProfiles(); err != nil {
 		return nil, err
 	}
+	s.data.upgrade()
 	s.settings.ThemeScale = 0 // a settings file without it predates the v2.1 level scales
 	if err := readJSON(filepath.Join(dir, "settings.json"), &s.settings); errors.Is(err, os.ErrNotExist) {
 		s.settings.ThemeScale = ThemeScale
@@ -162,6 +187,10 @@ func (s *Store) SaveSettings(v Settings) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.settings = v
+	return s.saveSettingsLocked()
+}
+
+func (s *Store) saveSettingsLocked() error {
 	return writeJSON(filepath.Join(s.Dir, "settings.json"), &s.settings)
 }
 
@@ -384,12 +413,12 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 	if g == nil {
 		return errors.New(i18n.T("分组不存在"))
 	}
-	old := map[string]*Profile{}
+	old := map[string][]*Profile{} // the nodes there were, by type and name, in their order
 	var oldOrder []*Profile
 	kept := s.data.Profiles[:0]
 	for _, p := range s.data.Profiles {
 		if p.GroupID == groupID {
-			old[p.Type+"|"+p.Name] = p
+			old[p.Type+"|"+p.Name] = append(old[p.Type+"|"+p.Name], p)
 			oldOrder = append(oldOrder, p)
 		} else {
 			kept = append(kept, p)
@@ -401,13 +430,47 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 	for _, k := range g.Excluded {
 		excluded[k] = true
 	}
-	for _, p := range list {
+	// A node keeps its ID when the update has one of its type and name.
+	// There may be several of one name (always could, and with duplicates
+	// kept also of one server): each node of the update then takes one of
+	// the old ones for itself, the one with the same server first and the
+	// rest in their order, so that a chain proxy or a rule that points at
+	// one of the twins stays with it over every update.
+	named := map[string]int{}
+	for i := range list {
+		named[list[i].Type+"|"+list[i].Name]++
+	}
+	prevOf := make([]*Profile, len(list))
+	taken := map[int64]bool{}
+	outbound := func(p *Profile) string {
+		b, _ := json.Marshal(p.Outbound)
+		return string(b)
+	}
+	for _, sameServer := range []bool{true, false} {
+		for i := range list {
+			k := list[i].Type + "|" + list[i].Name
+			if prevOf[i] != nil || excluded[k] || (sameServer && len(old[k]) < 2 && named[k] < 2) {
+				continue
+			}
+			ob := ""
+			if sameServer {
+				ob = outbound(&list[i])
+			}
+			for _, prev := range old[k] {
+				if !taken[prev.ID] && (!sameServer || outbound(prev) == ob) {
+					prevOf[i], taken[prev.ID] = prev, true
+					break
+				}
+			}
+		}
+	}
+	for i, p := range list {
 		p := p
 		if excluded[p.Type+"|"+p.Name] {
 			continue // deleted as dead, not to come back
 		}
 		p.GroupID = groupID
-		if prev, ok := old[p.Type+"|"+p.Name]; ok {
+		if prev := prevOf[i]; prev != nil {
 			p.ID = prev.ID
 			p.Upload, p.Download = prev.Upload, prev.Download
 			p.Interface = prev.Interface
@@ -417,7 +480,6 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 				p.Country, p.CountryIP, p.CountrySource, p.CountryAt = prev.Country, prev.CountryIP, prev.CountrySource, prev.CountryAt
 				p.CopyResults(*prev)
 			}
-			delete(old, p.Type+"|"+p.Name)
 		} else {
 			p.ID = s.nextIDLocked()
 		}
@@ -450,8 +512,8 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 		s.sortLocked(g, fresh, g.SortBy, g.SortDir)
 		g.ManualOrder = true
 	}
-	for _, p := range old {
-		if p.ID == s.data.SelectedID {
+	for _, p := range oldOrder {
+		if !taken[p.ID] && p.ID == s.data.SelectedID {
 			s.data.SelectedID = 0
 		}
 	}

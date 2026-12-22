@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"nextbox/internal/autotest"
+	"nextbox/internal/ruleset"
 	"nextbox/internal/store"
 )
 
@@ -71,6 +72,10 @@ type Input struct {
 	// SkippedDNS, when set, gets the DNS overrides left out because their
 	// server address cannot be used ("domain: reason").
 	SkippedDNS *[]string
+	// UnusedRuleSets, when set, gets the tags of the rule-sets left out
+	// because their files are not there (SkipMissingRuleSets): the rules that
+	// match by them match less, or nothing (see NameRuleSets).
+	UnusedRuleSets *[]string
 	// MissingNIC, when set, gets the names of the nodes bound to a network
 	// adapter this computer does not have now (they use the default one).
 	MissingNIC *[]string
@@ -118,7 +123,11 @@ func Build(in Input) (map[string]any, error) {
 	if resolve {
 		needed = withRuleSet(needed, ForeignSites)
 	}
-	if missing := MissingRuleSets(in.RuleSetDir, needed); len(missing) > 0 {
+	missing := MissingRuleSets(in.RuleSetDir, needed)
+	if in.UnusedRuleSets != nil {
+		*in.UnusedRuleSets = missing
+	}
+	if len(missing) > 0 {
 		if !in.SkipMissingRuleSets {
 			return nil, &MissingRuleSetsError{Names: missing}
 		}
@@ -1161,14 +1170,28 @@ func (e *MissingRuleSetsError) Error() string {
 	return i18n.T("缺少规则集: ") + strings.Join(e.Names, ", ")
 }
 
+// MissingRuleSets lists the rule-sets of names whose files are not in dir.
+// One downloaded from an address must also have been looked at when it was
+// downloaded (ruleset.Valid): a file that an earlier version made from
+// whatever the address answered with is not there.
 func MissingRuleSets(dir string, names []string) []string {
 	var missing []string
 	for _, n := range names {
-		if st, err := os.Stat(filepath.Join(dir, n+".srs")); err != nil || st.Size() == 0 {
+		if !HasRuleSet(dir, n) {
 			missing = append(missing, n)
 		}
 	}
 	return missing
+}
+
+// HasRuleSet reports whether the file of a rule-set is in dir and can be
+// used (see MissingRuleSets).
+func HasRuleSet(dir, name string) bool {
+	if IsURLRuleSet(name) {
+		return ruleset.Valid(dir, name)
+	}
+	st, err := os.Stat(filepath.Join(dir, name+".srs"))
+	return err == nil && st.Size() > 0
 }
 
 // RuleSetURL expands the mirror template ({kind} = geoip|geosite, {name} = rule-set tag).

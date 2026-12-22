@@ -8,7 +8,6 @@ import (
 	"golang.org/x/net/publicsuffix"
 	"net"
 	"net/netip"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -43,28 +42,35 @@ func (a *App) policyMembers(p store.Policy) []store.Profile {
 		out = append(out, n)
 		return len(out) < store.MaxPolicyMembers
 	}
-	if p.Match == store.PolicyManual {
+	switch p.Match {
+	case store.PolicyManual:
 		for _, n := range a.store.ProfilesByIDs(p.Members) {
 			if !add(n) {
 				break
 			}
 		}
 		return out
+	case store.PolicyAll:
+		// the whole of one group, however many nodes it has; not what a
+		// subscription lists that is no node (its usage, its web address)
+		if p.GroupID == 0 {
+			return nil
+		}
+		for _, n := range a.store.Profiles(p.GroupID) {
+			if !n.Info && a.chainError(n) == nil {
+				out = append(out, n)
+			}
+		}
+		return out
 	}
-	keywords := p.Keywords()
+	keyword := p.KeywordMatcher()
 	for _, n := range a.store.Profiles(p.GroupID) {
 		match := false
 		switch p.Match {
 		case store.PolicyCountry:
 			match = p.Country != "" && nodeCountryCode(n, source) == p.Country
 		case store.PolicyKeyword:
-			name := strings.ToLower(n.Name)
-			for _, k := range keywords {
-				if strings.Contains(name, k) {
-					match = true
-					break
-				}
-			}
+			match = keyword.Match(n.Name, nodeCountryCode(n, source))
 		}
 		if match && !add(n) {
 			break
@@ -145,6 +151,17 @@ func (a *App) GetPolicies() []PolicyView {
 	return out
 }
 
+// PreviewPolicy lists the nodes a policy group (as it is being edited, saved
+// or not) holds: the editor shows what a condition finds as Go finds it.
+func (a *App) PreviewPolicy(p store.Policy) []PolicyMember {
+	source := a.store.Settings().CountrySource
+	out := []PolicyMember{}
+	for _, n := range a.policyMembers(p) {
+		out = append(out, PolicyMember{ID: n.ID, Name: n.Name, Type: n.Type, Latency: n.Latency, Country: nodeCountryCode(n, source)})
+	}
+	return out
+}
+
 func (a *App) SavePolicy(p store.Policy) (store.Policy, error) {
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
@@ -156,12 +173,16 @@ func (a *App) SavePolicy(p store.Policy) (store.Policy, error) {
 			return p, errors.New(i18n.T("请选择地区"))
 		}
 	case store.PolicyKeyword:
-		if len(p.Keywords()) == 0 {
+		if len(p.KeywordTerms()) == 0 {
 			return p, errors.New(i18n.T("请填写关键词"))
 		}
 	case store.PolicyManual:
 		if len(p.Members) == 0 {
 			return p, errors.New(i18n.T("请至少选择一个节点"))
+		}
+	case store.PolicyAll:
+		if _, ok := a.store.Group(p.GroupID); !ok {
+			return p, errors.New(i18n.T("请选择分组"))
 		}
 	default:
 		return p, errors.New(i18n.T("未知的筛选方式"))
@@ -196,6 +217,34 @@ func (a *App) DeletePolicy(id int64) error {
 		return a.SaveSettings(s)
 	}
 	return nil
+}
+
+// PolicyForGroup returns the policy group that is the whole of a group
+// (store.PolicyAll), for a rule that is to use "this subscription"; it is
+// made when there is none (named after the group, lowest latency).
+func (a *App) PolicyForGroup(groupID int64) (store.Policy, error) {
+	return a.store.PolicyForGroup(groupID)
+}
+
+// DuplicatePolicies lists the policy groups that are there several times
+// under one name (the copies that importing a backup again used to make),
+// with the one of each that MergeDuplicatePolicies keeps.
+func (a *App) DuplicatePolicies() []store.PolicyDups {
+	return a.store.DuplicatePolicies()
+}
+
+// MergeDuplicatePolicies removes those copies and returns how many went;
+// what used a copy (rules, the last step, the connection) uses the one that
+// stays.
+func (a *App) MergeDuplicatePolicies() (int, error) {
+	n, rerouted, err := a.store.MergeDuplicatePolicies()
+	if n > 0 {
+		a.emitState()
+	}
+	if err == nil && rerouted {
+		go a.restartIfRunning() // the routing points at another group now
+	}
+	return n, err
 }
 
 func (a *App) restartIfPolicyUsed(id int64) {
@@ -472,8 +521,8 @@ func (a *App) entryMatches(e config.Entry, host string, isDomain bool, addrs []n
 
 func (a *App) ruleSetMatches(set, host string) bool {
 	path := filepath.Join(a.ruleSetDir(), set+".srs")
-	if _, err := os.Stat(path); err != nil {
-		return false
+	if !config.HasRuleSet(a.ruleSetDir(), set) {
+		return false // as the core, which is started without it
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 	defer cancel()

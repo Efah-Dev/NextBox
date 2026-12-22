@@ -48,6 +48,12 @@ func RunCore(o CoreOptions) error {
 	}
 	defer srv.Close()
 	a.shell = &coreShell{a: a, srv: srv, quit: cancel}
+	// the last interface left: the next one has to say that it is ready again
+	srv.OnClients = func(n int) {
+		if n == 0 {
+			a.uiUp.Store(false)
+		}
+	}
 	a.leaveOldLayout()
 	a.startup(ctx)
 	go srv.Serve()

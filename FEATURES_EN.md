@@ -58,7 +58,7 @@
 ### Data and look
 
 - **Backups and encryption**: export / import nodes and subscriptions, routing rules, appearance and other settings (each optional), AES-256 with a password, the same format as Android; nodes and subscriptions can also be stored encrypted
-- **Updates**: check for a new version in *Settings → About*; optional automatic check (off by default). A new version is downloaded after you agree (through the proxy while connected), with progress and cancel; it is checked, NextBox restarts to replace its files, and the service is updated too when installed
+- **Updates**: a new version is looked for once a day (on by default; it can be turned off), or check by hand in *Settings → About*. A new version is downloaded after you agree (through the proxy while connected), with progress and cancel; it is checked, NextBox restarts to replace its files, and the service is updated too when installed
 - **Appearance**: light / dark / system, adjustable levels, custom accent colour; one- or two-colour themes; a Mica background on Windows 11; Noto Sans SC
 - **Settings search**: top left of the settings page (Ctrl+F)
 - **Languages**: Simplified Chinese, Traditional Chinese, English

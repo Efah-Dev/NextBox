@@ -21,7 +21,6 @@ import (
 	"nextbox/internal/logfile"
 	"nextbox/internal/stall"
 	"nextbox/internal/store"
-	"nextbox/internal/sub"
 	"nextbox/internal/sys"
 )
 
@@ -72,9 +71,23 @@ type App struct {
 	autoLogMu     sync.Mutex
 	fileLog       atomic.Pointer[logfile.Writer] // nil while file logging is off
 	serviceOK     atomic.Bool                    // the service was usable when last asked (GetServiceInfo)
-	pendingSub    sub.Pending                    // see AddSubscriptionAuto
 	hotkeys       *sys.Hotkeys                   // see hotkeys.go
 	runningPolicy int64                          // the policy group the connection uses (policyuse.go)
+	// the duplicate nodes the last update of each group left out, by group
+	// ID; 0 is the last of any group (nodes.go, GetDeduped)
+	deduped map[int64]*store.Deduped
+	// rule-sets (support.go): why the last download of each failed, by tag,
+	// and the ones the running core was started without
+	ruleSetWhy     map[string]string
+	ruleSetFailed  map[string]time.Time
+	ruleSetsUnused []config.MissingRuleSet
+
+	// connecting by itself (autoconnect.go)
+	connecting atomic.Int32   // connects being made now
+	opening    atomic.Bool    // a connect for a second start of NextBox is on its way (Opened)
+	uiUp       atomic.Bool    // an interface is connected and has drawn its page
+	autoFail   *ConnectFailed // why the last connect NextBox made by itself failed; nil when it did not
+	autoTold   bool           // an interface that was up has been told of autoFail
 
 	// shell is the interface in front of the App (shell.go); headless: the
 	// App runs as the core process, without a window of its own (core.go)
@@ -158,14 +171,14 @@ func (a *App) startup(ctx context.Context) {
 	case a.autoStarted && st.Locked():
 		// the start-up password is needed before anything else
 		a.autoStartFailed("locked", "")
-	case a.autoStarted && s.AutoStartConnect && st.SelectedID() == 0:
+	case a.autoStarted && s.AutoStartConnect && !a.hasTarget():
 		a.autoStartFailed("noNode", "")
 	case a.autoStarted && s.AutoStartConnect:
 		a.recordAutoStart("started", "")
 		go a.autoConnect()
 	case a.autoStarted:
 		a.recordAutoStart("started", "")
-	case a.reconnect, s.ConnectOnStart && st.SelectedID() != 0:
+	case a.reconnect, s.ConnectOnStart && a.hasTarget():
 		go a.autoConnect()
 	}
 	if !a.autoStarted {
@@ -177,17 +190,16 @@ func (a *App) startup(ctx context.Context) {
 }
 
 // autoConnect connects at start-up (连接 on start, or after a start by
-// Windows); a failure after a start by Windows shows the window. Right after
+// Windows); a failure after a start by Windows shows the window, one after a
+// start by the user reaches the interface (connectByItself). Right after
 // Windows started, the network or the TUN driver may not be ready yet: a
 // start by Windows tries twice more before giving up.
 func (a *App) autoConnect() {
-	err := a.Connect()
 	if !a.autoStarted {
-		if err != nil {
-			a.log(i18n.T("自动连接失败: ") + err.Error())
-		}
+		a.connectByItself()
 		return
 	}
+	err := a.Connect()
 	for _, wait := range []time.Duration{5 * time.Second, 15 * time.Second} {
 		if err == nil || a.isRunning() {
 			break
@@ -270,16 +282,27 @@ type StateInfo struct {
 	Encryption   string         `json:"encryption"` // store.Encrypt*
 	// MicaSupported: Windows draws Mica behind the window (Settings.Mica)
 	MicaSupported bool `json:"micaSupported"`
+	// AutoConnectFailed: NextBox tried to connect by itself (打开时自动连接)
+	// and could not; nil once a connect worked or the user disconnected. The
+	// same as the event "auto-connect-failed" carries.
+	AutoConnectFailed *ConnectFailed `json:"autoConnectFailed,omitempty"`
+	// RuleSetsUnused: the rule-sets the core was started without at the last
+	// connect, because their files are missing or are no rule-sets (the rules
+	// that use them match less, or nothing); absent after a clean connect.
+	// The event "rulesets-unused" carries the same list as {"items": […]}.
+	RuleSetsUnused []config.MissingRuleSet `json:"ruleSetsUnused,omitempty"`
 }
 
 func (a *App) GetState() StateInfo {
 	a.mu.Lock()
 	running := a.proc != nil
 	info := StateInfo{
-		Running:      running,
-		RunningID:    a.runningID,
-		Testing:      a.testCancel != nil,
-		SpeedTesting: a.testCancel != nil && a.speedTest,
+		Running:           running,
+		RunningID:         a.runningID,
+		Testing:           a.testCancel != nil,
+		SpeedTesting:      a.testCancel != nil && a.speedTest,
+		AutoConnectFailed: a.autoFail,
+		RuleSetsUnused:    a.ruleSetsUnused,
 	}
 	if running {
 		info.StartedAt = a.startedAt.UnixMilli()
@@ -318,7 +341,19 @@ func (a *App) emitProfiles(groupID int64) {
 
 // ---------------------------------------------------------------- settings
 
+// SaveSettings saves the settings as the interface edited them. Rules that
+// name a site category or an IP region which does not exist are refused,
+// with the name (config.CheckRuleNames).
 func (a *App) SaveSettings(s store.Settings) error {
+	if err := config.CheckRuleNames(a.store.Settings(), s); err != nil {
+		return err
+	}
+	return a.saveSettings(s)
+}
+
+// saveSettings is SaveSettings without that check: for settings that come
+// from a backup, whose rules are taken as they are.
+func (a *App) saveSettings(s store.Settings) error {
 	old := a.store.Settings()
 	if s.RemoteDNSBackup != old.RemoteDNSBackup {
 		if err := config.CheckBackupDNS(s.RemoteDNSBackup); err != nil {
@@ -381,8 +416,8 @@ var uiOnlySettings = []string{
 	// tests, subscriptions, updates, backups, logs
 	"TestURL", "TestURLScheme", "TestTimeout", "TestConcurrency", "TestMode", "SortAfterTest",
 	"SpeedTestURL", "SpeedTestSeconds", "SpeedTestMB",
-	"SubUserAgent", "SubUpdateByProxy", "SubFetch", "SubAutoUpdate", "SubUpdateHours",
-	"AutoCheckUpdate", "UpdateMode", "UpdateIgnored", "NoLocalBackup",
+	"SubUserAgent", "SubUpdateByProxy", "SubFetch", "SubAutoUpdate", "SubUpdateHours", "KeepDuplicates",
+	"AutoCheckUpdate", "UpdateMode", "UpdateIgnored", "NoLocalBackup", "DupPoliciesAsked",
 	"LogToFile", "LogFileMaxMB", "LogKeepDays", "LogViewLimit",
 	"CountrySource", "CountryNoticeShown", "RuleTipShown", "ServiceTipShown", "GlassLevel",
 	"StallMonitorOff", "StallQuiet",

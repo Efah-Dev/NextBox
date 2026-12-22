@@ -6,12 +6,12 @@ package app
 // receive (see internal/lanshare).
 
 import (
-	"strconv"
-	"net"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 	"time"
 
