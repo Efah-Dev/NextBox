@@ -608,8 +608,11 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     function stopPicking() { picking = false; nodes.clearChecked() }
     readonly property bool testing: Session.testing || Session.speedTesting
     readonly property var speedLimits: ({ secs: Session.settings.speedTestSeconds || 10, mb: Session.settings.speedTestMb || 100 })
-    // ---- sorting: by a column, a click on the same again turns it round
-    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }]
+    // ---- sorting: by any column of the list (a click on its heading: one way, the other way,
+    // then the group's own order again), or by the region, which has no column
+    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }]
+    // the way a column sorts first: the fastest first, everything else from low to high
+    function firstDir(key) { return key === "speed" ? "desc" : "asc" }
     readonly property string sortBy: group && group.sortDir ? group.sortBy || "" : ""
     readonly property string sortDir: group ? group.sortDir || "" : ""
     readonly property var activeSort: sortKeys.find(k => k.key === sortBy) || null
@@ -617,10 +620,15 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     function chooseSort(key) {
         if (AppInfo.mock || !group) return
         var off = sortBy === key
-        Api.sortGroup(group.id, off ? "" : key, off ? "" : key === "speed" ? "desc" : "asc").catch(Session.fail)
+        Api.sortGroup(group.id, off ? "" : key, off ? "" : firstDir(key)).catch(Session.fail)
     }
     function flipSort() { if (!AppInfo.mock && group && sortBy) Api.sortGroup(group.id, sortBy, sortDir === "asc" ? "desc" : "asc").catch(Session.fail) }
-    function headerSort(key) { if (sortBy === key) flipSort(); else chooseSort(key) }
+    function headerSort(key) {
+        if (AppInfo.mock || !group) return
+        if (sortBy !== key) Api.sortGroup(group.id, key, firstDir(key)).catch(Session.fail)
+        else if (sortDir === firstDir(key)) flipSort()
+        else Api.sortGroup(group.id, "", "").catch(Session.fail)     // the third click: the group's own order
+    }
     // ---- tests
     function testAll() { if (AppInfo.mock) nodes.retest(); else Session.testNodes(root.shownProfiles().filter(p => !p.info).map(p => p.id), root.terms.length === 0) }   // what a search shows is not the whole group
     function testSpeed(ids) { if (ids.length) Api.testSpeed(ids).catch(Session.fail) }
@@ -727,6 +735,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     NextboxMenu {
         id: sortMenu
         items: root.sortKeys.map(k => ({ label: k.label, icon: root.sortBy === k.key ? "check" : "sort", hint: root.sortBy === k.key ? I18n.t("再点一次关闭排序") : "", run: () => root.chooseSort(k.key) }))
+            .concat(root.sortBy ? [{ separator: true }, { label: I18n.t("倒过来排"), icon: root.sortIcon(root.sortDir === "asc" ? "desc" : "asc"), run: () => root.flipSort() }] : [])
     }
     // on the headings of the list: the order, and the columns' widths as they were
     NextboxMenu {
@@ -924,7 +933,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 spacing: 8
                 NextboxTextField {
                     id: search
-                    width: Math.max(110, Math.min(260, bar.width - barTitle.width - tools.rest - 24))
+                    width: Math.max(110, Math.min(320, bar.width - barTitle.width - tools.rest - 24))
                     // Empty, it says how several words are searched for (Search.js): the longest
                     // of these that the field has room for (it gives way to the buttons).
                     readonly property var hints: [I18n.t("搜索节点；多个词用逗号隔开，如 JP,SG"), I18n.t("搜索，逗号隔开多个词"), I18n.t("搜索节点")]
@@ -944,16 +953,16 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                     }
                     NextboxBadge { visible: root.query.trim() !== "" && search.width > 150; anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter } tone: "plain"; text: I18n.t("已保存") }
                 }
-                // ---- order: a click turns an order round, or opens the choices when there is none
+                // ---- order: the list is sorted by its headings; the cards have none, so they keep
+                // a button for it (its menu: by what, and the other way round)
                 NextboxButton {
                     id: sortButton
+                    visible: root.grid
                     icon: root.sortIcon(root.sortBy ? root.sortDir : "")
-                    text: main.tight ? "" : root.activeSort ? root.activeSort.label : I18n.t("排序")
                     textColor: root.activeSort ? Theme.accent : Theme.text
                     Accessible.name: I18n.t("排序")
-                    Accessible.description: root.activeSort ? I18n.t("点击切换升降序，右键换排序方式") : ""
-                    onClicked: { if (root.activeSort) root.flipSort(); else sortMenu.openAt(this, 0, height + 4) }
-                    TapHandler { acceptedButtons: Qt.RightButton; onTapped: sortMenu.openAt(sortButton, 0, sortButton.height + 4) }
+                    Accessible.description: root.activeSort ? I18n.tf("按{0}排序", root.activeSort.label) : ""
+                    onClicked: sortMenu.openAt(this, 0, height + 4)
                 }
                 // ---- list or cards
                 Rectangle {
@@ -1133,7 +1142,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 Item {
                     id: col
                     required property string modelData
-                    readonly property string key: modelData === "name" || modelData === "type" ? modelData : modelData === "lat" ? "latency" : modelData === "speed" && root.sortKeys.some(k => k.key === "speed") ? "speed" : ""
+                    readonly property string key: modelData === "lat" ? "latency" : modelData === "trans" ? "transport" : modelData
                     readonly property string side: modelData === "type" || modelData === "trans" ? "mid" : modelData === "lat" || modelData === "speed" ? "right" : "left"
                     readonly property bool sorted: key !== "" && root.sortBy === key
                     readonly property bool marked: key !== "" && (colHover.hovered || sorted)
@@ -1155,6 +1164,9 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         anchors.verticalCenter: parent.verticalCenter
                         name: root.sortIcon(col.sorted ? root.sortDir : ""); size: 12; color: col.sorted ? Theme.accent : Theme.text3
                     }
+                    Accessible.role: Accessible.ColumnHeader
+                    Accessible.name: colLabel.text
+                    Accessible.description: col.sorted ? (root.sortDir === root.firstDir(col.key) ? I18n.t("再点一次倒过来排") : I18n.t("再点一次恢复原来的顺序")) : I18n.t("点击按这一列排序")
                     HoverHandler { id: colHover; enabled: col.key !== ""; cursorShape: Qt.PointingHandCursor }
                     TapHandler { enabled: col.key !== ""; onTapped: root.headerSort(col.key) }
                 }
@@ -1206,7 +1218,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
 
         ListView {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
-            ScrollBar.vertical: NextboxScrollBar {}
+            ScrollBar.vertical: NextboxScrollBar { room: 14 }
             id: list
             visible: root.gridShown < 1
             opacity: 1 - root.gridShown
@@ -1434,7 +1446,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
 
             NumberAnimation { id: flick; target: list; property: "contentY"; from: 0; to: 30000; duration: 3000; easing.type: Easing.InOutSine }
         }
-        Lift { anchors.fill: list; view: list; visible: list.visible; can: root.canDrag; onLifted: (x, y) => root.lift(false, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
+        Lift { anchors.fill: list; anchors.rightMargin: list.ScrollBar.vertical.visible ? list.ScrollBar.vertical.width : 0; view: list; visible: list.visible; can: root.canDrag; onLifted: (x, y) => root.lift(false, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
         // the whole of a name, a server or a chain's route that its column cut short (not while a row is dragged)
         NextboxTip { id: listTip; quiet: root.dragFrom >= 0 || root.lifting }
         Lifted {
@@ -1449,7 +1461,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         // the same nodes as cards
         GridView {
             acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
-            ScrollBar.vertical: NextboxScrollBar {}
+            ScrollBar.vertical: NextboxScrollBar { room: 12 }
             id: cards
             visible: root.gridShown > 0
             opacity: root.gridShown
@@ -1595,7 +1607,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 Behavior on y { enabled: root.dragFrom >= 0; NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic } }
             }
         }
-        Lift { anchors.fill: cards; view: cards; visible: cards.visible; can: root.canDrag; onLifted: (x, y) => root.lift(true, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
+        Lift { anchors.fill: cards; anchors.rightMargin: cards.ScrollBar.vertical.visible ? cards.ScrollBar.vertical.width : 0; view: cards; visible: cards.visible; can: root.canDrag; onLifted: (x, y) => root.lift(true, x, y); onMoved: (x, y) => root.dragTo(x, y); onDropped: root.dropRow() }
         NextboxTip { id: cardTip; quiet: root.dragFrom >= 0 || root.lifting }
         Lifted {
             visible: root.dragFrom >= 0 && root.dragGrid

@@ -57,7 +57,17 @@ Item {
     readonly property var blank: ({ id: "", host: "", network: "", process: "", tag: "", step: "", exit: "", code: "", direct: false, down: 0, up: 0, downSpeed: 0, upSpeed: 0, start: 0 })
     onRowsChanged: sync()
     Component.onCompleted: sync()
+    // Rows come, go and change places with a movement only while somebody can see
+    // them. The list goes on changing behind another page and while the window is
+    // minimised or in the tray, and there the movements do not run to their end: a
+    // row that came stayed see-through (a gap in the list), one that went stayed
+    // where it was with nothing left to show (a blank row). So out of sight the
+    // view is left as it is, and given the list anew when it is back.
+    readonly property bool inFront: visible && Session.windowVisible && !Session.windowMinimized
+    property bool stale: false
+    onInFrontChanged: if (inFront && stale) sync()
     function sync() {
+        if (!inFront) { stale = true; return }
         var n = rows.length, ix = Keyed.index(rows), map = ix.map, keys = ix.keys, old = order, i, k
         var stay = Keyed.staying(old, keys)
         var now = Date.now(), left = {}
@@ -70,16 +80,24 @@ Item {
         byId = all
         // filled or emptied as a whole, or mostly other rows than before: the view gets
         // the list anew and nothing moves; it stays scrolled to where it was
-        if (old.length === 0 || n === 0 || stay === 0 || (old.length - stay) + (n - stay) > 40) {
+        if (stale || old.length === 0 || n === 0 || stay === 0 || (old.length - stay) + (n - stay) > 40) {
+            stale = false
             var y = list.contentY
+            // (The rows the view keeps to use again go first: one used again after the list was
+            // given anew could keep the id of the connection it showed before, and then showed
+            // that one's figures, or nothing once it was gone: the blank rows of 3.0.3.)
+            list.reuseItems = false
             list.model = null
             Keyed.fill(shown, old, keys)
             list.model = shown
+            list.reuseItems = true
             if (n && y > 0) { list.forceLayout(); list.contentY = Math.max(0, Math.min(y, n * 36 - list.height)) }
             return
         }
         Keyed.drop(shown, old, keys)
         Keyed.place(shown, old, keys)
+        // the model must hold the list, row for row; should it ever not, the next look sets it right
+        if (shown.count !== n || old.length !== n) stale = true
         // (for the probes) the model must say what the list says
         if (AppInfo.mock) {
             var ok = shown.count === n && old.length === n
@@ -177,7 +195,7 @@ Item {
                 displaced: rowMotion.displaced
                 boundsBehavior: Flickable.StopAtBounds
                 reuseItems: true
-                ScrollBar.vertical: ScrollBar { id: sb; width: 8; visible: size < 1; contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } } }
+                ScrollBar.vertical: NextboxScrollBar { room: 12 }
 
                 delegate: Item {
                     id: row
@@ -188,7 +206,8 @@ Item {
                     // off while the view hands the row to another connection (see NextboxTint)
                     property bool live: true
                     ListView.onPooled: live = false
-                    ListView.onReused: Qt.callLater(function () { row.live = true })
+                    // (a row that left faded out: it does not come back see-through for another connection)
+                    ListView.onReused: { row.opacity = 1; Qt.callLater(function () { row.live = true }) }
                     HoverHandler { id: hover }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
@@ -198,6 +217,8 @@ Item {
                     readonly property real inner: width - 16
                     Item {
                         x: 8; width: row.inner; height: parent.height
+                        // a row without a connection (one waiting to be used again) shows nothing
+                        visible: row.modelData.id !== ""
                         Rectangle {
                             id: net
                             width: 34; height: 17; radius: 5; anchors.verticalCenter: parent.verticalCenter

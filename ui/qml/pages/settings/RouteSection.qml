@@ -264,8 +264,8 @@ Column {
     ]
     readonly property string resolveMode: { var v = Session.settings.bypassResolve; return v === "direct" || v === "remote" ? v : "smart" }
     readonly property var resolveChoices: [
-        { value: "smart", label: I18n.t("智能解析（推荐）"), hint: I18n.t("先问直连 DNS，是国内地址就用它，否则改用远程 DNS") },
-        { value: "remote", label: I18n.t("接管 DNS 解析"), hint: I18n.t("经代理用远程 DNS 解析，不会被污染") },
+        { value: "smart", label: I18n.t("智能解析"), hint: I18n.t("先问直连 DNS，是国内地址就用它，否则改用远程 DNS；名单外的域名会被国内 DNS 看到") },
+        { value: "remote", label: I18n.t("接管 DNS 解析（防泄露）"), hint: I18n.t("经代理用远程 DNS 解析，不会被污染，域名也不发给国内 DNS") },
         { value: "direct", label: I18n.t("直连 DNS 解析"), hint: I18n.t("能认出国内 CDN，被封锁的网站可能解析出错") }
     ]
     function when(at) {

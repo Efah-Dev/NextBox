@@ -23,6 +23,27 @@ Item {
         if (/outbound\/[a-z0-9_-]+\[/.test(l)) return "proxy"
         return ""
     }
+    // What a line is about, for the tag in front of it: where a connection went
+    // (wayOf), or else the part of the core that wrote it: a connection handed over
+    // by a program ("in"), a name looked up ("dns"), a routing decision ("route"),
+    // NextBox itself ("app"), anything else of the core ("core").
+    function kindOf(l) {
+        var w = wayOf(l)
+        if (w) return w
+        if (l.indexOf("[GUI]") >= 0) return "app"
+        if (/(^|\s)inbound\/[a-z0-9_-]+\[/.test(l)) return "in"
+        if (/(^|\s)dns(\/[^\s:]*)?: /.test(l)) return "dns"
+        if (/(^|\s)router: /.test(l)) return "route"
+        return "core"
+    }
+    readonly property var kinds: ({
+        proxy: { text: I18n.t("代理"), tone: Theme.accent }, direct: { text: I18n.t("直连"), tone: Theme.good }, block: { text: I18n.t("屏蔽"), tone: Theme.bad },
+        "in": { text: I18n.t("入站"), tone: Theme.text2 }, dns: { text: "DNS", tone: Theme.dark ? "#7cb0ff" : "#3b82f6" }, route: { text: I18n.t("路由"), tone: Theme.dark ? "#b39dfa" : "#8b5cf6" },
+        app: { text: I18n.t("软件"), tone: Theme.text3 }, core: { text: I18n.t("内核"), tone: Theme.text3 }
+    })
+    // A line as the list shows it: the core's "+0800 2026-12-23 20:56:25" in front is
+    // the time alone. (Copied lines and the log file keep all of it.)
+    function shortLine(l) { return l.replace(/^[+-]\d{4} \d{4}-\d{2}-\d{2} (\d{2}:\d{2}:\d{2})/, "$1") }
     readonly property var rows: {
         var q = query.trim().toLowerCase(), list = Session.logLines
         if (level === "warn") list = list.filter(isWarn)
@@ -44,9 +65,16 @@ Item {
     property var had: []             // the lines in shown
     onRowsChanged: { sync(); if (follow) Qt.callLater(root.toEnd) }
     Component.onCompleted: { sync(); if (follow) Qt.callLater(root.toEnd) }
+    // Out of sight (another page in front, the window minimised or in the tray)
+    // the view is left as it is, and given the list anew when it is back: lines
+    // that come in with a movement nobody draws stayed see-through (see ConnectionsPage).
+    readonly property bool inFront: visible && Session.windowVisible && !Session.windowMinimized
+    property bool stale: false
+    onInFrontChanged: if (inFront && stale) { sync(); if (follow) Qt.callLater(root.toEnd) }
     function sync() {
+        if (!inFront) { stale = true; return }
         var list = rows, n = list.length, old = had, m = old.length, cut = -1, i
-        if (list === old) return
+        if (list === old && !stale) return
         // how many lines went from the start: the rest of the old ones must be the start of the new list
         if (m > 0 && n > 0) {
             for (var c = 0; c < m && cut < 0; c++) {
@@ -57,11 +85,16 @@ Item {
             }
         }
         var fresh = cut < 0 ? n : n - (m - cut)
-        if (cut < 0 || fresh > 300) {
+        if (stale || cut < 0 || fresh > 300) {
+            stale = false
+            // (the lines the view keeps to use again go first: used again after the list was
+            // given anew, one could keep the text it showed before, see ConnectionsPage)
+            view.reuseItems = false
             view.model = null
             shown.clear()
             if (n) shown.append(list.map(function (l) { return { entry: l } }))
             view.model = shown
+            view.reuseItems = true
         } else {
             if (cut > 0) shown.remove(0, cut)
             if (fresh > 0) shown.append(list.slice(n - fresh).map(function (l) { return { entry: l } }))
@@ -169,35 +202,34 @@ Item {
                 // (the hand on the list: it is not pulled to the end under it)
                 onMovementStarted: glide.stop()
                 onMovementEnded: root.follow = atYEnd
-                ScrollBar.vertical: ScrollBar {
-                    id: sb; width: 8; visible: size < 1
+                ScrollBar.vertical: NextboxScrollBar {
+                    room: 14
                     onPressedChanged: { if (pressed) glide.stop(); else root.follow = view.atYEnd }
-                    contentItem: Rectangle { radius: 4; color: Theme.fade(Theme.text3, sb.pressed || sb.hovered ? 1 : 0.45); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                 }
                 delegate: Item {
                     id: line
                     required property string entry
                     readonly property string modelData: entry
-                    readonly property string way: root.wayOf(modelData)
+                    readonly property var kind: root.kinds[root.kindOf(modelData)]
                     width: view.width - 12
                     height: lineText.height
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => { lineMenu.text = line.modelData; lineMenu.openAt(line, ev.position.x, ev.position.y) } }
+                    // (a line that left faded out: it does not come back see-through for another line)
+                    ListView.onReused: line.opacity = 1
                     Rectangle {
-                        visible: line.way !== ""
                         y: 2; width: 34; height: 16; radius: 5
-                        readonly property color tone: line.way === "direct" ? Theme.good : line.way === "block" ? Theme.bad : Theme.accent
-                        color: Theme.fade(tone, 0.14)
+                        color: Theme.fade(line.kind.tone, 0.14)
                         NextboxText {
                             anchors.centerIn: parent
-                            text: line.way === "direct" ? I18n.t("直连") : line.way === "block" ? I18n.t("屏蔽") : I18n.t("代理")
-                            color: parent.tone; font.pixelSize: 10; font.weight: Font.Bold
+                            text: line.kind.text
+                            color: line.kind.tone; font.pixelSize: 10; font.weight: Font.Bold
                         }
                     }
                     Text {
                         id: lineText
                         x: 42
                         width: parent.width - 42
-                        text: line.modelData
+                        text: root.shortLine(line.modelData)
                         textFormat: Text.PlainText
                         wrapMode: Text.WrapAnywhere
                         // the level decides the colour: warnings amber, errors red

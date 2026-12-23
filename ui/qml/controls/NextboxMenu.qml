@@ -172,7 +172,7 @@ Popup {
     contentItem: Flickable {
         id: flick
         acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
-        ScrollBar.vertical: NextboxScrollBar { visible: flick.contentHeight > flick.height }
+        ScrollBar.vertical: NextboxScrollBar { room: 8; visible: flick.contentHeight > flick.height }
         implicitHeight: Math.min(column.height, root.mostHeight)
         contentHeight: column.height
         clip: column.height > height + 0.5

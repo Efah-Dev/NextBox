@@ -809,5 +809,17 @@
  "没有这个 IP 归属地：{0}": "No such IP location: {0}",
  "没有这个分类：{0}": "No such category: {0}",
  "也可以直接打名称再按回车；清单里没有的名称会标红。": "You can also type a name and press Enter; a name that is not in the list turns red.",
- "NextBox 的检测": "NextBox's own checks"
+ "NextBox 的检测": "NextBox's own checks",
+ "倒过来排": "Reverse the order",
+ "再点一次倒过来排": "Click again to reverse the order",
+ "再点一次恢复原来的顺序": "Click again for the original order",
+ "点击按这一列排序": "Click to sort by this column",
+ "按{0}排序": "Sorted by {0}",
+ "入站": "In",
+ "路由": "Route",
+ "软件": "App",
+ "智能解析": "Smart resolve",
+ "先问直连 DNS，是国内地址就用它，否则改用远程 DNS；名单外的域名会被国内 DNS 看到": "Asks the direct DNS first and keeps an address in mainland China, else asks the remote DNS; the direct DNS sees every name that is in no list",
+ "接管 DNS 解析（防泄露）": "Remote DNS (no DNS leak)",
+ "经代理用远程 DNS 解析，不会被污染，域名也不发给国内 DNS": "Resolved with the remote DNS through the proxy: never tampered with, and no name goes to a DNS in mainland China"
 }

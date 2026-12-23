@@ -1199,6 +1199,10 @@
   "en": "Change start-up password",
   "zh-TW": "修改啟動密碼"
  },
+ "倒过来排": {
+  "en": "Reverse the order",
+  "zh-TW": "倒過來排"
+ },
  "偏暗": {
   "en": "Dimmer",
   "zh-TW": "偏暗"
@@ -1247,9 +1251,9 @@
   "en": "Connect first",
   "zh-TW": "先連線"
  },
- "先问直连 DNS，是国内地址就用它，否则改用远程 DNS": {
-  "en": "Asks the direct DNS first and keeps an address in mainland China, else asks the remote DNS",
-  "zh-TW": "先問直連 DNS，是國內地址就用它，否則改用遠端 DNS"
+ "先问直连 DNS，是国内地址就用它，否则改用远程 DNS；名单外的域名会被国内 DNS 看到": {
+  "en": "Asks the direct DNS first and keeps an address in mainland China, else asks the remote DNS; the direct DNS sees every name that is in no list",
+  "zh-TW": "先問直連 DNS，是國內地址就用它，否則改用遠端 DNS；名單外的域名會被國內 DNS 看到"
  },
  "先问直连 DNS，是大陆地址就用它，否则继续": {
   "en": "Ask the direct DNS first: a mainland China address is used, otherwise go on",
@@ -1258,6 +1262,10 @@
  "入口": {
   "en": "Entry",
   "zh-TW": "入口"
+ },
+ "入站": {
+  "en": "In",
+  "zh-TW": "入站"
  },
  "全局": {
   "en": "Global",
@@ -1479,9 +1487,17 @@
   "en": "Repeat",
   "zh-TW": "再次輸入"
  },
+ "再点一次倒过来排": {
+  "en": "Click again to reverse the order",
+  "zh-TW": "再點一次倒過來排"
+ },
  "再点一次关闭排序": {
   "en": "Pick again to stop sorting",
   "zh-TW": "再點一次關閉排序"
+ },
+ "再点一次恢复原来的顺序": {
+  "en": "Click again for the original order",
+  "zh-TW": "再點一次恢復原來的順序"
  },
  "再输入一次": {
   "en": "Enter it again",
@@ -3323,6 +3339,10 @@
   "en": "Steps that match IP addresses used {0}, from the direct DNS",
   "zh-TW": "按 IP 判斷的步驟用直連 DNS 解析出的 {0}"
  },
+ "按{0}排序": {
+  "en": "Sorted by {0}",
+  "zh-TW": "按{0}排序"
+ },
  "按下组合键…": {
   "en": "Press the keys…",
   "zh-TW": "按下組合鍵…"
@@ -3439,9 +3459,9 @@
   "en": "Receive",
   "zh-TW": "接收"
  },
- "接管 DNS 解析": {
-  "en": "Remote DNS",
-  "zh-TW": "接管 DNS 解析"
+ "接管 DNS 解析（防泄露）": {
+  "en": "Remote DNS (no DNS leak)",
+  "zh-TW": "接管 DNS 解析（防洩露）"
  },
  "接管所有程序的流量，包括不遵循系统代理的程序。需要管理员权限或已安装的服务": {
   "en": "Takes over the traffic of all programs, including those that ignore the system proxy. Needs administrator rights or the installed service",
@@ -3839,9 +3859,9 @@
   "en": "Standard user",
   "zh-TW": "普通使用者"
  },
- "智能解析（推荐）": {
-  "en": "Smart resolve (recommended)",
-  "zh-TW": "智慧解析（推薦）"
+ "智能解析": {
+  "en": "Smart resolve",
+  "zh-TW": "智慧解析"
  },
  "暂不处理": {
   "en": "Not now",
@@ -4847,9 +4867,9 @@
   "en": "Click a field, then press the combination you want. Esc cancels, Backspace clears.",
   "zh-TW": "點一下輸入框，再按下想用的組合鍵。Esc 取消，Backspace 清除。"
  },
- "点击切换升降序，右键换排序方式": {
-  "en": "Click to reverse, right-click to sort by something else",
-  "zh-TW": "點選切換升降序，右鍵換排序方式"
+ "点击按这一列排序": {
+  "en": "Click to sort by this column",
+  "zh-TW": "點選按這一列排序"
  },
  "点击这里去选择一个节点": {
   "en": "Click here to choose a node",
@@ -5303,9 +5323,9 @@
   "en": "Queried through the proxy",
   "zh-TW": "經代理查詢"
  },
- "经代理用远程 DNS 解析，不会被污染": {
-  "en": "Resolved with the remote DNS through the proxy; never tampered with",
-  "zh-TW": "經代理用遠端 DNS 解析，不會被汙染"
+ "经代理用远程 DNS 解析，不会被污染，域名也不发给国内 DNS": {
+  "en": "Resolved with the remote DNS through the proxy: never tampered with, and no name goes to a DNS in mainland China",
+  "zh-TW": "經代理用遠端 DNS 解析，不會被汙染，域名也不發給國內 DNS"
  },
  "经济学人": {
   "en": "The Economist",
@@ -5975,6 +5995,10 @@
   "en": "Path",
   "zh-TW": "路徑"
  },
+ "路由": {
+  "en": "Route",
+  "zh-TW": "路由"
+ },
  "路由模式": {
   "en": "Route mode",
   "zh-TW": "路由模式"
@@ -5990,6 +6014,10 @@
  "跳过证书验证": {
   "en": "Skip certificate check",
   "zh-TW": "跳過證書驗證"
+ },
+ "软件": {
+  "en": "App",
+  "zh-TW": "軟體"
  },
  "轻度": {
   "en": "Light",
