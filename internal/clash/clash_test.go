@@ -42,6 +42,23 @@ hosts:
   nas.home.arpa: 192.168.1.20
 `
 
+// A GEOIP rule that names no country (Clash.Meta's lists) is not taken over:
+// "private" is the LAN, which always goes direct; the others have no IP
+// region here, and the app's pages crashed on showing them as one.
+func TestGeoIPOnlyCountries(t *testing.T) {
+	ex, err := Parse("proxies:\n  - {name: A, type: ss, server: a.example, port: 1, cipher: aes-128-gcm, password: x}\n" +
+		"rules:\n  - GEOIP,private,DIRECT,no-resolve\n  - GEOIP,LAN,DIRECT\n  - GEOIP,telegram,A\n  - GEOIP,cloudflare,A\n  - GEOIP,JP,A\n  - GEOIP,cn,DIRECT\n  - MATCH,A\n")
+	if err != nil || ex == nil {
+		t.Fatal(ex, err)
+	}
+	if ex.RuleTotal != 4 || len(ex.Skipped) != 2 || len(ex.Rules) != 2 {
+		t.Fatalf("total %d rules %v skipped %v", ex.RuleTotal, ex.Rules, ex.Skipped)
+	}
+	if ex.Rules[0].Value != "jp" || ex.Rules[1].Value != "cn" {
+		t.Errorf("rules %v", ex.Rules)
+	}
+}
+
 func TestParse(t *testing.T) {
 	ex, err := Parse(sample)
 	if err != nil || ex == nil {

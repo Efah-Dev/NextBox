@@ -118,8 +118,12 @@ func (ex *Extras) addRule(line string, providers map[string]map[string]any) {
 	}
 	value, target := parts[1], parts[2]
 	switch kind, ok := ruleKinds[typ]; {
-	case ok && kind == "geoip" && strings.EqualFold(value, "LAN"):
+	case ok && kind == "geoip" && (strings.EqualFold(value, "LAN") || strings.EqualFold(value, "private")):
 		ex.RuleTotal-- // LAN addresses always go direct in NextBox
+	case ok && kind == "geoip" && !isCountry(value):
+		// Clash.Meta's own lists ("GEOIP,telegram"): IP regions here are the
+		// countries of sing-geoip, so there is nothing such a rule could match
+		ex.Skipped = append(ex.Skipped, line)
 	case ok:
 		if kind == "geosite" || kind == "geoip" {
 			value = strings.ToLower(value)
@@ -151,6 +155,20 @@ func (ex *Extras) addRule(line string, providers map[string]map[string]any) {
 	default:
 		ex.Skipped = append(ex.Skipped, line)
 	}
+}
+
+// isCountry reports whether a GEOIP value is a country code (two letters),
+// which is what every IP region NextBox has is named by.
+func isCountry(v string) bool {
+	if len(v) != 2 {
+		return false
+	}
+	for _, c := range []byte(v) {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') {
+			return false
+		}
+	}
+	return true
 }
 
 // dnsOverrides turns nameserver-policy (domains → servers) and hosts
