@@ -457,3 +457,35 @@ func TestReorderGroups(t *testing.T) {
 		t.Errorf("order %v", names)
 	}
 }
+
+// A new installation resolves names through the proxy (no name goes to the
+// direct DNS first); whoever has a settings file keeps what it says, and one
+// that does not name the choice is the smart way it meant up to 3.0.3.
+func TestNewInstallResolvesRemote(t *testing.T) {
+	fresh := open(t, t.TempDir())
+	if got := fresh.Settings().ResolveDNS; got != ResolveRemote {
+		t.Errorf("a new installation resolves %q, want %q", got, ResolveRemote)
+	}
+	// saved, and still so when opened again
+	if err := fresh.SaveSettings(fresh.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	if got := open(t, fresh.Dir).Settings().ResolveDNS; got != ResolveRemote {
+		t.Errorf("opened again: %q", got)
+	}
+	for file, want := range map[string]string{
+		`{"routeMode":"rule"}`:                          ResolveSmart, // never chosen
+		`{"routeMode":"rule","bypassResolve":"smart"}`:  ResolveSmart,
+		`{"routeMode":"rule","bypassResolve":"direct"}`: ResolveDirect,
+		`{"routeMode":"rule","bypassResolve":"remote"}`: ResolveRemote,
+		`{"routeMode":"rule","bypassDns":"remote"}`:     ResolveSmart, // the default before 2.6
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(file), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := open(t, dir).Settings().ResolveDNS; got != want {
+			t.Errorf("%s: resolves %q, want %q", file, got, want)
+		}
+	}
+}

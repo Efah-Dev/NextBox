@@ -83,6 +83,50 @@ func TestSortDirections(t *testing.T) {
 	}
 }
 
+// By what a node adds to its protocol, and by its server: the headings of
+// the node list sort by every column.
+func TestSortByTransportAndServer(t *testing.T) {
+	s := open(t, t.TempDir())
+	g, _ := s.AddGroup(Group{Name: "sub", URL: "https://example.com/sub"})
+	mk := func(name, typ, server string, more map[string]any) Profile {
+		p := node(name)
+		p.Type = typ
+		p.Outbound = map[string]any{"type": typ, "server": server, "server_port": 443}
+		for k, v := range more {
+			p.Outbound[k] = v
+		}
+		return p
+	}
+	tls := map[string]any{"enabled": true}
+	s.ReplaceGroupProfiles(g.ID, []Profile{
+		mk("plain", "shadowsocks", "c.example.com", nil),
+		mk("wstls", "vless", "a10.example.com", map[string]any{"transport": map[string]any{"type": "ws"}, "tls": tls}),
+		mk("reality", "vless", "a2.example.com", map[string]any{"tls": map[string]any{"enabled": true, "reality": map[string]any{"enabled": true}}}),
+		mk("hy2", "hysteria2", "b.example.com", map[string]any{"tls": tls}), // its TLS is the protocol's own: nothing to show
+		mk("grpc", "trojan", "d.example.com", map[string]any{"transport": map[string]any{"type": "grpc"}, "tls": tls}),
+	}, true)
+	order := func() string {
+		var b strings.Builder
+		for _, p := range s.Profiles(g.ID) {
+			b.WriteString(p.Name + " ")
+		}
+		return b.String()
+	}
+	for _, c := range []struct{ by, dir, want string }{
+		{SortByTransport, SortAsc, "grpc reality wstls plain hy2 "},
+		{SortByTransport, SortDesc, "wstls reality grpc plain hy2 "},
+		{SortByServer, SortAsc, "reality wstls hy2 plain grpc "},
+		{SortByServer, SortDesc, "grpc plain hy2 wstls reality "},
+	} {
+		if err := s.SortGroup(g.ID, c.by, c.dir); err != nil {
+			t.Fatal(err)
+		}
+		if got := order(); got != c.want {
+			t.Errorf("%s %s: %s, want %s", c.by, c.dir, got, c.want)
+		}
+	}
+}
+
 // Download speed: fastest first or slowest first, nodes without a speed last.
 func TestSortBySpeed(t *testing.T) {
 	s := open(t, t.TempDir())

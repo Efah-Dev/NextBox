@@ -12,7 +12,10 @@ const (
 	SortByName   = "name"
 	SortByType   = "type"
 	SortByServer = "server"
-	SortByRegion = "region" // needs SetRegionFunc
+	// SortByTransport is what a node adds to its protocol ("WS · TLS",
+	// "Reality"); nodes that add nothing stay last in both directions
+	SortByTransport = "transport"
+	SortByRegion    = "region" // needs SetRegionFunc
 	// SortBySpeed is the saved download speed; untested and failed nodes stay
 	// last in both directions, as with latency
 	SortBySpeed = "speed"
@@ -125,6 +128,26 @@ func (s *Store) sortLocked(g *Group, items []*Profile, by, dir string) {
 		cmp = func(a, b *Profile) int { return strings.Compare(strings.ToLower(a.Type), strings.ToLower(b.Type)) }
 	case SortByServer:
 		cmp = func(a, b *Profile) int { return NaturalCompare(a.Server(), b.Server()) }
+	case SortByTransport:
+		// reversed here: nodes that add nothing to their protocol stay last
+		back := desc
+		cmp = func(a, b *Profile) int {
+			ka, kb := transportKey(a), transportKey(b)
+			if ka == "" || kb == "" {
+				switch {
+				case ka != "":
+					return -1
+				case kb != "":
+					return 1
+				}
+				return 0
+			}
+			if back {
+				return strings.Compare(kb, ka)
+			}
+			return strings.Compare(ka, kb)
+		}
+		desc = false
 	case SortByRegion:
 		if s.regionOf == nil {
 			return
@@ -147,6 +170,66 @@ func (s *Store) sortLocked(g *Group, items []*Profile, by, dir string) {
 		}
 		return cmp(items[i], items[j]) < 0
 	})
+}
+
+// transportKey is what the lists show of a node beside its protocol, in
+// lower case: the transport, what the newer protocols travel over, ShadowTLS,
+// TLS or Reality, and a relay in front ("ws · tls", "reality", "" for plain
+// TCP). The apps make the words themselves (Session.transportLabel,
+// transportLabel in Kotlin); this is the same in the same order, so that
+// what sorts together reads the same.
+func transportKey(p *Profile) string {
+	ob := p.Outbound
+	lower := func(v any) string { s, _ := v.(string); return strings.ToLower(s) }
+	var parts []string
+	if tr, ok := ob["transport"].(map[string]any); ok {
+		if t := lower(tr["type"]); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	switch p.Type {
+	case "mieru":
+		udp := lower(ob["transport"]) == "udp"
+		if bindings, _ := ob["port_bindings"].([]any); len(bindings) > 0 {
+			udp = true
+			for _, b := range bindings {
+				m, _ := b.(map[string]any)
+				udp = udp && lower(m["transport"]) == "udp"
+			}
+		}
+		if udp {
+			parts = append(parts, "udp")
+		} else {
+			parts = append(parts, "tcp")
+		}
+	case "trusttunnel":
+		switch lower(ob["upstream_protocol"]) {
+		case "http3", "h3":
+			parts = append(parts, "http/3")
+		case "auto":
+			parts = append(parts, "http/3 · http/2")
+		default:
+			parts = append(parts, "http/2")
+		}
+	}
+	if v, ok := ob["shadowtls"]; ok && v != nil && v != false && v != "" {
+		parts = append(parts, "shadowtls")
+	}
+	if tls, ok := ob["tls"].(map[string]any); ok && tls["enabled"] == true {
+		if reality, _ := tls["reality"].(map[string]any); reality["enabled"] == true {
+			parts = append(parts, "reality")
+		} else {
+			switch p.Type {
+			case "hysteria", "hysteria2", "tuic", "anytls", "naive", "shadowtls", "juicity", "trusttunnel", "masque-client":
+			default:
+				parts = append(parts, "tls")
+			}
+		}
+	}
+	if v, ok := ob["nextbox_via"]; ok && v != nil && v != false && v != "" {
+		parts = append(parts, "~") // a relay: after the same without one
+	}
+	return strings.Join(parts, " · ")
 }
 
 func latencyKey(l int) int {

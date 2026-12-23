@@ -86,6 +86,12 @@ func Open(dir string) (*Store, error) {
 		// DefaultSettings: a settings file of a one-colour theme does not name the
 		// style at all, and must stay one colour.
 		s.settings.ThemeStyle = "duo"
+		// 3.0.4: a new installation resolves through the proxy (ResolveRemote). The
+		// smart way asks the direct DNS first for every name no list knows, so a
+		// DNS in mainland China saw those names (a DNS leak, as the leak tests
+		// say). Not in DefaultSettings: a settings file that does not name the
+		// choice is one of somebody who has the smart way, and keeps it.
+		s.settings.ResolveDNS = ResolveRemote
 	} else if err != nil {
 		return nil, err
 	}

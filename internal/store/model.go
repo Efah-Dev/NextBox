@@ -291,8 +291,10 @@ type Settings struct {
 	RouteHideOff bool   `json:"routeHideOff,omitempty"`
 	// ResolveDNS is how domain names are resolved for the steps matching IP
 	// addresses (IP ranges, IP regions, "bypass mainland China"):
-	// ResolveSmart (the default), ResolveRemote or ResolveDirect. Known
-	// foreign sites are never resolved for this (see config.ForeignSites).
+	// ResolveSmart, ResolveRemote or ResolveDirect. A new installation starts
+	// with ResolveRemote since 3.0.4 (Open); a settings file without the
+	// choice means ResolveSmart, the default before. Known foreign sites are
+	// never resolved for this (see config.ForeignSites).
 	ResolveDNS string `json:"bypassResolve,omitempty"`
 	// LegacyResolveDNS is the choice as saved before 2.6 ("bypassDns":
 	// remote or direct), read once by Normalize.
@@ -450,7 +452,8 @@ const (
 	// ResolveSmart asks the direct DNS first and keeps its answer when it is
 	// an address in mainland China (the CDN node nearest to here); any other
 	// answer (a foreign site, or a tampered one) is dropped and the remote
-	// DNS asked instead
+	// DNS asked instead. The direct DNS so sees every name that is in no
+	// list, which is why it is no longer where a new installation starts.
 	ResolveSmart = "smart"
 )
 
