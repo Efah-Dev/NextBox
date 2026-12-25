@@ -154,3 +154,33 @@ func TestWARPMASQUEEndpoint(t *testing.T) {
 		t.Error("DNS rules in a test without tunnels")
 	}
 }
+
+// sing-box 1.15 deprecates allowed_ips of a WireGuard peer: a node with one
+// peer is written without it (the first peer takes everything), one with
+// several keeps it, and the node as kept is left alone.
+func TestWireGuardAllowedIPs(t *testing.T) {
+	peer := func(key string) map[string]any {
+		return map[string]any{"address": "198.51.100.1", "port": 51820, "public_key": key, "allowed_ips": []any{"0.0.0.0/0", "::/0"}}
+	}
+	one := map[string]any{"type": "wireguard", "tag": "a", "peers": []any{peer("x")}}
+	two := map[string]any{"type": "wireguard", "tag": "b", "peers": []any{peer("x"), peer("y")}}
+	cfg := map[string]any{"outbounds": []any{one, two, map[string]any{"type": "direct", "tag": "direct"}}}
+	withEndpoints(cfg)
+	eps, _ := cfg["endpoints"].([]any)
+	if len(eps) != 2 {
+		t.Fatalf("endpoints: %v", cfg["endpoints"])
+	}
+	got := func(i, p int) bool {
+		_, has := eps[i].(map[string]any)["peers"].([]any)[p].(map[string]any)["allowed_ips"]
+		return has
+	}
+	if got(0, 0) {
+		t.Error("one peer: allowed_ips is still written")
+	}
+	if !got(1, 0) || !got(1, 1) {
+		t.Error("two peers: allowed_ips went")
+	}
+	if _, has := one["peers"].([]any)[0].(map[string]any)["allowed_ips"]; !has {
+		t.Error("the node itself lost its allowed_ips")
+	}
+}

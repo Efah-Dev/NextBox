@@ -39,8 +39,19 @@ func (r Release) Asset(name string) (Asset, bool) {
 }
 
 // Latest returns the newest published (non-draft, non-prerelease) release of
-// repo ("owner/name").
+// repo ("owner/name"): from the API, and from GitHub's own pages when the API
+// turns the address down for now (web.go).
 func Latest(ctx context.Context, client *http.Client, repo string) (Release, error) {
+	rel, err := latestAPI(ctx, client, repo)
+	if limited(err) {
+		if web, werr := latestWeb(ctx, client, repo); werr == nil {
+			return web, nil
+		}
+	}
+	return rel, err
+}
+
+func latestAPI(ctx context.Context, client *http.Client, repo string) (Release, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, API+"/repos/"+repo+"/releases/latest", nil)
 	if err != nil {
 		return Release{}, err
@@ -58,7 +69,7 @@ func Latest(ctx context.Context, client *http.Client, repo string) (Release, err
 	}
 	if resp.StatusCode != http.StatusOK {
 		// e.g. 403 when the unauthenticated rate limit is used up
-		return Release{}, fmt.Errorf("GitHub: HTTP %d", resp.StatusCode)
+		return Release{}, statusError(resp.StatusCode)
 	}
 	var v struct {
 		TagName string `json:"tag_name"`

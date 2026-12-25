@@ -35,6 +35,9 @@ type Profile struct {
 	// Info marks an information entry of the subscription, not a node
 	// (IsInfo); set on the copies the store hands out, never saved.
 	Info bool `json:"info,omitempty"`
+	// Risk is what the node's own parameters make risky (Risks: RiskPlain,
+	// RiskInsecure, RiskWeak); set on the copies the store hands out, never saved.
+	Risk []string `json:"risk,omitempty"`
 	// The last unlock check (package unlock): one result per service, and when.
 	Unlock   []UnlockResult `json:"unlock,omitempty"`
 	UnlockAt int64          `json:"unlockAt,omitempty"`
@@ -121,6 +124,10 @@ type Group struct {
 	// Excluded are nodes of the subscription ("type|name") the user deleted as
 	// dead and asked not to bring back: updates leave them out (v2.7).
 	Excluded []string `json:"excluded,omitempty"`
+	// HideDead keeps the nodes whose last test failed out of the group's
+	// list in the apps (3.0.5). They stay in the group, are tested with it
+	// and show again once a test gets through.
+	HideDead bool `json:"hideDead,omitempty"`
 	// ManualOrder is set when the nodes of a subscription were reordered by
 	// hand (dragged or sorted), so that an update can ask before resetting it.
 	ManualOrder bool `json:"manualOrder,omitempty"`
@@ -334,6 +341,9 @@ type Settings struct {
 	// test of it: SortDefault, SortByLatency or SortNone; SortAsk ("") until
 	// the user has chosen, which the first test of a group asks once.
 	SortAfterTest string `json:"sortAfterTest"`
+	// HideRisk switches off the marks on nodes whose own parameters make them
+	// risky (Profile.Risk); shown unless set (3.0.5).
+	HideRisk bool `json:"hideRisk,omitempty"`
 	// The download speed test: the file downloaded through each node, and
 	// how long (seconds) and how much (MB) at most per node; 0 = defaults.
 	SpeedTestURL     string `json:"speedTestUrl,omitempty"`

@@ -18,7 +18,7 @@ class NodeModel : public QAbstractListModel {
 
 public:
     enum Role { IdRole = Qt::UserRole + 1, NameRole, TypeRole, ServerRole, LatencyRole, CountryRole, SelectedRole, CheckedRole, SpeedRole, BusyRole, NicRole,
-                TrafficRole, TransportRole, KindRole, NoteRole, SpecialRole, RouteRole, HostRole };
+                TrafficRole, TransportRole, KindRole, NoteRole, SpecialRole, RouteRole, HostRole, RiskRole };
 
     explicit NodeModel(QObject *parent = nullptr);
 
@@ -77,6 +77,7 @@ private:
         int special = 0;    // 1 = chain proxy, 2 = an information entry of the subscription, 3 = a chain with a hop that is gone
         QString route;      // a chain's hops, or what is wrong with it
         QString host;       // the server alone, for copying
+        QString risk;       // what its parameters make risky, the worst first: "plain", "insecure", "weak" ("insecure,weak"); "" = nothing
         bool checked = false;
     };
     QVector<Node> m_nodes;

@@ -407,7 +407,7 @@ func (a *App) saveSettings(s store.Settings) error {
 var uiOnlySettings = []string{
 	// appearance
 	"Theme", "AccentColor", "ThemeStyle", "AccentColor2", "LightLevel", "DarkLevel", "ThemeScale", "RecentColors",
-	"Language", "Mica", "SolidUI", "Background", "BackgroundOpacity", "BackgroundBlur", "NodeView", "RouteView", "RouteHideOff",
+	"Language", "Mica", "SolidUI", "Background", "BackgroundOpacity", "BackgroundBlur", "NodeView", "RouteView", "RouteHideOff", "HideRisk",
 	// starting, the window and the tray
 	"AutoStart", "AutoStartConnect", "AutoStartShow", "ConnectOnStart", "CloseToTray", "Hotkeys",
 	"TrayItems", "TrayScheme", "TrayHiddenGroups", "TrayNodesFolded",

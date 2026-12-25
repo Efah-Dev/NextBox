@@ -152,3 +152,52 @@ func TestSortBySpeed(t *testing.T) {
 		}
 	}
 }
+
+// A group sorted by a heading stays sorted that way when a test is done, by
+// the new results, whatever Settings.SortAfterTest says; a group in its own
+// order follows the setting. (Up to 3.0.4 "the normal order" undid the sort.)
+func TestSortAfterTestKeepsTheGroupsSort(t *testing.T) {
+	s := open(t, t.TempDir())
+	g, _ := s.AddGroup(Group{Name: "sub", URL: "https://example.com/sub"})
+	s.ReplaceGroupProfiles(g.ID, []Profile{node("a"), node("b"), node("c")}, true)
+	ids := map[string]int64{}
+	for _, p := range s.Profiles(g.ID) {
+		ids[p.Name] = p.ID
+	}
+	order := func() string {
+		var b strings.Builder
+		for _, p := range s.Profiles(g.ID) {
+			b.WriteString(p.Name)
+		}
+		return b.String()
+	}
+	set := func(a, b, c int) {
+		s.SetLatency(ids["a"], a, "", 1, "url")
+		s.SetLatency(ids["b"], b, "", 1, "url")
+		s.SetLatency(ids["c"], c, "", 1, "url")
+	}
+	set(300, 100, 200)
+	s.SortGroup(g.ID, SortByLatency, SortDesc)
+	if order() != "acb" {
+		t.Fatalf("sorted: %s", order())
+	}
+	set(100, 300, 200)
+	for _, choice := range []string{SortDefault, "none", SortByLatency} {
+		if err := s.SortAfterTest(g.ID, choice); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := s.Group(g.ID); order() != "bca" || got.SortBy != SortByLatency || got.SortDir != SortDesc {
+			t.Errorf("after a test with %q: %s, sorted by %q %q", choice, order(), got.SortBy, got.SortDir)
+		}
+	}
+	// in its own order, the setting decides
+	s.SortGroup(g.ID, "", "")
+	s.SortAfterTest(g.ID, "none")
+	if order() != "abc" {
+		t.Errorf("none: %s", order())
+	}
+	s.SortAfterTest(g.ID, SortByLatency)
+	if order() != "acb" {
+		t.Errorf("latency: %s", order())
+	}
+}

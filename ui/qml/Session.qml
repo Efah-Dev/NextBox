@@ -503,7 +503,8 @@ QtObject {
         // group these nodes are in, which threw away an order dragged by hand, or
         // sorted a group by results that only a few of its nodes had.
         var by = whole ? settings.sortAfterTest || "default" : ""
-        Api.testLatency(ids, settings.testMode || "url", ids.length < 2 || by === "none" ? "" : by).catch(fail)
+        // ("none" goes on as it is: a group sorted by a heading is sorted again by the new results)
+        Api.testLatency(ids, settings.testMode || "url", ids.length < 2 ? "" : by).catch(fail)
     }
     // Pasted or dropped text is looked at first: node links go into the open
     // group, the address of a subscription becomes a group of its own.

@@ -935,6 +935,10 @@
   "en": "JD.com",
   "zh-TW": "京東"
  },
+ "仅删除（更新订阅后会恢复）": {
+  "en": "Delete only (an update brings them back)",
+  "zh-TW": "僅刪除（更新訂閱後會恢復）"
+ },
  "仅在窗口内有效，不可修改": {
   "en": "In the window only; cannot be changed",
   "zh-TW": "僅在視窗內有效，不可修改"
@@ -1379,6 +1383,10 @@
   "en": "Close this connection",
   "zh-TW": "關閉這個連線"
  },
+ "其中 {0} 个节点已失效": {
+  "en": "{0} of these nodes have failed",
+  "zh-TW": "其中 {0} 個節點已失效"
+ },
  "其中 {0} 条按安卓应用分流，只在 Android 版生效，会原样保留，再导出给手机时不会丢。": {
   "en": "{0} of them route by Android app. They only work in the Android version and are kept as they are, so a later export back to the phone still has them.",
   "zh-TW": "其中 {0} 條按安卓應用分流，只在 Android 版生效，會原樣保留，再匯出給手機時不會丟。"
@@ -1418,6 +1426,10 @@
  "内容变化后自动备份": {
   "en": "backs up after changes",
   "zh-TW": "內容變化後自動備份"
+ },
+ "内容可能被他人看到，建议只在可信网络中使用。": {
+  "en": "Others may read the traffic. Use it on trusted networks only.",
+  "zh-TW": "內容可能被他人看到，建議只在可信網路中使用。"
  },
  "内容（多个用逗号或换行分隔）": {
   "en": "Values (separate several with commas or new lines)",
@@ -1559,6 +1571,10 @@
   "en": "min",
   "zh-TW": "分鐘"
  },
+ "切换": {
+  "en": "Switch",
+  "zh-TW": "切換"
+ },
  "切换路由模式": {
   "en": "Switch routing mode",
   "zh-TW": "切換路由模式"
@@ -1587,6 +1603,10 @@
   "en": "Delete {0}",
   "zh-TW": "刪除 {0} 個"
  },
+ "删除 {0} 个失效节点：{1}": {
+  "en": "Delete {0} failed nodes: {1}",
+  "zh-TW": "刪除 {0} 個失效節點：{1}"
+ },
  "删除分组": {
   "en": "Delete group",
   "zh-TW": "刪除分組"
@@ -1611,6 +1631,10 @@
   "en": "Delete failed nodes",
   "zh-TW": "刪除失效節點"
  },
+ "删除并不再导入": {
+  "en": "Delete and keep out",
+  "zh-TW": "刪除並不再匯入"
+ },
  "删除节点": {
   "en": "Delete node",
   "zh-TW": "刪除節點"
@@ -1622,10 +1646,6 @@
  "删除重复节点": {
   "en": "Delete duplicate nodes",
   "zh-TW": "刪除重複節點"
- },
- "删除，更新订阅后也不再导入": {
-  "en": "Delete, and leave them out of later updates",
-  "zh-TW": "刪除，更新訂閱後也不再匯入"
  },
  "判定断流时，会不经过节点、直接访问一次华为、vivo 或苹果的联网检测地址，确认本机网络是否正常。可以关闭。": {
   "en": "When a stall is being judged, it reaches a connectivity-check address of Huawei, vivo or Apple once, directly and not through the node, to see whether this computer's own network works. This can be switched off.",
@@ -1674,6 +1694,14 @@
  "加密方式": {
   "en": "Method",
   "zh-TW": "加密方式"
+ },
+ "加密方式过时": {
+  "en": "Outdated cipher",
+  "zh-TW": "加密方式過時"
+ },
+ "加密方式过时：这种加密已不安全。": {
+  "en": "Outdated cipher: no longer safe.",
+  "zh-TW": "加密方式過時：這種加密已不安全。"
  },
  "加密货币": {
   "en": "Cryptocurrency",
@@ -1859,10 +1887,6 @@
   "en": "Keep 127.0.0.1 when only this computer uses it",
   "zh-TW": "只供本機使用時保持 127.0.0.1"
  },
- "只删除（更新订阅后会回来）": {
-  "en": "Delete only (an update brings them back)",
-  "zh-TW": "只刪除（更新訂閱後會回來）"
- },
  "只在你按下「从剪贴板导入」或粘贴时读取剪贴板。": {
   "en": "The clipboard is read only when you press “Import from clipboard” or paste.",
   "zh-TW": "只在你按下「從剪貼簿匯入」或貼上時讀取剪貼簿。"
@@ -1950,6 +1974,10 @@
  "可能被安全软件拦截了：在 360、火绒、电脑管家等软件的“启动项管理”里允许 NextBox": {
   "en": "Probably blocked by security software: allow NextBox in its startup manager",
   "zh-TW": "可能被安全軟體攔截了：在 360、火絨、電腦管家等軟體的“啟動項管理”裡允許 NextBox"
+ },
+ "可能连到假冒的服务器。自建节点建议关闭“跳过证书验证”。": {
+  "en": "The server may be an impostor. On your own node, switch off “Skip certificate verification”.",
+  "zh-TW": "可能連到假冒的伺服器。自建節點建議關閉“跳過證書驗證”。"
  },
  "可转换 ": {
   "en": "Can convert ",
@@ -2555,10 +2583,6 @@
   "en": "Export",
   "zh-TW": "匯出配置"
  },
- "将删除 {0} 个最近测试失败的节点：{1}": {
-  "en": "{0} nodes whose last test failed will be deleted: {1}",
-  "zh-TW": "將刪除 {0} 個最近測試失敗的節點：{1}"
- },
  "小米": {
   "en": "Xiaomi",
   "zh-TW": "小米"
@@ -2839,6 +2863,10 @@
   "en": "Start-up password set",
   "zh-TW": "已設定啟動密碼"
  },
+ "已跳过证书验证": {
+  "en": "Certificate verification is skipped",
+  "zh-TW": "已跳過證書驗證"
+ },
  "已达到 {0} 个节点的上限": {
   "en": "Limit of {0} nodes reached",
   "zh-TW": "已達到 {0} 個節點的上限"
@@ -2874,6 +2902,10 @@
  "已隐藏 {0} 个": {
   "en": "{0} hidden",
   "zh-TW": "已隱藏 {0} 個"
+ },
+ "已隐藏 {0} 个失效节点": {
+  "en": "{0} failed nodes hidden",
+  "zh-TW": "已隱藏 {0} 個失效節點"
  },
  "巴哈姆特动画疯": {
   "en": "Bahamut Anime",
@@ -3075,6 +3107,10 @@
   "en": "Tell me afterwards",
   "zh-TW": "恢復後提示"
  },
+ "恢复已排除的节点（{0}）": {
+  "en": "Restore excluded nodes ({0})",
+  "zh-TW": "恢復已排除的節點（{0}）"
+ },
  "恢复自动": {
   "en": "Back to automatic",
   "zh-TW": "恢復自動"
@@ -3090,10 +3126,6 @@
  "恢复默认分流规则": {
   "en": "Reset the routing rules",
   "zh-TW": "恢復預設分流規則"
- },
- "恢复默认列宽": {
-  "en": "Reset column widths",
-  "zh-TW": "恢復預設列寬"
  },
  "慢放 ×4": {
   "en": "Slow ×4",
@@ -3843,6 +3875,10 @@
   "en": "Show latency",
   "zh-TW": "顯示延遲"
  },
+ "显示的列": {
+  "en": "Columns",
+  "zh-TW": "顯示的列"
+ },
  "显示窗口": {
   "en": "Show the window",
   "zh-TW": "顯示視窗"
@@ -4047,6 +4083,14 @@
   "en": "The service has no autostart entry for this account.",
   "zh-TW": "服務裡沒有當前賬戶的開機啟動記錄。"
  },
+ "未加密": {
+  "en": "Not encrypted",
+  "zh-TW": "未加密"
+ },
+ "未加密：内容可能被他人看到。": {
+  "en": "Not encrypted: others may read the traffic.",
+  "zh-TW": "未加密：內容可能被他人看到。"
+ },
  "未命名规则集": {
   "en": "Unnamed rule set",
   "zh-TW": "未命名規則集"
@@ -4206,6 +4250,10 @@
  "标准": {
   "en": "Standard",
   "zh-TW": "標準"
+ },
+ "标记未加密、跳过证书验证的节点": {
+  "en": "Marks nodes that are not encrypted or skip certificate verification",
+  "zh-TW": "標記未加密、跳過證書驗證的節點"
  },
  "标题栏、主要按钮和选中状态的颜色；双色从第一色渐变到第二色": {
   "en": "The colour of the title bar, the main buttons and what is selected; two colours run from the first to the second",
@@ -4602,6 +4650,10 @@
  "流量信息来自 {0}": {
   "en": "Usage as of {0}",
   "zh-TW": "流量資訊來自 {0}"
+ },
+ "流量未加密": {
+  "en": "Traffic is not encrypted",
+  "zh-TW": "流量未加密"
  },
  "流量进入": {
   "en": "Traffic comes in",
@@ -5551,6 +5603,10 @@
   "en": "Nodes and configs",
   "zh-TW": "節點與配置"
  },
+ "节点全部失效，已隐藏": {
+  "en": "Every node has failed and is hidden",
+  "zh-TW": "節點全部失效，已隱藏"
+ },
  "节点列表已加密": {
   "en": "The node list is encrypted",
   "zh-TW": "節點列表已加密"
@@ -5582,6 +5638,10 @@
  "节点域名解析 DNS（留空用直连 DNS）": {
   "en": "DNS for node addresses (empty: the direct DNS)",
   "zh-TW": "節點域名解析 DNS（留空用直連 DNS）"
+ },
+ "节点安全提示": {
+  "en": "Node security hints",
+  "zh-TW": "節點安全提示"
  },
  "节点已不存在": {
   "en": "the node no longer exists",
@@ -6015,6 +6075,10 @@
   "en": "Skip certificate check",
   "zh-TW": "跳過證書驗證"
  },
+ "跳过证书验证：可能连到假冒的服务器。": {
+  "en": "Certificate not verified: the server may be an impostor.",
+  "zh-TW": "跳過證書驗證：可能連到假冒的伺服器。"
+ },
  "软件": {
   "en": "App",
   "zh-TW": "軟體"
@@ -6194,6 +6258,10 @@
  "这段时间里的变动": {
   "en": "Changes meanwhile",
   "zh-TW": "這段時間裡的變動"
+ },
+ "这种加密已不安全，自建节点建议换用 aes-128-gcm 等。": {
+  "en": "This cipher is no longer safe. On your own node, change to aes-128-gcm or the like.",
+  "zh-TW": "這種加密已不安全，自建節點建議換用 aes-128-gcm 等。"
  },
  "这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。": {
   "en": "A sing-box outbound object (without its tag): any field sing-box supports can be used.",
@@ -6471,6 +6539,10 @@
   "en": "Reconnect",
   "zh-TW": "重新連線"
  },
+ "重置列宽": {
+  "en": "Reset column widths",
+  "zh-TW": "重置列寬"
+ },
  "重试": {
   "en": "Try again",
   "zh-TW": "重試"
@@ -6550,6 +6622,10 @@
  "隐藏": {
   "en": "Hide",
   "zh-TW": "隱藏"
+ },
+ "隐藏失效节点": {
+  "en": "Hide failed nodes",
+  "zh-TW": "隱藏失效節點"
  },
  "隐藏未开启的步骤": {
   "en": "Hide steps that are off",
@@ -6718,5 +6794,9 @@
  "；全部勾选即整个分类。": {
   "en": "; all of them ticked means the whole category.",
   "zh-TW": "；全部勾選即整個分類。"
+ },
+ "；已排序的分组保持原排序": {
+  "en": "; a sorted group keeps its order",
+  "zh-TW": "；已排序的分組保持原排序"
  }
 }

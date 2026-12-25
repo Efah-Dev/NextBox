@@ -362,16 +362,18 @@ func (s *Store) ProfilesByIDs(ids []int64) []Profile {
 	return out
 }
 
-// handOut is the copy of a node the store gives out, with Info set.
+// handOut is the copy of a node the store gives out, with Info and Risk set.
 func handOut(p *Profile) Profile {
 	c := *p
 	c.Info = c.IsInfo()
+	c.Risk = c.Risks()
 	return c
 }
 
 // SaveProfile inserts the profile when ID is 0, otherwise replaces it.
 func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	p.Info = false
+	p.Risk = nil
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.groupLocked(p.GroupID) == nil {
@@ -1008,6 +1010,19 @@ func (s *Store) Exclude(groupID int64, nodes []Profile) error {
 			g.Excluded = append(g.Excluded, k)
 		}
 	}
+	return s.saveDataLocked()
+}
+
+// SetHideDead says whether the apps leave the nodes of a group whose last
+// test failed out of its list (Group.HideDead).
+func (s *Store) SetHideDead(groupID int64, on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.groupLocked(groupID)
+	if g == nil {
+		return errors.New(i18n.T("分组不存在"))
+	}
+	g.HideDead = on
 	return s.saveDataLocked()
 }
 

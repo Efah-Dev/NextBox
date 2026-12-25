@@ -1,5 +1,7 @@
 package config
 
+import "maps"
+
 // Since sing-box 1.13 WireGuard is an endpoint, not an outbound: it lives in
 // "endpoints", and rules, selectors and detours name it by its tag as they
 // would an outbound. Nodes are kept as one outbound map whatever their type
@@ -15,7 +17,7 @@ func withEndpoints(cfg map[string]any) {
 	var keep, eps []any
 	for _, ob := range outbounds {
 		if m, ok := ob.(map[string]any); ok && endpointTypes[str(m["type"])] {
-			eps = append(eps, m)
+			eps = append(eps, withoutAllowedIPs(m))
 			continue
 		}
 		keep = append(keep, ob)
@@ -25,6 +27,34 @@ func withEndpoints(cfg map[string]any) {
 	}
 	cfg["outbounds"] = keep
 	cfg["endpoints"] = eps
+}
+
+// withoutAllowedIPs leaves allowed_ips out of a WireGuard endpoint that has one
+// peer. sing-box 1.15 deprecates the option (gone in 1.17): the first peer of
+// an endpoint takes every address without it, which is all a node with one
+// peer ever asked for (WARP writes 0.0.0.0/0 and ::/0). With several peers
+// the option still says which addresses go to which of them, and stays. The
+// node as it is kept is not touched.
+func withoutAllowedIPs(m map[string]any) map[string]any {
+	if str(m["type"]) != "wireguard" {
+		return m
+	}
+	peers, _ := m["peers"].([]any)
+	if len(peers) != 1 {
+		return m
+	}
+	peer, ok := peers[0].(map[string]any)
+	if !ok {
+		return m
+	}
+	if _, has := peer["allowed_ips"]; !has {
+		return m
+	}
+	peer = maps.Clone(peer)
+	delete(peer, "allowed_ips")
+	out := maps.Clone(m)
+	out["peers"] = []any{peer}
+	return out
 }
 
 func str(v any) string {

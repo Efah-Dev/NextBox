@@ -386,6 +386,10 @@ QtObject {
     // RestartAsAdmin()
     function restartAsAdmin() { return call("RestartAsAdmin", []) }
 
+    // RestoreExcluded forgets which nodes of a subscription were deleted for good (DeleteDeadNodes with exclude): its next update brings them back.
+    // RestoreExcluded(groupID: int64)
+    function restoreExcluded(groupID) { return call("RestoreExcluded", [groupID]) }
+
     // RootDomain is the part of host that can be registered ("cdn.example.co.uk" → "example.co.uk"), for rules that cover a site with its subdomains; an IP address or a name without a known suffix comes back as it is.
     // RootDomain(host: string) → string
     function rootDomain(host) { return call("RootDomain", [host]) }
@@ -441,6 +445,10 @@ QtObject {
     // SetGroupDNS sets a subscription's own DNS by hand (Settings → DNS → 订阅专属 DNS); empty values use the global DNS.
     // SetGroupDNS(id: int64, remote: string, resolver: string)
     function setGroupDNS(id, remote, resolver) { return call("SetGroupDNS", [id, remote, resolver]) }
+
+    // SetHideDead says whether a group's list leaves out the nodes whose last test failed (they stay in the group and are tested with it).
+    // SetHideDead(groupID: int64, on: bool)
+    function setHideDead(groupID, on) { return call("SetHideDead", [groupID, on]) }
 
     // SetNodesInterface binds nodes to a network adapter ("" = the default one); a running core that has one of them loaded restarts.
     // SetNodesInterface(ids: []int64, nic: string)

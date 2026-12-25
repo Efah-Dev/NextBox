@@ -287,6 +287,40 @@ NextboxDialog {
         visible: root.shownMode === "form"
         width: parent.width
         spacing: 12
+        // what the node's parameters make risky, as it was saved (store.Risks): why, and what can be done
+        Repeater {
+            model: !Session.settings.hideRisk && root.profile && root.profile.risk ? root.profile.risk : []
+            Rectangle {
+                id: riskNote
+                required property string modelData
+                readonly property bool plain: modelData === "plain"
+                readonly property color ink: plain ? Theme.bad : Theme.mid
+                width: form.width
+                height: riskRow.implicitHeight + 20
+                radius: Theme.radiusSm
+                color: Theme.fade(ink, 0.12)
+                Row {
+                    id: riskRow
+                    x: 12; y: 10; width: parent.width - 24
+                    spacing: 10
+                    NextboxIcon { name: "warn"; size: 18; color: riskNote.ink }
+                    Column {
+                        width: parent.width - 28
+                        spacing: 2
+                        NextboxText {
+                            width: parent.width; wrapMode: Text.Wrap; font.weight: Font.Bold
+                            text: riskNote.plain ? I18n.t("流量未加密") : riskNote.modelData === "insecure" ? I18n.t("已跳过证书验证") : I18n.t("加密方式过时")
+                        }
+                        NextboxText {
+                            width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsSmall
+                            text: riskNote.plain ? I18n.t("内容可能被他人看到，建议只在可信网络中使用。")
+                                : riskNote.modelData === "insecure" ? I18n.t("可能连到假冒的服务器。自建节点建议关闭“跳过证书验证”。")
+                                : I18n.t("这种加密已不安全，自建节点建议换用 aes-128-gcm 等。")
+                        }
+                    }
+                }
+            }
+        }
         NextboxText { visible: !root.protocolFields[root.ob.type || ""]; width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; text: I18n.t("此协议没有表单，请使用“完整 JSON”编辑。") }
         Repeater {
             model: root.sections

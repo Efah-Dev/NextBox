@@ -151,7 +151,12 @@ func (a *App) DownloadUpdate() error {
 			a.upd.zip = dest
 			a.upd.mu.Unlock()
 			a.log(fmt.Sprintf(i18n.T("NextBox %s 已下载，重启后完成更新"), rel.Version))
-			a.setUpdateState(UpdateState{Phase: "ready", Version: rel.Version, Done: asset.Size, Total: asset.Size})
+			// (a release read from GitHub's pages does not say how large its files are)
+			size := asset.Size
+			if fi, err := os.Stat(dest); err == nil && size == 0 {
+				size = fi.Size()
+			}
+			a.setUpdateState(UpdateState{Phase: "ready", Version: rel.Version, Done: size, Total: size})
 		}
 	}()
 	return nil

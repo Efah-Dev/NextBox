@@ -382,7 +382,7 @@ Window {
         width: 440
         title: I18n.t("测延迟")
         confirmText: I18n.t("开始测延迟")
-        onConfirmed: { var list = ids; close(); Session.patch({ sortAfterTest: pick }); Api.testLatency(list, Session.settings.testMode || "url", pick === "none" ? "" : pick).catch(Session.fail) }
+        onConfirmed: { var list = ids; close(); Session.patch({ sortAfterTest: pick }); Api.testLatency(list, Session.settings.testMode || "url", pick).catch(Session.fail) }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; text: I18n.tf("测试 {0} 个节点。测完以后节点怎么排？", sortDialog.ids.length) }
         NextboxChoice { width: parent.width; value: sortDialog.pick; options: [{ value: "default", label: I18n.t("默认顺序"), hint: I18n.t("恢复订阅中的原始顺序") }, { value: "latency", label: I18n.t("按延迟排序"), hint: I18n.t("按延迟从低到高排列") }, { value: "none", label: I18n.t("当前顺序"), hint: I18n.t("保持当前顺序") }]; onChosen: v => sortDialog.pick = v }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("只问这一次。以后要改，前往「设置 → 订阅与测试 → 测延迟后的排序」。") }

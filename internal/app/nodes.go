@@ -711,6 +711,16 @@ func (a *App) TestSpeed(ids []int64) error {
 			a.testCancel = nil
 			a.speedTest = false
 			a.mu.Unlock()
+			// a group sorted by speed stays sorted by the new results (one node
+			// tested alone is not moved)
+			if len(nodes) > 1 {
+				for _, gid := range groupsOf(nodes) {
+					if g, ok := a.store.Group(gid); ok && g.SortDir != "" && g.SortBy == store.SortBySpeed {
+						a.store.SortGroup(gid, g.SortBy, g.SortDir)
+						a.emitProfiles(gid)
+					}
+				}
+			}
 			a.emit("speed-done")
 			a.emitState()
 		}()
@@ -829,6 +839,22 @@ func (a *App) DeleteDeadNodes(groupID int64, exclude bool) (int, error) {
 		ids[i] = p.ID
 	}
 	return len(ids), a.DeleteProfiles(ids)
+}
+
+// SetHideDead says whether a group's list leaves out the nodes whose last
+// test failed (they stay in the group and are tested with it).
+func (a *App) SetHideDead(groupID int64, on bool) error {
+	err := a.store.SetHideDead(groupID, on)
+	a.emitState()
+	return err
+}
+
+// RestoreExcluded forgets which nodes of a subscription were deleted for
+// good (DeleteDeadNodes with exclude): its next update brings them back.
+func (a *App) RestoreExcluded(groupID int64) error {
+	err := a.store.ClearExcluded(groupID)
+	a.emitState()
+	return err
 }
 
 // ReorderGroups saves the order the groups were dragged into.

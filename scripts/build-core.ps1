@@ -27,8 +27,15 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 # tfogo_checklinkname0 belong to the official build flags.
 $tags = 'with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,with_naive_outbound,with_purego,badlinkname,tfogo_checklinkname0'
 
-# Version from the first changelog heading, e.g. "#### 1.14.4"
-$version = (Select-String -Path (Join-Path $Source 'docs\changelog.md') -Pattern '^#### (.+)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+# The sing-box version it is built on: nextbox\UPSTREAM (NextBox-core 1.0.3 and later;
+# sing-box moved its change log out of the repository), else the first heading of
+# the change log, e.g. "#### 1.14.4"
+$upstream = Join-Path $Source 'nextbox\UPSTREAM'
+if (Test-Path $upstream) {
+    $version = (Get-Content $upstream -Raw).Trim()
+} else {
+    $version = (Select-String -Path (Join-Path $Source 'docs\changelog.md') -Pattern '^#### (.+)$' | Select-Object -First 1).Matches[0].Groups[1].Value
+}
 $sharedLd = (Get-Content (Join-Path $Source 'release\LDFLAGS') -Raw).Trim()
 # NextBox-core's own version
 $own = (Get-Content (Join-Path $Source 'nextbox\VERSION') -Raw).Trim()

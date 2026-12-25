@@ -313,9 +313,17 @@ func trimName(s string) string {
 	}
 }
 
-// SortAfterTest orders a group as Settings.SortAfterTest says once a test of
-// the whole group is done: by latency, or back to the normal order.
+// SortAfterTest orders a group once a test of the whole group is done. A
+// group the user sorted (SortGroup: by a heading, either way) stays sorted
+// that way, by the new results; only a group in its own order is ordered as
+// Settings.SortAfterTest says: by latency, back to the normal order, or
+// (anything else, "none") left as it is. Up to 3.0.4 the setting was applied
+// to every group, so "the normal order" undid a sort chosen by a heading
+// after every test.
 func (s *Store) SortAfterTest(groupID int64, choice string) error {
+	if g, ok := s.Group(groupID); ok && g.SortDir != "" {
+		return s.SortGroup(groupID, g.SortBy, g.SortDir)
+	}
 	switch choice {
 	case SortByLatency:
 		return s.SortGroup(groupID, SortByLatency, SortAsc)

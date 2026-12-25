@@ -94,7 +94,31 @@ func TestStallLive(t *testing.T) {
 	if testing.Short() {
 		t.Skip("takes about a minute")
 	}
-	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/big" {
+			// A download that takes a moment, as real traffic does. Since sing-box
+			// 1.15.0-beta.6 a finished connection leaves the core's table at once
+			// (before, it stayed for a few seconds), so an answer of a few bytes
+			// is never seen receiving by the monitor.
+			flusher, _ := w.(http.Flusher)
+			chunk := make([]byte, 16<<10)
+			for i := 0; i < 12; i++ {
+				if _, err := w.Write(chunk); err != nil {
+					return
+				}
+				if flusher != nil {
+					flusher.Flush()
+				}
+				select {
+				case <-r.Context().Done():
+					return
+				case <-time.After(150 * time.Millisecond):
+				}
+			}
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	defer target.Close()
 
 	// the node

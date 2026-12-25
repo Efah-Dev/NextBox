@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Effects
 import NextBox
 import "../Format.js" as Format
@@ -44,6 +45,7 @@ Window {
         openedAt = Date.now()
         openMs = -1
         view = "main"
+        groupScroll.contentY = 0   // (opened anew: from the first group, not where the last look left the list)
         if (!AppInfo.mock) Session.applyTheme()
         Session.loadTrayGroups()
         shown = false
@@ -375,11 +377,24 @@ Window {
                 }
                 Item {
                     width: parent.width
-                    height: Session.trayFolded ? 0 : groupList.height
+                    height: Session.trayFolded ? 0 : groupScroll.height
                     opacity: Session.trayFolded ? 0 : 1
                     clip: true
                     Behavior on height { enabled: pop.shown; NumberAnimation { duration: Motion.base; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
                     Behavior on opacity { enabled: pop.shown; NumberAnimation { duration: Session.trayFolded ? Motion.leave : Motion.fast } }
+                    // 3.0.5: the menu is a window of a set height (620), and with many groups the
+                    // ones further down, and everything under them, were cut off (2.x used the
+                    // system's menu, which scrolls by itself). The list is as tall as its
+                    // groups up to eight rows and a bit of the ninth, and scrolls beyond that.
+                    Flickable {
+                        id: groupScroll
+                        width: parent.width
+                        height: Math.min(groupList.height, 264)
+                        contentHeight: groupList.height
+                        clip: true
+                        acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: NextboxScrollBar { room: 8 }
                     Column {
                         id: groupList
                         width: parent.width
@@ -404,6 +419,7 @@ Window {
                             NextboxText { anchors.verticalCenter: parent.verticalCenter; text: Session.policyCount; color: Theme.text3; font.pixelSize: 11 }
                             NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "chevron"; size: 12; stroke: 2.4; color: Theme.text3 }
                         }
+                    }
                     }
                 }
                 Hairline {}
@@ -453,17 +469,30 @@ Window {
                         }
                     }
                 }
-                Repeater {
-                    model: pop.group ? pop.group.nodes : []
-                    MenuItem {
-                        id: nodeItem
-                        required property var modelData
-                        selected: modelData.id === Session.selectedNode
-                        icon: selected ? "check" : ""
-                        flag: modelData.country
-                        label: modelData.name
-                        onClicked: Session.selectNode(modelData.id)
-                        Latency { visible: Session.trayShows("latency"); ms: nodeItem.modelData.latency }
+                Flickable {
+                    width: parent.width
+                    height: Math.min(nodeList.height, pop.height - 16 - 34)
+                    contentHeight: nodeList.height
+                    clip: true
+                    acceptedButtons: Qt.NoButton
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: NextboxScrollBar { room: 8 }
+                    Column {
+                        id: nodeList
+                        width: parent.width
+                        Repeater {
+                            model: pop.group ? pop.group.nodes : []
+                            MenuItem {
+                                id: nodeItem
+                                required property var modelData
+                                selected: modelData.id === Session.selectedNode
+                                icon: selected ? "check" : ""
+                                flag: modelData.country
+                                label: modelData.name
+                                onClicked: Session.selectNode(modelData.id)
+                                Latency { visible: Session.trayShows("latency"); ms: nodeItem.modelData.latency }
+                            }
+                        }
                     }
                 }
             }
