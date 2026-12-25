@@ -7,17 +7,17 @@ It includes or redistributes the following third-party software.
 
 | Component | Version | License | Source |
 |---|---|---|---|
-| NextBox-core (proxy core, `core/NextBoxCore.exe`), a modified sing-box | 1.0.0, based on sing-box 1.15.0-beta.1 | GPL-3.0-or-later, with sing-box's additional naming clause (see below) | https://github.com/Efah-Dev/NextBox-core |
-| sing-box, which NextBox-core is a modified version of | 1.15.0-beta.1 | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.15.0-beta.1 |
+| NextBox-core (proxy core, `core/NextBoxCore.exe`), a modified sing-box | 1.0.3, based on sing-box 1.15.0-beta.6 | GPL-3.0-or-later, with sing-box's additional naming clause (see below) | https://github.com/Efah-Dev/NextBox-core |
+| sing-box, which NextBox-core is a modified version of | 1.15.0-beta.6 | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.15.0-beta.6 |
 | VLESS encryption in NextBox-core (`common/vlessenc`), taken from Xray-core | 26.11.9 | MPL-2.0 | https://github.com/XTLS/Xray-core |
 | mieru protocol in NextBox-core (the `mieru` outbound uses mieru's own code through its API for other programs) | 3.41.0 | GPL-3.0 | https://github.com/enfein/mieru |
 | Juicity and TrustTunnel outbounds in NextBox-core (`protocol/juicity`, `protocol/trusttunnel`): NextBox-core's own code for the protocols of Juicity and of TrustTunnel, which it follows as of the versions named | Juicity 0.5.0, TrustTunnel 1.3.1 | GPL-3.0-or-later (as NextBox-core) | https://github.com/juicity/juicity, https://github.com/TrustTunnel/TrustTunnel |
 | XHTTP transport in NextBox-core (`transport/v2rayxhttp`): NextBox-core's own code for the protocol of Xray-core, which it follows as of the version named | 26.11.9 | GPL-3.0-or-later (as NextBox-core) | https://github.com/XTLS/Xray-core |
 | WARP over MASQUE in NextBox-core (`protocol/masque/cloudflare.go`) and its registration (`internal/warp/masque.go`): own code for how Cloudflare WARP speaks MASQUE, as known from the open client usque, which it follows as of the version named | usque, December 2026 | GPL-3.0-or-later (as NextBox-core) | https://github.com/Diniboy1123/usque |
-| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261126082848-2767273ce7ab (the version sing-box 1.15.0-beta.1 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
+| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261219120536-6931229edef8 (the version sing-box 1.15.0-beta.6 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
 
 `core/NextBoxCore.exe` is built by `scripts/build-core.ps1` from NextBox-core, a **modified version** of
-sing-box v1.15.0-beta.1 (what is changed is listed in NextBox-core's README), with fewer build tags than the official sing-box release (only the features NextBox uses). Its complete corresponding source code is available
+sing-box v1.15.0-beta.6 (what is changed is listed in NextBox-core's README), with fewer build tags than the official sing-box release (only the features NextBox uses). Its complete corresponding source code is available
 at the link above. Because it is modified, it does not carry sing-box's name. The sing-box license adds: *"no derivative work may use the name or imply
 association with this application without prior consent."* NextBox is an independent project and is
 **not affiliated with or endorsed by** SagerNet or the sing-box project.

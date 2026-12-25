@@ -13,7 +13,7 @@
   <a href="https://github.com/Efah-Dev/NextBox/releases"><img src="https://img.shields.io/github/downloads/Efah-Dev/NextBox/total?label=Downloads&color=8b8cf8" alt="Downloads"></a>
   <a href="https://github.com/Efah-Dev/NextBox/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/Efah-Dev/NextBox/build.yml?branch=main&label=Build" alt="Build"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4" alt="Platform">
-  <a href="https://github.com/Efah-Dev/NextBox-core"><img src="https://img.shields.io/badge/NextBox--core-1.0.2-5B6678" alt="NextBox-core"></a>
+  <a href="https://github.com/Efah-Dev/NextBox-core"><img src="https://img.shields.io/badge/NextBox--core-1.0.3-5B6678" alt="NextBox-core"></a>
   <a href="https://t.me/nextboxofficial"><img src="https://img.shields.io/badge/Telegram-nextboxofficial-26A5E4?logo=telegram&logoColor=white" alt="Telegram"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue" alt="License"></a>
 </p>
