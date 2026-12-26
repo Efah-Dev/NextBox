@@ -181,10 +181,30 @@ shared/                  data the main program and the interface share: translat
 
 ## Credits
 
-- [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray): the project NextBox came from
+NextBox uses these open-source projects. Thanks to their authors.
+
+**Core and protocols**
+
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box): the base of the proxy core
+- [XTLS/Xray-core](https://github.com/XTLS/Xray-core): VLESS encryption and XHTTP
+- [enfein/mieru](https://github.com/enfein/mieru), [juicity/juicity](https://github.com/juicity/juicity), [TrustTunnel](https://github.com/TrustTunnel/TrustTunnel): their protocols
+- [SagerNet/cronet-go](https://github.com/SagerNet/cronet-go): NaiveProxy
+- [Diniboy1123/usque](https://github.com/Diniboy1123/usque): the reference for WARP over MASQUE
+
+**Rule data**
+
+- [SagerNet/sing-geosite](https://github.com/SagerNet/sing-geosite), [sing-geoip](https://github.com/SagerNet/sing-geoip): the routing rule sets
+- Ad lists: [anti-AD](https://github.com/privacy-protection-tools/anti-ad.github.io), [AdRules](https://github.com/Cats-Team/AdRules), [217heidai/adblockfilters](https://github.com/217heidai/adblockfilters), [AWAvenue Ads Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)
+
+**Interface and program**
+
 - [Qt](https://www.qt.io/): the interface framework (LGPL-3.0, dynamically linked)
-- [go-winio](https://github.com/microsoft/go-winio), [Twemoji](https://github.com/twitter/twemoji) (flags)
+- [Twemoji](https://github.com/twitter/twemoji): flags; [Noto Sans SC](https://github.com/notofonts/noto-cjk): the interface font; [OpenCC](https://github.com/BYVoid/OpenCC): Traditional Chinese conversion
+- [fyne-io/systray](https://github.com/fyne-io/systray), [go-winio](https://github.com/microsoft/go-winio), [yaml.v3](https://github.com/go-yaml/yaml), [gorilla/websocket](https://github.com/gorilla/websocket), [smux](https://github.com/xtaci/smux), [maxminddb-golang](https://github.com/oschwald/maxminddb-golang)
+
+**Origin**
+
+- [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray): the project NextBox came from
 - Developed with the help of Claude (Anthropic)
 
 Licences of the components are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

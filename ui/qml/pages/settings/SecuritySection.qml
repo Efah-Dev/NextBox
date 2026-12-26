@@ -72,7 +72,7 @@ Column {
                 contentHeight: Math.max(wayA.height, wayB.height) + 12
                 Way {
                     id: wayA
-                    x: 22; width: (parent.width - 22 - 12) / 2
+                    width: (parent.width - 12) / 2
                     on: root.mode === "windows" && !root.wantPassword
                     title: I18n.t("跟随 Windows 账户"); badge: I18n.t("推荐")
                     note: I18n.t("不用密码，只有这台电脑的当前账户能打开。换电脑前先导出备份。")

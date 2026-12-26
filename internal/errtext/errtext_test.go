@@ -27,3 +27,18 @@ func TestExplain(t *testing.T) {
 		}
 	}
 }
+
+func TestShort(t *testing.T) {
+	for msg, want := range map[string]string{
+		"下载订阅失败: Get \"https://sub.example.com/a?token=x\": context deadline exceeded": "连接超时",
+		"下载订阅失败: HTTP 403":                                         "服务器返回 403",
+		"下载订阅失败: Get \"https://sub.example.com/a\": something new": "下载订阅失败",
+		"没有找到可用的节点。":                                               "没有找到可用的节点",
+		"没有找到可用的节点。<html> 链接：不支持的链接格式":                             "没有找到可用的节点",
+		"无法识别的订阅内容":                                                "无法识别的订阅内容",
+	} {
+		if got := Short(msg); got != want {
+			t.Errorf("%q: %q, want %q", msg, got, want)
+		}
+	}
+}

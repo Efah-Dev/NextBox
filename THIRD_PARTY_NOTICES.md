@@ -59,6 +59,7 @@ The interface of the 3.0 Beta (`ui/`, packaged in `runtime/`) uses the following
 |---|---|---|
 | `geosite-cn.srs`, `geoip-cn.srs` (embedded in `NextBox.exe`, unmodified) | See the upstream repositories | `rule-set` branches of https://github.com/SagerNet/sing-geosite and https://github.com/SagerNet/sing-geoip |
 | Other geosite / geoip rule-sets (downloaded on demand, not bundled) | See the upstream repositories | same as above |
+| Ad lists a user can choose in place of the built-in one: anti-AD, AdRules, 217heidai adblockfilters, AWAvenue Ads Rule (downloaded when chosen, not bundled) | See the upstream repositories | https://github.com/privacy-protection-tools/anti-ad.github.io, https://github.com/Cats-Team/AdRules, https://github.com/217heidai/adblockfilters, https://github.com/TG-Twilight/AWAvenue-Ads-Rule |
 | `geoip.db` (only when node location is set to *server IP*; downloaded on demand to `config/`, not bundled) | See the upstream repository | `release` branch of https://github.com/SagerNet/sing-geoip |
 
 ## Origin

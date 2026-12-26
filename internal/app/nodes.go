@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/url"
 	"nextbox/internal/config"
+	"nextbox/internal/errtext"
 	"nextbox/internal/i18n"
 	"slices"
 	"strconv"
@@ -157,19 +158,36 @@ func (a *App) UpdateSubscription(groupID int64) (string, error) {
 	}
 	a.log(i18n.T("正在更新订阅: ") + g.Name)
 	res, err := a.fetchSubscription(g.URL, g.UserAgent)
-	if err != nil {
-		a.log(err.Error())
-		return "", err
+	if err == nil {
+		var msg string
+		if msg, err = a.applySubscription(groupID, res); err == nil {
+			return msg, nil
+		}
 	}
-	return a.applySubscription(groupID, res)
+	// why it failed stays with the subscription until an update gets through
+	a.log(err.Error())
+	a.store.SetUpdateError(groupID, errtext.Short(err.Error()))
+	a.emitState()
+	return "", err
 }
+
+// subNodeWait is how long a download through the node may take while a
+// direct one is still to be tried after it: not the half minute of a download
+// that has no second way.
+const subNodeWait = 15 * time.Second
 
 // fetchSubscription downloads a subscription with the group's User-Agent,
 // or the one of the settings when the group has none (a request without a
 // User-Agent is refused by some sites, and others choose the format by it).
-// While connected it goes through the proxy (a subscription site may be
+// While connected it goes through the node (a subscription site may be
 // blocked here), and directly when that fails; Settings.SubFetch can make
-// it always direct or always proxied.
+// it always direct or always through the node.
+//
+// Through the node means the node itself since 3.0.6 (nodeProxy), whatever
+// the routing rules say about the site: sent to the ordinary proxy port, the
+// download of a site that counts as mainland (its name, or the address a CDN
+// gives it) left directly in rule mode, which from many networks is the slow
+// way or no way at all.
 func (a *App) fetchSubscription(url, userAgent string) (*sub.Result, error) {
 	s := a.store.Settings()
 	userAgent = subUserAgent(userAgent, s)
@@ -180,12 +198,37 @@ func (a *App) fetchSubscription(url, userAgent string) (*sub.Result, error) {
 	if mode == "direct" || !a.isRunning() {
 		return sub.Fetch(a.ctx, url, userAgent, a.directProxy())
 	}
-	res, err := sub.Fetch(a.ctx, url, userAgent, "http://"+proxyAddr(s))
+	via := a.nodeProxy()
+	if via == "" {
+		via = "http://" + proxyAddr(s) // (a core started without the exit check's inbound)
+	}
+	ctx := a.ctx
+	if mode == "" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(a.ctx, subNodeWait)
+		defer cancel()
+	}
+	res, err := sub.Fetch(ctx, url, userAgent, via)
 	if err != nil && mode == "" {
 		a.log(i18n.T("经代理获取订阅失败，改为直连: ") + err.Error())
 		return sub.Fetch(a.ctx, url, userAgent, a.directProxy())
 	}
 	return res, err
+}
+
+// nodeProxy is the way a request of NextBox itself goes straight to the node
+// (or policy group) in use, past the routing rules: the first account of the
+// exit check's inbound (config.TagProbe). "" when no core runs or it has no
+// such inbound.
+func (a *App) nodeProxy() string {
+	a.mu.Lock()
+	running, probe := a.proc != nil, a.probe
+	a.mu.Unlock()
+	if !running || probe == nil || probe.Port == 0 {
+		return ""
+	}
+	u := url.URL{Scheme: "http", User: url.UserPassword(probe.User, probe.Password), Host: "127.0.0.1:" + strconv.Itoa(probe.Port)}
+	return u.String()
 }
 
 // subUserAgent is the User-Agent a subscription is downloaded with: its own,
@@ -270,6 +313,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	g.NodeHosts = res.NodeHosts()
 	// what this update left out, kept with the subscription (shown on its row)
 	g.Skipped = store.SummariseSkipped(res.Skipped)
+	g.UpdateError = ""
 	a.store.UpdateGroup(g)
 	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(profiles))
 	if hadNodes && added+removed > 0 {
@@ -294,21 +338,28 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 }
 
 func (a *App) UpdateAllSubscriptions() (string, error) {
-	var ok, failed int
+	var ok int
+	var failed []string
 	for _, g := range a.store.Groups() {
 		if g.URL == "" {
 			continue
 		}
 		if _, err := a.UpdateSubscription(g.ID); err != nil {
-			failed++
+			failed = append(failed, g.Name)
 		} else {
 			ok++
 		}
 	}
-	if ok+failed == 0 {
+	// which one failed is said by name; why is on its row
+	switch {
+	case ok+len(failed) == 0:
 		return "", errors.New(i18n.T("还没有添加订阅"))
+	case len(failed) == 0:
+		return fmt.Sprintf(i18n.T("%d 个订阅已更新"), ok), nil
+	case len(failed) == 1:
+		return fmt.Sprintf(i18n.T("%d 个已更新，「%s」失败"), ok, failed[0]), nil
 	}
-	return fmt.Sprintf(i18n.T("已更新 %d 个订阅，失败 %d 个"), ok, failed), nil
+	return fmt.Sprintf(i18n.T("%d 个已更新，「%s」等 %d 个失败"), ok, failed[0], len(failed)), nil
 }
 
 // ---------------------------------------------------------------- profiles

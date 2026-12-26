@@ -52,6 +52,28 @@ func Explain(msg string) Told {
 	return Told{Title: msg}
 }
 
+// Short is a failure in a few words, for a place that has one line: the kind
+// of fault when it is one of those everybody meets ("连接超时", "服务器返回
+// 403"), else what failed, else the first sentence of the message (what
+// follows it is detail: the beginning of a web page that was no subscription).
+func Short(msg string) string {
+	msg = strings.TrimSpace(msg)
+	if i := strings.IndexByte(msg, '\n'); i >= 0 {
+		msg = strings.TrimSpace(msg[:i])
+	}
+	head, rest := split(msg)
+	if title, _, _, known := fault(rest); known {
+		return title
+	}
+	if head != "" {
+		msg = head
+	}
+	if i := strings.Index(msg, "。"); i > 0 {
+		return msg[:i]
+	}
+	return msg
+}
+
 // split takes the sentence of ours in front of a message ("下载订阅失败: Get
 // …") from the fault behind it. A message that starts with the fault itself
 // (`Get "https://…": context deadline exceeded`, "dial tcp …: i/o timeout")

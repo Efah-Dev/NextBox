@@ -279,11 +279,22 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                     // a long name is cut short: the whole of it while the pointer rests on it
                     HoverHandler { onHoveredChanged: groupTip.rest(groupLabel, hovered) }
                 }
-                // what its last update left out, then how many nodes it has
+                // why its last update failed, what the last one left out, then how many nodes it has
                 Row {
                     id: tail
                     anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                     spacing: 6
+                    NextboxBadge {
+                        id: failed
+                        // (a reason of a few words is shown itself; a longer one waits in the tip)
+                        readonly property string why: group.modelData.updateError || ""
+                        visible: why !== ""
+                        tone: "bad"
+                        text: why.length > 0 && why.length <= 8 ? why : I18n.t("更新失败")
+                        Accessible.name: I18n.t("上次更新失败：") + why
+                        HoverHandler { id: failedHover }
+                        NextboxTip { visible: failedHover.hovered && failed.visible; text: I18n.t("上次更新失败：") + failed.why }
+                    }
                     NextboxBadge {
                         visible: !!group.modelData.skipped
                         tone: "mid"

@@ -636,6 +636,8 @@ Item {
         property int interval: 10
         property var times: []
         property int speedTop: 5
+        // (a group that chooses by itself) not the nodes with a security hint
+        property bool skipRisky: false
         readonly property var intervals: mode === "speed" ? [30, 60, 120, 180, 360, 720] : [1, 3, 5, 10, 15, 30, 60]
         readonly property int minEvery: mode === "speed" ? 30 : 1
         property bool customEvery: false
@@ -660,6 +662,7 @@ Item {
             interval = Math.max(p && p.mode === "speed" ? 30 : 1, p && p.interval ? p.interval : 10)
             times = p && p.times ? p.times.slice() : []
             speedTop = p && p.speedTop ? p.speedTop : 5
+            skipRisky = !!(p && p.skipRisky)
             name.text = p ? p.name : ""
             match = p ? p.match : "country"
             mode = p ? p.mode : startMode || "auto"
@@ -886,6 +889,19 @@ Item {
                 text: I18n.t("按间隔：连接期间每隔一段时间测试一次。每天定时：每天到了这些时间测试一次；那时没有连接就跳过，电脑睡眠时醒来后补测。")
             }
         }
+        // ---- 跳过有安全提示的节点 (a group that chooses by itself)
+        Item {
+            visible: editor.mode !== "select"
+            width: parent.width; height: Math.max(skipText.height, skipSwitch.height)
+            Column {
+                id: skipText
+                anchors { left: parent.left; right: skipSwitch.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                spacing: 2
+                NextboxText { text: I18n.t("跳过有安全提示的节点") }
+                NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("未加密、跳过证书验证或加密方式过时的节点") }
+            }
+            NextboxSwitch { id: skipSwitch; anchors { right: parent.right; verticalCenter: parent.verticalCenter } checked: editor.skipRisky; onToggled: on => editor.skipRisky = on }
+        }
         // ---- 测下载: the nodes with the lowest latency get a download test
         Column {
             visible: editor.mode === "speed"
@@ -915,6 +931,7 @@ Item {
             p.interval = mode === "select" || schedule === "daily" ? 0 : Math.max(minEvery, interval)
             p.times = mode !== "select" && schedule === "daily" ? times : []
             p.speedTop = mode === "speed" ? speedTop : 0
+            p.skipRisky = mode !== "select" && skipRisky
             if (AppInfo.mock) {
                 // (the sample interface keeps it itself, so that what follows a save can be seen)
                 var made = Object.assign({ id: 900 + Session.policies.length, now: 0, selected: 0, pinned: 0, rules: 0 }, p, { nodes: matched.slice(0, 60).map(n => ({ id: n.id, name: n.name, country: n.flag || "", latency: n.latency || 0, type: n.type || "" })) })

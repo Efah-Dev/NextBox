@@ -36,7 +36,7 @@ func (a *App) policyMembers(p store.Policy) []store.Profile {
 	source := a.store.Settings().CountrySource
 	var out []store.Profile
 	add := func(n store.Profile) bool {
-		if a.chainError(n) != nil {
+		if a.chainError(n) != nil || p.Skips(n) {
 			return true
 		}
 		out = append(out, n)
@@ -57,7 +57,7 @@ func (a *App) policyMembers(p store.Policy) []store.Profile {
 			return nil
 		}
 		for _, n := range a.store.Profiles(p.GroupID) {
-			if !n.Info && a.chainError(n) == nil {
+			if !n.Info && a.chainError(n) == nil && !p.Skips(n) {
 				out = append(out, n)
 			}
 		}

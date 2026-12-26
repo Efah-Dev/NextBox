@@ -32,12 +32,42 @@ func TestRisks(t *testing.T) {
 		{"shadowsocks 2022", Profile{Type: "shadowsocks", Outbound: map[string]any{"type": "shadowsocks", "method": "2022-blake3-aes-128-gcm"}}, nil},
 		{"shadowsocks old", Profile{Type: "shadowsocks", Outbound: map[string]any{"type": "shadowsocks", "method": "aes-256-cfb"}}, []string{RiskWeak}},
 		{"shadowsocks none", Profile{Type: "shadowsocks", Outbound: map[string]any{"type": "shadowsocks", "method": "none"}}, []string{RiskPlain}},
+		{"socks on this device", Profile{Type: "socks", Outbound: map[string]any{"type": "socks", "server": "127.0.0.1"}}, nil},
+		{"http on localhost", Profile{Type: "http", Outbound: map[string]any{"type": "http", "server": "LocalHost"}}, nil},
+		{"socks on ::1", Profile{Type: "socks", Outbound: map[string]any{"type": "socks", "server": "[::1]"}}, nil},
+		{"old cipher on this device", Profile{Type: "shadowsocks", Outbound: map[string]any{"type": "shadowsocks", "server": "127.0.0.2", "method": "aes-256-cfb"}}, nil},
+		{"socks in the local network", Profile{Type: "socks", Outbound: map[string]any{"type": "socks", "server": "192.168.1.1"}}, []string{RiskPlain}},
+		{"socks by name", Profile{Type: "socks", Outbound: map[string]any{"type": "socks", "server": "localhost.example.com"}}, []string{RiskPlain}},
 		{"info entry", Profile{Name: "剩余流量：1 GB", Type: "http", Outbound: map[string]any{"type": "http"}}, nil},
 		{"chain", Profile{Type: TypeChain, Chain: []int64{1, 2}}, nil},
 	}
 	for _, c := range cases {
 		if got := c.p.Risks(); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// A group that chooses by itself can leave the marked nodes out; one the
+// user picks from never does.
+func TestPolicySkips(t *testing.T) {
+	plain := Profile{Type: "socks", Outbound: map[string]any{"type": "socks", "server": "198.51.100.1"}}
+	sound := Profile{Type: "shadowsocks", Outbound: map[string]any{"type": "shadowsocks", "server": "198.51.100.1", "method": "aes-256-gcm"}}
+	for _, c := range []struct {
+		mode  string
+		skip  bool
+		n     Profile
+		wants bool
+	}{
+		{PolicyAuto, true, plain, true},
+		{PolicySpeed, true, plain, true},
+		{PolicyFallback, true, plain, true},
+		{PolicySelect, true, plain, false},
+		{PolicyAuto, false, plain, false},
+		{PolicyAuto, true, sound, false},
+	} {
+		if got := (Policy{Mode: c.mode, SkipRisky: c.skip}).Skips(c.n); got != c.wants {
+			t.Errorf("%s, skip %v, %s: %v, want %v", c.mode, c.skip, c.n.Type, got, c.wants)
 		}
 	}
 }

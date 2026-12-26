@@ -1,6 +1,9 @@
 package store
 
-import "strings"
+import (
+	"net/netip"
+	"strings"
+)
 
 // What a node's own parameters say about how safe the way to its server is
 // (Profile.Risk). Nothing is tested and nothing is looked up: the apps mark
@@ -25,14 +28,29 @@ var soundCiphers = map[string]bool{
 	"chacha20-poly1305": true, "xchacha20-poly1305": true,
 }
 
+// onThisDevice says whether a node's server is this device itself (a local
+// proxy, another program's port): nothing of the way to it leaves the device.
+func onThisDevice(server string) bool {
+	server = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(server), "["), "]")
+	if strings.EqualFold(server, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(server)
+	return err == nil && ip.Unmap().IsLoopback()
+}
+
 // Risks lists what is risky about p (the Risk* values, the worst first), nil
 // when nothing is. Chain proxies and a subscription's information entries
-// have none of their own: the members of a chain each carry theirs.
+// have none of their own: the members of a chain each carry theirs. Neither
+// has a node whose server is this device itself (3.0.6).
 func (p Profile) Risks() []string {
 	if p.IsChain() || len(p.Outbound) == 0 || p.IsInfo() {
 		return nil
 	}
 	o := p.Outbound
+	if server, _ := o["server"].(string); onThisDevice(server) {
+		return nil
+	}
 	typ, _ := o["type"].(string)
 	if typ == "" {
 		typ = p.Type

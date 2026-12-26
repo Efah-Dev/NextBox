@@ -666,6 +666,9 @@ type Policy struct {
 	// SpeedTop is how many members a PolicySpeed group tests the download
 	// speed of: those with the lowest latency; 0 = DefaultSpeedTop.
 	SpeedTop int `json:"speedTop,omitempty"`
+	// SkipRisky leaves the nodes with a security hint (Profile.Risks) out of
+	// a group that chooses by itself (3.0.6); see Skips.
+	SkipRisky bool `json:"skipRisky,omitempty"`
 	// From is the subscription (group ID) whose Clash proxy group made
 	// this policy group; an update of the subscription replaces it.
 	From int64 `json:"from,omitempty"`
@@ -777,6 +780,13 @@ func ParseClock(s string) (int, bool) {
 // Tidy puts a policy group in its saved form: a known mode, the interval in
 // range, the times as "HH:MM" in order, and for the whole of a group no
 // condition or members of its own.
+// Skips says whether the group leaves n out because of a security hint:
+// only a group that chooses by itself does (SkipRisky), one the user picks
+// from keeps every node.
+func (p Policy) Skips(n Profile) bool {
+	return p.SkipRisky && p.Mode != PolicySelect && len(n.Risks()) > 0
+}
+
 func (p *Policy) Tidy() {
 	switch p.Mode {
 	case PolicySelect, PolicySpeed, PolicyFallback:

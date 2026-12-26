@@ -180,10 +180,30 @@ shared/                  主程序和界面共用的数据：翻译文本、地�
 
 ## 致谢
 
-- [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray)：NextBox 的原项目
+NextBox 用到了这些开源项目，感谢它们的作者。
+
+**内核与协议**
+
 - [SagerNet/sing-box](https://github.com/SagerNet/sing-box)：代理内核的基础
+- [XTLS/Xray-core](https://github.com/XTLS/Xray-core)：VLESS 加密和 XHTTP
+- [enfein/mieru](https://github.com/enfein/mieru)、[juicity/juicity](https://github.com/juicity/juicity)、[TrustTunnel](https://github.com/TrustTunnel/TrustTunnel)：对应的协议
+- [SagerNet/cronet-go](https://github.com/SagerNet/cronet-go)：NaiveProxy
+- [Diniboy1123/usque](https://github.com/Diniboy1123/usque)：WARP MASQUE 的参考实现
+
+**规则数据**
+
+- [SagerNet/sing-geosite](https://github.com/SagerNet/sing-geosite)、[sing-geoip](https://github.com/SagerNet/sing-geoip)：分流规则集
+- 广告规则：[anti-AD](https://github.com/privacy-protection-tools/anti-ad.github.io)、[AdRules](https://github.com/Cats-Team/AdRules)、[217heidai/adblockfilters](https://github.com/217heidai/adblockfilters)、[秋风广告规则](https://github.com/TG-Twilight/AWAvenue-Ads-Rule)
+
+**界面与程序**
+
 - [Qt](https://www.qt.io/)：界面框架（LGPL-3.0，动态链接）
-- [go-winio](https://github.com/microsoft/go-winio)、[Twemoji](https://github.com/twitter/twemoji)（旗帜图形）
+- [Twemoji](https://github.com/twitter/twemoji)：旗帜图形；[Noto Sans SC](https://github.com/notofonts/noto-cjk)：界面字体；[OpenCC](https://github.com/BYVoid/OpenCC)：繁体中文转换
+- [fyne-io/systray](https://github.com/fyne-io/systray)、[go-winio](https://github.com/microsoft/go-winio)、[yaml.v3](https://github.com/go-yaml/yaml)、[gorilla/websocket](https://github.com/gorilla/websocket)、[smux](https://github.com/xtaci/smux)、[maxminddb-golang](https://github.com/oschwald/maxminddb-golang)
+
+**来源**
+
+- [MatsuriDayo/nekoray](https://github.com/MatsuriDayo/nekoray)：NextBox 的原项目
 - 由 Claude（Anthropic）协助开发
 
 各组件的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

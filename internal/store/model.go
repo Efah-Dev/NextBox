@@ -144,6 +144,9 @@ type Group struct {
 	// Skipped is what the last update left out and why (skipped.go); nil when
 	// every entry was taken. Not part of a backup.
 	Skipped *SkipSummary `json:"skipped,omitempty"`
+	// UpdateError is why the last update of the subscription failed, as the
+	// apps show it with the subscription (3.0.6); "" once one gets through.
+	UpdateError string `json:"updateError,omitempty"`
 	// DNS is the subscription's own DNS (订阅专属 DNS); nil = the global one.
 	DNS *GroupDNS `json:"dns,omitempty"`
 	// SuggestedDNS is the DNS the subscription names (Clash nameserver,

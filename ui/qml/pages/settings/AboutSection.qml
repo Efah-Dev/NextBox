@@ -45,16 +45,29 @@ Column {
           tone: !service || !service.installed ? "" : service.problem ? "mid" : "good" }
     ]
     function ink(tone) { return tone === "good" ? Theme.good : tone === "bad" ? Theme.bad : tone === "mid" ? Theme.mid : tone === "accent" ? Theme.accent : Theme.text3 }
+    // (the same projects as the README's 致谢: the core and its protocols, the
+    // rule data, what the interface and the program are made with, the origin)
     readonly property var parts: [
         { name: "NextBox-core", what: I18n.t("代理内核"), license: "GPL-3.0", url: "https://github.com/Efah-Dev/NextBox-core" },
         { name: "sing-box", what: I18n.t("内核源自"), license: "GPL-3.0", url: "https://github.com/SagerNet/sing-box" },
         { name: "Xray-core", what: I18n.t("VLESS 加密、XHTTP"), license: "MPL-2.0", url: "https://github.com/XTLS/Xray-core" },
         { name: "mieru", what: I18n.t("Mieru 协议"), license: "GPL-3.0", url: "https://github.com/enfein/mieru" },
-        { name: "NekoBox for PC", what: I18n.t("原项目"), license: "GPL-3.0", url: "https://github.com/MatsuriDayo/nekoray" },
-        { name: "Qt", what: I18n.t("界面框架"), license: "LGPL-3.0", url: "https://www.qt.io/" },
+        { name: "Juicity", what: I18n.t("Juicity 协议"), license: I18n.t("协议参考"), url: "https://github.com/juicity/juicity" },
+        { name: "TrustTunnel", what: I18n.t("TrustTunnel 协议"), license: I18n.t("协议参考"), url: "https://github.com/TrustTunnel/TrustTunnel" },
+        { name: "cronet-go", what: "NaiveProxy", license: "GPL-3.0", url: "https://github.com/SagerNet/cronet-go" },
+        { name: "usque", what: "WARP MASQUE", license: I18n.t("协议参考"), url: "https://github.com/Diniboy1123/usque" },
         { name: "sing-geosite / sing-geoip", what: I18n.t("规则集"), license: I18n.t("见上游仓库"), url: "https://github.com/SagerNet/sing-geosite" },
+        { name: "anti-AD", what: I18n.t("广告规则"), license: I18n.t("见上游仓库"), url: "https://github.com/privacy-protection-tools/anti-ad.github.io" },
+        { name: "AdRules", what: I18n.t("广告规则"), license: I18n.t("见上游仓库"), url: "https://github.com/Cats-Team/AdRules" },
+        { name: "217heidai/adblockfilters", what: I18n.t("广告规则"), license: I18n.t("见上游仓库"), url: "https://github.com/217heidai/adblockfilters" },
+        { name: I18n.t("秋风广告规则"), what: I18n.t("广告规则"), license: I18n.t("见上游仓库"), url: "https://github.com/TG-Twilight/AWAvenue-Ads-Rule" },
+        { name: "Qt", what: I18n.t("界面框架"), license: "LGPL-3.0", url: "https://www.qt.io/" },
         { name: "Twemoji", what: I18n.t("地区旗帜"), license: "CC-BY-4.0", url: "https://github.com/twitter/twemoji" },
-        { name: "go-winio", what: I18n.t("命名管道"), license: "MIT", url: "https://github.com/microsoft/go-winio" }
+        { name: "Noto Sans SC", what: I18n.t("界面字体"), license: "OFL-1.1", url: "https://github.com/notofonts/noto-cjk" },
+        { name: "OpenCC", what: I18n.t("繁体中文转换"), license: "Apache-2.0", url: "https://github.com/BYVoid/OpenCC" },
+        { name: "fyne systray", what: I18n.t("托盘图标"), license: "Apache-2.0", url: "https://github.com/fyne-io/systray" },
+        { name: "go-winio", what: I18n.t("命名管道"), license: "MIT", url: "https://github.com/microsoft/go-winio" },
+        { name: "NekoBox for PC", what: I18n.t("原项目"), license: "GPL-3.0", url: "https://github.com/MatsuriDayo/nekoray" }
     ]
 
     // ---- what it is, and whether there is a newer one
@@ -196,7 +209,7 @@ Column {
             }
             NextboxSettingRow {
                 label: I18n.t("隐私说明")
-                hint: I18n.t("数据放在哪、NextBox 自己会联网做什么、不做什么")
+                hint: I18n.t("数据放在哪，会联网的地方")
                 NextboxButton { text: I18n.t("查看"); onClicked: Session.privacyWanted() }
             }
             NextboxSettingRow {

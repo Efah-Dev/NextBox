@@ -556,7 +556,8 @@ QtObject {
     function updateSubscriptions() {
         if (mock) return
         notice(I18n.t("正在更新全部订阅…"), "info")
-        tracked(Api.updateAllSubscriptions()).then(m => notice(m, "success"), fail)
+        // (not a tick when one of them failed: its row says why)
+        tracked(Api.updateAllSubscriptions()).then(m => notice(m, groupList.some(g => g.url && g.updateError) ? "info" : "success"), fail)
     }
     function openDataDir() { if (!mock) Api.openDataDir().catch(fail) }
     function refreshExit() { if (!mock) Api.refreshExit() }

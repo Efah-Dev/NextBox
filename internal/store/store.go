@@ -252,6 +252,19 @@ func (s *Store) UpdateGroup(g Group) error {
 	return s.saveDataLocked()
 }
 
+// SetUpdateError notes why the last update of a subscription failed, or
+// with "" that it got through (Group.UpdateError).
+func (s *Store) SetUpdateError(groupID int64, msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := s.groupLocked(groupID)
+	if g == nil || g.UpdateError == msg {
+		return
+	}
+	g.UpdateError = msg
+	s.saveDataLocked()
+}
+
 func (s *Store) DeleteGroup(id int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

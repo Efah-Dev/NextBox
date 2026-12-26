@@ -551,7 +551,6 @@
   "已复制 {0} 个节点的链接": "Copied links of {0} nodes",
   "已导入 %d 个节点": "Imported %d nodes",
   "已更新 %d 个规则集": "Updated %d rule-sets",
-  "已更新 %d 个订阅，失败 %d 个": "Updated %d subscriptions, %d failed",
   "已用流量": "Used",
   "已加载内置规则集: ": "Loaded built-in rule-set: ",
   "已改用内置规则集: ": "Using the built-in rule-set instead: ",
@@ -1921,5 +1920,8 @@
   "路透社": "Reuters",
   "金融时报": "Financial Times",
   "经济学人": "The Economist",
-  "币安": "Binance"
+  "币安": "Binance",
+  "%d 个订阅已更新": "%d subscriptions updated",
+  "%d 个已更新，「%s」失败": "%d updated, “%s” failed",
+  "%d 个已更新，「%s」等 %d 个失败": "%d updated; “%s” and others failed, %d in all"
 }

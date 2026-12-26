@@ -271,6 +271,10 @@
   "en": "{0} IP ranges",
   "zh-TW": "IP 段 {0} 條"
  },
+ "Juicity 协议": {
+  "en": "Juicity protocol",
+  "zh-TW": "Juicity 協議"
+ },
  "M 月 d 日 HH:mm": {
   "en": "MMM d HH:mm",
   "zh-TW": "M 月 d 日 HH:mm"
@@ -299,10 +303,6 @@
   "en": "NextBox ended unexpectedly the last time it ran. Your nodes and settings are intact and you can go on.",
   "zh-TW": "NextBox 上次執行時意外退出了。你的節點和設定沒有丟，可以繼續使用。"
  },
- "NextBox 不做什么": {
-  "en": "What NextBox does not do",
-  "zh-TW": "NextBox 不做什麼"
- },
  "NextBox 以 GPL-3.0-or-later 协议开源。所用第三方组件的许可证见程序目录里的 THIRD_PARTY_NOTICES.md。": {
   "en": "NextBox is open source under GPL-3.0-or-later. Licenses of the third-party components are in THIRD_PARTY_NOTICES.md next to the program.",
   "zh-TW": "NextBox 以 GPL-3.0-or-later 協議開源。所用第三方元件的許可證見程式目錄裡的 THIRD_PARTY_NOTICES.md。"
@@ -323,10 +323,6 @@
   "en": "NextBox is on a USB stick or an external drive and cannot start when it is not plugged in. Better keep it on the computer's own disk.",
   "zh-TW": "NextBox 放在 U 盤或行動硬碟上，開機時沒插上就無法啟動。建議放到電腦自己的硬盤裡。"
  },
- "NextBox 是一个开源的本地工具。下面是它实际会做的事，没有省略。": {
-  "en": "NextBox is an open-source tool that runs on your computer. This is what it actually does, with nothing left out.",
-  "zh-TW": "NextBox 是一個開源的本地工具。下面是它實際會做的事，沒有省略。"
- },
  "NextBox 服务": {
   "en": "NextBox service",
   "zh-TW": "NextBox 服務"
@@ -343,13 +339,13 @@
   "en": "The NextBox service has no autostart entry",
   "zh-TW": "NextBox 服務沒有登記開機啟動"
  },
+ "NextBox 没有账号，没有服务器，不收集任何数据。": {
+  "en": "NextBox has no accounts and no servers, and collects no data.",
+  "zh-TW": "NextBox 沒有賬號，沒有伺服器，不收集任何資料。"
+ },
  "NextBox 的检测": {
   "en": "NextBox's own checks",
   "zh-TW": "NextBox 的檢測"
- },
- "NextBox 自己会联网做什么": {
-  "en": "What NextBox connects to by itself",
-  "zh-TW": "NextBox 自己會聯網做什麼"
  },
  "NextBox 被移动过，启动项还在启动旧位置的程序：{0}": {
   "en": "NextBox was moved; the startup entry still starts the old copy: {0}",
@@ -458,6 +454,10 @@
  "Tokyo 01 → （已删除）": {
   "en": "",
   "zh-TW": "Tokyo 01 → （已刪除）"
+ },
+ "TrustTunnel 协议": {
+  "en": "TrustTunnel protocol",
+  "zh-TW": "TrustTunnel 協議"
  },
  "UDP 中继": {
   "en": "UDP relay",
@@ -731,6 +731,10 @@
   "en": "last updated {0}",
   "zh-TW": "上次更新 {0}"
  },
+ "上次更新失败：": {
+  "en": "Last update failed: ",
+  "zh-TW": "上次更新失敗："
+ },
  "上次更新有 {0} 个节点没有导入，点击查看原因": {
   "en": "The last update left {0} nodes out: click to see why",
   "zh-TW": "上次更新有 {0} 個節點沒有匯入，點選檢視原因"
@@ -826,10 +830,6 @@
  "不支持的 ss 插件 xray-plugin": {
   "en": "",
   "zh-TW": "不支援的 ss 外掛 xray-plugin"
- },
- "不收集、不上传你的浏览记录、节点、订阅或任何统计数据。程序里没有统计、广告和崩溃上报组件。": {
-  "en": "It does not collect or upload your browsing history, nodes, subscriptions or any statistics. The program contains no analytics, advertising or crash-reporting components.",
-  "zh-TW": "不收集、不上傳你的瀏覽記錄、節點、訂閱或任何統計資料。程式裡沒有統計、廣告和崩潰上報元件。"
  },
  "不是有效的 IP 段或 IP": {
   "en": "Not a valid IP range or address",
@@ -963,6 +963,10 @@
   "en": "Use it anyway",
   "zh-TW": "仍然使用"
  },
+ "从 jsDelivr 或 GitHub 下载。": {
+  "en": "downloaded from jsDelivr or GitHub.",
+  "zh-TW": "從 jsDelivr 或 GitHub 下載。"
+ },
  "从 v{0} 更新到 v{1}。": {
   "en": "Updated from v{0} to v{1}.",
   "zh-TW": "從 v{0} 更新到 v{1}。"
@@ -1035,10 +1039,6 @@
   "en": "Not now",
   "zh-TW": "以後再說"
  },
- "以后可以在「设置 → 关于 → 隐私说明」里再看": {
-  "en": "You can read this again in Settings → About → Privacy notice",
-  "zh-TW": "以後可以在「設定 → 關於 → 隱私說明」裡再看"
- },
  "以后可以在「设置 → 订阅与测试」里更改。": {
   "en": "You can change this later in Settings → Subscriptions & tests.",
   "zh-TW": "以後可以在「設定 → 訂閱與測試」裡更改。"
@@ -1071,6 +1071,10 @@
   "en": "All the rules you added are deleted, and the scenes and the order of the steps go back to how they were after installing (only \"Bypass mainland China\" on). The routing mode, ad blocking and policy groups stay as they are.",
   "zh-TW": "會刪除你新增的所有規則，常用場景和步驟順序恢復成剛安裝時的樣子（只開啟「繞過中國大陸」）。路由模式、遮蔽廣告開關和分組代理不受影響。"
  },
+ "会联网的地方": {
+  "en": "Where it connects",
+  "zh-TW": "會聯網的地方"
+ },
  "传输": {
   "en": "Transport",
   "zh-TW": "傳輸"
@@ -1091,21 +1095,13 @@
   "en": "Add it to the current group as one node",
   "zh-TW": "作為一個節點加入當前分組"
  },
- "你的数据放在哪": {
-  "en": "Where your data is kept",
-  "zh-TW": "你的資料放在哪"
- },
- "你的流量经过你自己添加的节点。节点的服务商能看到什么、记录什么，由他们决定，NextBox 管不到。": {
-  "en": "Your traffic passes through the nodes you added yourself. What a node's provider can see and what it records is theirs to decide; NextBox has no say in it.",
-  "zh-TW": "你的流量經過你自己新增的節點。節點的服務商能看到什麼、記錄什麼，由他們決定，NextBox 管不到。"
+ "你的数据": {
+  "en": "Your data",
+  "zh-TW": "你的資料"
  },
  "你的节点和设置没有变化。可以稍后再试，或者把诊断信息反馈给我们。": {
   "en": "Your nodes and settings are unchanged. Try again later, or send us the diagnostics.",
   "zh-TW": "你的節點和設定沒有變化。可以稍後再試，或者把診斷資訊反饋給我們。"
- },
- "你的节点服务商": {
-  "en": "Your node provider",
-  "zh-TW": "你的節點服務商"
  },
  "使用 HTTP/3 (QUIC)": {
   "en": "Use HTTP/3 (QUIC)",
@@ -1475,13 +1471,13 @@
   "en": "The core is based on",
   "zh-TW": "核心源自"
  },
- "内核的缓存文件里有访问过的域名和它们的临时地址的对应关系（FakeIP 需要）。": {
-  "en": "The core's cache file holds the domain names that were visited and the temporary addresses they were given (FakeIP needs this).",
-  "zh-TW": "核心的快取檔案裡有訪問過的域名和它們的臨時地址的對應關係（FakeIP 需要）。"
- },
  "内核给出的提示和错误信息也使用这种语言": {
   "en": "Messages and errors from the core use this language too",
   "zh-TW": "核心給出的提示和錯誤資訊也使用這種語言"
+ },
+ "内核缓存里有访问过的域名。": {
+  "en": "The core’s cache holds the domains visited.",
+  "zh-TW": "核心快取裡有訪問過的域名。"
  },
  "内核进程没有响应": {
   "en": "The core process does not answer",
@@ -1647,10 +1643,6 @@
   "en": "Delete duplicate nodes",
   "zh-TW": "刪除重複節點"
  },
- "判定断流时，会不经过节点、直接访问一次华为、vivo 或苹果的联网检测地址，确认本机网络是否正常。可以关闭。": {
-  "en": "When a stall is being judged, it reaches a connectivity-check address of Huawei, vivo or Apple once, directly and not through the node, to see whether this computer's own network works. This can be switched off.",
-  "zh-TW": "判定斷流時，會不經過節點、直接訪問一次華為、vivo 或蘋果的聯網檢測地址，確認本機網路是否正常。可以關閉。"
- },
  "到「节点」页选一个节点，或添加订阅。": {
   "en": "Choose a node on the Nodes page, or add a subscription.",
   "zh-TW": "到「節點」頁選一個節點，或新增訂閱。"
@@ -1746,6 +1738,10 @@
  "协议": {
   "en": "Protocol",
   "zh-TW": "協議"
+ },
+ "协议参考": {
+  "en": "Protocol reference",
+  "zh-TW": "協議參考"
  },
  "协议和连接参数完全相同的只留第一个，名称不同也算重复": {
   "en": "Of nodes with exactly the same protocol and connection parameters only the first is kept; a different name does not make a node different",
@@ -1887,13 +1883,9 @@
   "en": "Keep 127.0.0.1 when only this computer uses it",
   "zh-TW": "只供本機使用時保持 127.0.0.1"
  },
- "只在你按下「从剪贴板导入」或粘贴时读取剪贴板。": {
-  "en": "The clipboard is read only when you press “Import from clipboard” or paste.",
-  "zh-TW": "只在你按下「從剪貼簿匯入」或貼上時讀取剪貼簿。"
- },
- "只在同一个网络里进行，不经过任何服务器。分享的那几分钟里，同一网络的设备能看到这台设备的名称。": {
-  "en": "It happens within one network only and passes through no server. For the few minutes of sharing, devices on the same network can see this device's name.",
-  "zh-TW": "只在同一個網路裡進行，不經過任何伺服器。分享的那幾分鐘裡，同一網路的裝置能看到這臺裝置的名稱。"
+ "只在你导入时读取剪贴板。": {
+  "en": "The clipboard is read only when you import from it.",
+  "zh-TW": "只在你匯入時讀取剪貼簿。"
  },
  "只导入节点": {
   "en": "Nodes only",
@@ -1910,14 +1902,6 @@
  "只有 {0}": {
   "en": "Only {0}",
   "zh-TW": "只有 {0}"
- },
- "只有你添加 WARP 节点时，才向 Cloudflare 注册一个新设备，用的是随机生成的密钥，不含这台设备的信息。": {
-  "en": "Only when you add a WARP node does it register a new device with Cloudflare, using a randomly generated key that holds nothing about this device.",
-  "zh-TW": "只有你新增 WARP 節點時，才向 Cloudflare 註冊一個新裝置，用的是隨機生成的金鑰，不含這臺裝置的資訊。"
- },
- "只有你自己操作时它们才会离开设备：导出备份、WebDAV 备份、局域网分享。": {
-  "en": "They leave the device only when you make them: exporting a backup, a WebDAV backup, LAN sharing.",
-  "zh-TW": "只有你自己操作時它們才會離開裝置：匯出備份、WebDAV 備份、區域網分享。"
  },
  "只有版本、系统和开关状态，可以直接贴到群里或问题反馈里。": {
   "en": "Only versions, the system and switch states: safe to paste into a chat or an issue.",
@@ -1951,9 +1935,9 @@
   "en": "You can close this; the download goes on in the background and you are told when it is done.",
   "zh-TW": "可以關掉這個視窗，下載在後臺繼續；下載好後會再提醒你。"
  },
- "可以在「设置 → 备份与安全」里给节点和订阅加密。": {
-  "en": "Nodes and subscriptions can be encrypted in Settings → Backup & security.",
-  "zh-TW": "可以在「設定 → 備份與安全」裡給節點和訂閱加密。"
+ "可在「设置 → 关于」再次查看": {
+  "en": "You can read this again in Settings → About",
+  "zh-TW": "可在「設定 → 關於」再次檢視"
  },
  "可用": {
   "en": "Available",
@@ -2319,6 +2303,10 @@
   "en": "Backup & security",
   "zh-TW": "備份與安全"
  },
+ "备份和局域网分享只在你操作时进行。": {
+  "en": "Backups and LAN sharing happen only when you start them.",
+  "zh-TW": "備份和區域網分享只在你操作時進行。"
+ },
  "备份密码": {
   "en": "Backup password",
   "zh-TW": "備份密碼"
@@ -2330,10 +2318,6 @@
  "备份文件": {
   "en": "Backup files",
   "zh-TW": "備份檔案"
- },
- "备份设了密码才会加密。WebDAV 上的备份文件名里带有设备名。": {
-  "en": "A backup is encrypted only if you set a password for it. The names of the backup files on WebDAV contain the device's name.",
-  "zh-TW": "備份設了密碼才會加密。WebDAV 上的備份檔名裡帶有裝置名。"
  },
  "备用远程 DNS": {
   "en": "Backup remote DNS",
@@ -2607,10 +2591,6 @@
   "en": "LAN / local address → direct",
   "zh-TW": "區域網 / 本機地址 → 直連"
  },
- "局域网分享：": {
-  "en": "LAN sharing: ",
-  "zh-TW": "區域網分享："
- },
  "局域网和保留域名": {
   "en": "Local network and reserved names",
   "zh-TW": "區域網和保留域名"
@@ -2630,10 +2610,6 @@
  "展开": {
   "en": "Unfold",
   "zh-TW": "展開"
- },
- "崩溃报告、问题报告和诊断包都不会自动发送：它们在本机生成并打码，是否发给别人由你决定。": {
-  "en": "Crash reports, problem reports and diagnostic packages are never sent automatically: they are made on this computer with sensitive parts masked, and whether to give them to anyone is up to you.",
-  "zh-TW": "崩潰報告、問題報告和診斷包都不會自動傳送：它們在本機生成並打碼，是否發給別人由你決定。"
  },
  "已保存": {
   "en": "Saved",
@@ -2938,6 +2914,10 @@
  "广告和跟踪": {
   "en": "Ads and tracking",
   "zh-TW": "廣告和跟蹤"
+ },
+ "广告规则": {
+  "en": "Ad list",
+  "zh-TW": "廣告規則"
  },
  "广告规则来源": {
   "en": "Ad list",
@@ -3246,6 +3226,10 @@
  "打开目录": {
   "en": "Open folder",
   "zh-TW": "開啟目錄"
+ },
+ "托盘图标": {
+  "en": "Tray icon",
+  "zh-TW": "托盤圖示"
  },
  "托盘菜单": {
   "en": "Tray menu",
@@ -3607,9 +3591,9 @@
   "en": "Data",
   "zh-TW": "資料"
  },
- "数据放在哪、NextBox 自己会联网做什么、不做什么": {
-  "en": "Where your data is kept, what NextBox connects to by itself, and what it does not do",
-  "zh-TW": "資料放在哪、NextBox 自己會聯網做什麼、不做什麼"
+ "数据放在哪，会联网的地方": {
+  "en": "Where your data is kept and where NextBox connects",
+  "zh-TW": "資料放在哪，會聯網的地方"
  },
  "数据目录": {
   "en": "Data folder",
@@ -3663,9 +3647,9 @@
   "en": "Stall monitor",
   "zh-TW": "斷流監控"
  },
- "断流记录保留最近 20 条、最多 7 天，只在本机。": {
-  "en": "Stall records are kept on this computer only: the last 20, for at most 7 days.",
-  "zh-TW": "斷流記錄保留最近 20 條、最多 7 天，只在本機。"
+ "断流记录最多 20 条，保留 7 天。": {
+  "en": "Up to 20 stall records, kept for 7 days.",
+  "zh-TW": "斷流記錄最多 20 條，保留 7 天。"
  },
  "新加坡 02": {
   "en": "",
@@ -3783,9 +3767,9 @@
   "en": "Maximum lines kept on the Logs page",
   "zh-TW": "日誌頁最多顯示的條數"
  },
- "日志默认只在内存里，退出就没有了。打开「记录日志到文件」后会存到本机，里面有访问过的域名，默认保留 7 天。": {
-  "en": "By default logs are kept in memory only and are gone when NextBox exits. With “Log to file” switched on they are saved on this computer; they contain the domain names that were visited and are kept for 7 days by default.",
-  "zh-TW": "日誌預設只在記憶體裡，退出就沒有了。開啟「記錄日誌到檔案」後會存到本機，裡面有訪問過的域名，預設保留 7 天。"
+ "日志默认不保存。打开「记录日志到文件」后保留 7 天，里面有访问过的域名。": {
+  "en": "Logs are not saved by default. With “Write logs to a file” on they are kept for 7 days and hold the domains visited.",
+  "zh-TW": "日誌預設不儲存。開啟「記錄日誌到檔案」後保留 7 天，裡面有訪問過的域名。"
  },
  "日本": {
   "en": "Japan",
@@ -3955,6 +3939,10 @@
   "en": "After the update the service and the program are the same version.",
   "zh-TW": "更新後服務和程式是同一個版本。"
  },
+ "更新失败": {
+  "en": "Update failed",
+  "zh-TW": "更新失敗"
+ },
  "更新日志": {
   "en": "Release notes",
   "zh-TW": "更新日誌"
@@ -4086,6 +4074,10 @@
  "未加密": {
   "en": "Not encrypted",
   "zh-TW": "未加密"
+ },
+ "未加密、跳过证书验证或加密方式过时的节点": {
+  "en": "Nodes that are unencrypted, skip certificate checks or use an outdated cipher",
+  "zh-TW": "未加密、跳過證書驗證或加密方式過時的節點"
  },
  "未加密：内容可能被他人看到。": {
   "en": "Not encrypted: others may read the traffic.",
@@ -4467,6 +4459,10 @@
   "en": "Every day",
   "zh-TW": "每天"
  },
+ "每天一份自动备份，可以关闭。": {
+  "en": "One automatic backup a day; can be turned off.",
+  "zh-TW": "每天一份自動備份，可以關閉。"
+ },
  "每天一次": {
   "en": "Once a day",
   "zh-TW": "每天一次"
@@ -4475,13 +4471,9 @@
   "en": "Asks GitHub for a new version once a day",
   "zh-TW": "每天向 GitHub 查詢一次新版本"
  },
- "每天向 GitHub 查询一次新版本，请求里只有程序名。可以关闭；下载和安装都要你同意。": {
-  "en": "Once a day it asks GitHub for a newer version; the request carries only the program's name. This can be switched off; downloading and installing both need your consent.",
-  "zh-TW": "每天向 GitHub 查詢一次新版本，請求裡只有程式名。可以關閉；下載和安裝都要你同意。"
- },
- "每天在本机留一份自动备份（保留 7 份），可以关闭。": {
-  "en": "An automatic backup is made on this computer every day (7 are kept); this can be switched off.",
-  "zh-TW": "每天在本機留一份自動備份（保留 7 份），可以關閉。"
+ "每天向 GitHub 查询一次，可以关闭。": {
+  "en": "asks GitHub once a day; can be turned off.",
+  "zh-TW": "每天向 GitHub 查詢一次，可以關閉。"
  },
  "每天定时": {
   "en": "Daily",
@@ -4607,6 +4599,10 @@
   "en": "No connection matches the filter",
   "zh-TW": "沒有符合過濾條件的連線"
  },
+ "没有统计和广告。崩溃报告和诊断包不会自动发送。": {
+  "en": "No analytics, no ads. Crash reports and diagnostics are never sent by themselves.",
+  "zh-TW": "沒有統計和廣告。崩潰報告和診斷包不會自動傳送。"
+ },
  "没有自动连接": {
   "en": "Not connected",
   "zh-TW": "沒有自動連線"
@@ -4655,6 +4651,10 @@
   "en": "Traffic is not encrypted",
   "zh-TW": "流量未加密"
  },
+ "流量经过你添加的节点，服务商能看到什么由他们决定。": {
+  "en": "Your traffic passes through the nodes you added; what their provider can see is up to them.",
+  "zh-TW": "流量經過你新增的節點，服務商能看到什麼由他們決定。"
+ },
  "流量进入": {
   "en": "Traffic comes in",
   "zh-TW": "流量進入"
@@ -4690,10 +4690,6 @@
  "测延迟": {
   "en": "Test latency",
   "zh-TW": "測延遲"
- },
- "测延迟、测速、解锁检测：": {
-  "en": "Latency, speed and unlock tests: ",
-  "zh-TW": "測延遲、測速、解鎖檢測："
  },
  "测延迟后的排序": {
   "en": "Order after a latency test",
@@ -4779,6 +4775,10 @@
   "en": "Measuring",
   "zh-TW": "測速中"
  },
+ "测速和落地检测：": {
+  "en": "Tests and exit check: ",
+  "zh-TW": "測速和落地檢測："
+ },
  "测速文件": {
   "en": "Test file",
   "zh-TW": "測速檔案"
@@ -4822,6 +4822,10 @@
  "添加 DNS 复写": {
   "en": "Add DNS override",
   "zh-TW": "新增 DNS 複寫"
+ },
+ "添加 WARP 节点时向 Cloudflare 注册一个设备。": {
+  "en": "adding a WARP node registers a device with Cloudflare.",
+  "zh-TW": "新增 WARP 節點時向 Cloudflare 註冊一個裝置。"
  },
  "添加 {0} 个": {
   "en": "Add {0}",
@@ -5051,6 +5055,10 @@
   "en": "Interface size",
   "zh-TW": "介面大小"
  },
+ "界面字体": {
+  "en": "Interface font",
+  "zh-TW": "介面字型"
+ },
  "界面意外退出": {
   "en": "The interface ended unexpectedly",
   "zh-TW": "介面意外退出"
@@ -5074,6 +5082,10 @@
  "留在托盘": {
   "en": "Stay in the tray",
   "zh-TW": "留在托盤"
+ },
+ "留在这台电脑上的": {
+  "en": "Kept on this computer",
+  "zh-TW": "留在這臺電腦上的"
  },
  "留空使用 BBR": {
   "en": "Empty = BBR",
@@ -5151,6 +5163,10 @@
   "en": "Direct to the node servers · timeout {0} s · {1} at a time",
   "zh-TW": "直連節點伺服器 · 超時 {0} 秒 · 併發 {1}"
  },
+ "直连访问一次华为、vivo 或苹果的检测地址，可以关闭。": {
+  "en": "one direct request to a connectivity check address of Huawei, vivo or Apple; can be turned off.",
+  "zh-TW": "直連訪問一次華為、vivo 或蘋果的檢測地址，可以關閉。"
+ },
  "看日志": {
   "en": "View logs",
   "zh-TW": "看日誌"
@@ -5186,6 +5202,10 @@
  "示例订阅": {
   "en": "",
   "zh-TW": "示例訂閱"
+ },
+ "秋风广告规则": {
+  "en": "AWAvenue Ads Rule",
+  "zh-TW": "秋風廣告規則"
  },
  "秒": {
   "en": "s",
@@ -5330,6 +5350,10 @@
  "系统代理开关": {
   "en": "System proxy on / off",
   "zh-TW": "系統代理開關"
+ },
+ "繁体中文转换": {
+  "en": "Traditional Chinese conversion",
+  "zh-TW": "繁體中文轉換"
  },
  "繁體中文": {
   "en": "繁體中文",
@@ -5583,9 +5607,9 @@
   "en": "Nodes, rules and settings in one file, with a password if you like",
   "zh-TW": "節點、規則和設定存成一個檔案，可加密碼"
  },
- "节点、订阅、规则和设置只保存在这台电脑上，在程序文件夹的 config 里。NextBox 没有账号，项目也没有自己的服务器。": {
-  "en": "Nodes, subscriptions, rules and settings are stored only on this computer, in the config folder inside the program's folder. NextBox has no accounts, and the project has no servers of its own.",
-  "zh-TW": "節點、訂閱、規則和設定只儲存在這臺電腦上，在程式資料夾的 config 裡。NextBox 沒有賬號，專案也沒有自己的伺服器。"
+ "节点、订阅和设置只保存在这台电脑上。": {
+  "en": "Nodes, subscriptions and settings are kept on this computer only.",
+  "zh-TW": "節點、訂閱和設定只儲存在這臺電腦上。"
  },
  "节点、设置和备份都保存在这里": {
   "en": "Nodes, settings and backups are kept here",
@@ -5651,6 +5675,10 @@
   "en": "The nodes are always imported. The rest is turned into NextBox's own settings and kept in step with every update of the subscription.",
   "zh-TW": "節點總會匯入。其餘部分轉換成 NextBox 自己的設定，以後每次更新訂閱都會同步。"
  },
+ "节点服务商": {
+  "en": "Node provider",
+  "zh-TW": "節點服務商"
+ },
  "节点来源": {
   "en": "Nodes from",
   "zh-TW": "節點來源"
@@ -5702,10 +5730,6 @@
  "落地未知": {
   "en": "Exit unknown",
   "zh-TW": "落地未知"
- },
- "落地检测：": {
-  "en": "Exit check: ",
-  "zh-TW": "落地檢測："
  },
  "表单": {
   "en": "Form",
@@ -5810,6 +5834,10 @@
  "解锁": {
   "en": "Unlock",
   "zh-TW": "解鎖"
+ },
+ "解锁检测：": {
+  "en": "Unlock check: ",
+  "zh-TW": "解鎖檢測："
  },
  "解锁结果…": {
   "en": "Unlock results…",
@@ -5947,9 +5975,13 @@
   "en": "Set a start-up password",
   "zh-TW": "設定啟動密碼"
  },
- "访问你添加的订阅地址，只发送 User-Agent。机场能看到你的 IP（已连接时是节点的出口 IP）和访问时间。自动更新可以关闭。": {
-  "en": "It fetches the subscription addresses you added and sends only a User-Agent. The provider can see your IP (the node's exit IP while connected) and the time of the request. Automatic updates can be switched off.",
-  "zh-TW": "訪問你新增的訂閱地址，只發送 User-Agent。機場能看到你的 IP（已連線時是節點的出口 IP）和訪問時間。自動更新可以關閉。"
+ "访问 Netflix、ChatGPT 等网站，只在你点的时候。": {
+  "en": "reaches sites such as Netflix and ChatGPT, only when you start it.",
+  "zh-TW": "訪問 Netflix、ChatGPT 等網站，只在你點的時候。"
+ },
+ "访问你添加的订阅地址。": {
+  "en": "fetches the subscription addresses you added.",
+  "zh-TW": "訪問你新增的訂閱地址。"
  },
  "证书链指纹": {
   "en": "Certificate chain pin",
@@ -6070,6 +6102,10 @@
  "路透社": {
   "en": "Reuters",
   "zh-TW": "路透社"
+ },
+ "跳过有安全提示的节点": {
+  "en": "Skip nodes with a security hint",
+  "zh-TW": "跳過有安全提示的節點"
  },
  "跳过证书验证": {
   "en": "Skip certificate check",
@@ -6231,10 +6267,6 @@
   "en": "The NextBox service on this computer is an old one",
   "zh-TW": "這臺電腦上的 NextBox 服務是舊版本的"
  },
- "这台设备上会留下什么": {
-  "en": "What stays on this device",
-  "zh-TW": "這臺裝置上會留下什麼"
- },
  "这块屏幕最多放得下 {0}%，更大的没有列出。": {
   "en": "This screen has room for {0}% at most; larger sizes are not listed.",
   "zh-TW": "這塊螢幕最多放得下 {0}%，更大的沒有列出。"
@@ -6314,10 +6346,6 @@
  "连接后让遵循 Windows 代理设置的程序经过 NextBox": {
   "en": "After connecting, programs that follow the Windows proxy settings go through NextBox",
   "zh-TW": "連線後讓遵循 Windows 代理設定的程式經過 NextBox"
- },
- "连接后通过正在用的节点访问 Cloudflare、ipinfo.io 和 ip.sb，查询出口 IP、地区和运营商。它们看到的是节点的出口 IP。": {
-  "en": "Once connected, it asks Cloudflare, ipinfo.io and ip.sb, through the node in use, for the exit IP, its region and its operator. What they see is the node's exit IP.",
-  "zh-TW": "連線後通過正在用的節點訪問 Cloudflare、ipinfo.io 和 ip.sb，查詢出口 IP、地區和運營商。它們看到的是節點的出口 IP。"
  },
  "连接失败": {
   "en": "Could not connect",
@@ -6455,9 +6483,9 @@
   "en": "Messaging",
   "zh-TW": "通訊軟體"
  },
- "通过被测的节点访问测试地址（Google、Cloudflare）以及 Netflix、ChatGPT 等网站。解锁检测只在你点的时候进行。": {
-  "en": "They reach the test addresses (Google, Cloudflare) and sites such as Netflix and ChatGPT through the node being tested. Unlock checks run only when you start them.",
-  "zh-TW": "通過被測的節點訪問測試地址（Google、Cloudflare）以及 Netflix、ChatGPT 等網站。解鎖檢測只在你點的時候進行。"
+ "通过节点访问 Google、Cloudflare、ipinfo.io 和 ip.sb。": {
+  "en": "reach Google, Cloudflare, ipinfo.io and ip.sb through the node.",
+  "zh-TW": "通過節點訪問 Google、Cloudflare、ipinfo.io 和 ip.sb。"
  },
  "速度": {
   "en": "Speed",
@@ -6639,10 +6667,6 @@
   "en": "An outbound object with a type field is required",
   "zh-TW": "需要一個包含 type 欄位的出站物件"
  },
- "需要时从 jsDelivr 或 GitHub 下载规则集和 IP 库。": {
-  "en": "Rule sets and IP databases are downloaded from jsDelivr or GitHub when they are needed.",
-  "zh-TW": "需要時從 jsDelivr 或 GitHub 下載規則集和 IP 庫。"
- },
  "需要更新": {
   "en": "Needs an update",
   "zh-TW": "需要更新"
@@ -6751,9 +6775,9 @@
   "en": "By real time by default",
   "zh-TW": "預設按真即時間推進"
  },
- "默认直连 DNS 是阿里（223.5.5.5），远程 DNS 是 Cloudflare（1.1.1.1），备用是 Google（8.8.8.8），都可以改。直连 DNS 的服务商能看到你的 IP 和查询的域名。": {
-  "en": "By default the direct DNS is Alibaba (223.5.5.5), the remote DNS is Cloudflare (1.1.1.1) and the fallback is Google (8.8.8.8); all of them can be changed. The provider of the direct DNS can see your IP and the domain names you look up.",
-  "zh-TW": "預設直連 DNS 是阿里（223.5.5.5），遠端 DNS 是 Cloudflare（1.1.1.1），備用是 Google（8.8.8.8），都可以改。直連 DNS 的服務商能看到你的 IP 和查詢的域名。"
+ "默认用阿里、Cloudflare 和 Google，可以改。": {
+  "en": "AliDNS, Cloudflare and Google by default; can be changed.",
+  "zh-TW": "預設用阿里、Cloudflare 和 Google，可以改。"
  },
  "默认绕过中国大陆的网站和 IP，其余走代理，无需配置。有其他需求可以自己添加规则。": {
   "en": "Mainland China sites and IPs go direct, everything else through the proxy; nothing to set up. Add your own rules for anything else.",
