@@ -37,6 +37,9 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const
     case RouteRole: return n.route;
     case HostRole: return n.host;
     case RiskRole: return n.risk;
+    case FavoriteRole: return n.favorite;
+    case GoneRole: return n.gone;
+    case TagRole: return n.tag;
     }
     return {};
 }
@@ -49,6 +52,7 @@ QHash<int, QByteArray> NodeModel::roleNames() const
         {SpeedRole, "speed"}, {BusyRole, "busy"}, {NicRole, "nic"},
         {TrafficRole, "traffic"}, {TransportRole, "transport"}, {KindRole, "kind"}, {NoteRole, "note"},
         {SpecialRole, "special"}, {RouteRole, "route"}, {HostRole, "host"}, {RiskRole, "risk"},
+        {FavoriteRole, "favorite"}, {GoneRole, "gone"}, {TagRole, "tag"},
     };
 }
 
@@ -160,6 +164,9 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
         node.note = p.value("latencyError").toString();
         node.host = ob.value("server").toString();
         node.risk = p.value("risk").toStringList().join(u',');
+        node.favorite = p.value("favorite").toBool();
+        node.gone = p.value("gone").toBool();
+        node.tag = p.value("tag").toString(); // (worked out by the page)
         const QString host = ob.value("server").toString();
         if (!host.isEmpty()) {
             const QString port = ob.value("server_port").toString();

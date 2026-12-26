@@ -36,6 +36,9 @@ type Result struct {
 	// Title is the name the server gives the subscription (profile-title,
 	// or the file name of Content-Disposition); "" when it gives none.
 	Title string
+	// Links says, for a subscription of several links (FetchLinks), which
+	// link each of Nodes came from; nil when there was one.
+	Links []int
 }
 
 // NodeHosts are the fixed addresses the subscription's hosts give the
@@ -63,7 +66,14 @@ func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error
 	}
 	client := &http.Client{Transport: transport, Timeout: 30 * time.Second}
 
-	body, header, err := get(ctx, client, rawURL, userAgent)
+	// a link with a date in it is today's; where today's file is not there
+	// yet (404), yesterday's
+	asked := ExpandDates(rawURL, now())
+	body, header, err := get(ctx, client, asked, userAgent)
+	var status *StatusError
+	if err != nil && asked != rawURL && errors.As(err, &status) && status.Code == http.StatusNotFound {
+		body, header, err = get(ctx, client, ExpandDates(rawURL, now().AddDate(0, 0, -1)), userAgent)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -94,6 +104,97 @@ func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error
 	}, nil
 }
 
+// StatusError is a download the server answered with something else than 200.
+type StatusError struct{ Code int }
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf(i18n.T("下载订阅失败: HTTP %d"), e.Code)
+}
+
+// now is the clock of the dates in links (a variable for the tests).
+var now = time.Now
+
+var datePart = regexp.MustCompile(`\{(yyyy|yy|mm|m|dd|d)\}`)
+
+// ExpandDates puts the day t into a link that asks for it: {yyyy} {yy} the
+// year, {mm} {m} the month, {dd} {d} the day (the short ones without a
+// leading zero), for subscriptions whose file has a new name every day.
+// In braces, because a link has letters like "mm" and "dd" of its own.
+func ExpandDates(rawURL string, t time.Time) string {
+	return datePart.ReplaceAllStringFunc(rawURL, func(m string) string {
+		switch m {
+		case "{yyyy}":
+			return fmt.Sprintf("%04d", t.Year())
+		case "{yy}":
+			return fmt.Sprintf("%02d", t.Year()%100)
+		case "{mm}":
+			return fmt.Sprintf("%02d", int(t.Month()))
+		case "{m}":
+			return strconv.Itoa(int(t.Month()))
+		case "{dd}":
+			return fmt.Sprintf("%02d", t.Day())
+		}
+		return strconv.Itoa(t.Day())
+	})
+}
+
+// LinkResult is how one link of a subscription went (FetchLinks).
+type LinkResult struct {
+	Nodes int
+	Err   error
+	Usage *store.SubscriptionInfo
+}
+
+// FetchLinks reads every link of a subscription with fetch and puts what they
+// hold into one result, whose Links say where each node came from. A link
+// that cannot be read is reported and left out; only when none can be read is
+// that an error (the first one). The name, the traffic and what a Clash
+// configuration has besides its nodes are those of the first link that has
+// them.
+func FetchLinks(links []string, fetch func(rawURL string) (*Result, error)) (*Result, []LinkResult, error) {
+	how := make([]LinkResult, len(links))
+	var all *Result
+	var first error
+	for i, u := range links {
+		res, err := fetch(u)
+		if err != nil {
+			how[i].Err = err
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		how[i].Nodes, how[i].Usage = len(res.Nodes), res.Usage
+		if all == nil {
+			all = &Result{}
+		}
+		for range res.Nodes {
+			all.Links = append(all.Links, i)
+		}
+		all.Nodes = append(all.Nodes, res.Nodes...)
+		all.Skipped = append(all.Skipped, res.Skipped...)
+		if all.Usage == nil {
+			all.Usage = res.Usage
+		}
+		if all.Clash == nil {
+			all.Clash = res.Clash
+		}
+		if all.Title == "" {
+			all.Title = res.Title
+		}
+	}
+	if all == nil {
+		if first == nil {
+			first = errors.New(i18n.T("这个分组不是订阅"))
+		}
+		return nil, how, first
+	}
+	if len(links) < 2 {
+		all.Links = nil
+	}
+	return all, how, nil
+}
+
 // get downloads a subscription or proxy-provider body.
 func get(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSpace(rawURL), nil)
@@ -114,7 +215,7 @@ func get(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf(i18n.T("下载订阅失败: HTTP %d"), resp.StatusCode)
+		return nil, nil, &StatusError{Code: resp.StatusCode}
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {

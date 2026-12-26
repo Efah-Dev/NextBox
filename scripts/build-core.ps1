@@ -3,7 +3,7 @@
 # modified sing-box; the core reports its own version (nextbox\VERSION) and the
 # sing-box version it is based on. Only what NextBox uses is compiled in (see
 # $tags below): the official sing-box release for Windows also has
-# Tailscale, cloudflared, OpenVPN / OpenConnect, USB/IP, ACME and the CCM /
+# Tailscale, cloudflared, OpenConnect, IKEv2, SSTP, USB/IP, ACME and the CCM /
 # OCM services, which NextBox never configures and which make the core more
 # than twice as large. The NaiveProxy outbound loads
 # libcronet.dll at run time; it is copied next to the core from the
@@ -25,7 +25,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 # TLS fingerprints; clash_api: the API NextBox drives the core through;
 # naive_outbound + purego: NaiveProxy (libcronet.dll); badlinkname and
 # tfogo_checklinkname0 belong to the official build flags.
-$tags = 'with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,with_naive_outbound,with_purego,badlinkname,tfogo_checklinkname0'
+$tags = 'with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,with_naive_outbound,with_openvpn,with_purego,badlinkname,tfogo_checklinkname0'
 
 # The sing-box version it is built on: nextbox\UPSTREAM (NextBox-core 1.0.3 and later;
 # sing-box moved its change log out of the repository), else the first heading of

@@ -168,8 +168,19 @@ func Sanitize(cfg map[string]any, workDir, ruleSetDir string) (ruleSets []string
 	}
 	if eps, ok := cfg["endpoints"].([]any); ok {
 		for _, e := range eps {
-			if m, ok := e.(map[string]any); !ok || (m["type"] != "wireguard" && m["type"] != "masque-client") {
-				return nil, errors.New("only WireGuard and MASQUE client endpoints can be used")
+			m, ok := e.(map[string]any)
+			if !ok || (m["type"] != "wireguard" && m["type"] != "masque-client" && m["type"] != "openvpn-client") {
+				return nil, errors.New("only WireGuard, MASQUE client and OpenVPN client endpoints can be used")
+			}
+			// An OpenVPN client can be told to read its keys from files: the
+			// service, which runs as SYSTEM, reads no file a configuration
+			// names. NextBox keeps them in the node itself.
+			if m["type"] == "openvpn-client" && namesFile(m) {
+				return nil, errors.New("an OpenVPN endpoint must carry its certificates and keys itself, not paths to files")
+			}
+			// (nor does it make a network adapter of the system's)
+			if m["type"] == "openvpn-client" && m["system"] == true {
+				return nil, errors.New("an OpenVPN endpoint cannot use a system adapter")
 			}
 		}
 	}
@@ -250,4 +261,29 @@ func findPath(v any, at string) string {
 // "path" is a URL path (transports, DNS over HTTPS).
 func isFileish(at string) bool {
 	return strings.HasSuffix(at, ".tls") || strings.HasSuffix(at, ".certificate") || strings.HasSuffix(at, ".ech")
+}
+
+// namesFile says whether an endpoint's options name a file somewhere (a key
+// that ends in "_path" with a value).
+func namesFile(v any) bool {
+	switch x := v.(type) {
+	case map[string]any:
+		for k, val := range x {
+			if strings.HasSuffix(k, "_path") {
+				if s, _ := val.(string); s != "" {
+					return true
+				}
+			}
+			if namesFile(val) {
+				return true
+			}
+		}
+	case []any:
+		for _, val := range x {
+			if namesFile(val) {
+				return true
+			}
+		}
+	}
+	return false
 }

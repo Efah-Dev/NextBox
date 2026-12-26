@@ -867,6 +867,10 @@
   "en": "Needs no administrator rights",
   "zh-TW": "不需要管理員許可權"
  },
+ "与订阅一致": {
+  "en": "Match the subscription",
+  "zh-TW": "與訂閱一致"
+ },
  "专属远程 DNS（留空用全局的远程 DNS）": {
   "en": "Own remote DNS (empty: the global remote DNS)",
   "zh-TW": "專屬遠端 DNS（留空用全域性的遠端 DNS）"
@@ -958,6 +962,10 @@
  "今天 {0}": {
   "en": "Today {0}",
   "zh-TW": "今天 {0}"
+ },
+ "今天读取：{0}": {
+  "en": "Today: {0}",
+  "zh-TW": "今天讀取：{0}"
  },
  "仍然使用": {
   "en": "Use it anyway",
@@ -1183,6 +1191,10 @@
   "en": "Keep",
   "zh-TW": "保留"
  },
+ "保留仍可用的节点": {
+  "en": "Keep nodes that still work",
+  "zh-TW": "保留仍可用的節點"
+ },
  "保留天数": {
   "en": "Days to keep",
   "zh-TW": "保留天數"
@@ -1326,6 +1338,10 @@
  "全部直连：不经过代理": {
   "en": "Direct: nothing goes through the proxy",
   "zh-TW": "全部直連：不經過代理"
+ },
+ "全部节点": {
+  "en": "All nodes",
+  "zh-TW": "全部節點"
  },
  "公共 BT Tracker": {
   "en": "Public BitTorrent trackers",
@@ -1639,6 +1655,10 @@
   "en": "",
   "zh-TW": "刪除節點「Tokyo 01」？"
  },
+ "删除这条链接": {
+  "en": "Remove this link",
+  "zh-TW": "刪除這條連結"
+ },
  "删除重复节点": {
   "en": "Delete duplicate nodes",
   "zh-TW": "刪除重複節點"
@@ -1867,6 +1887,10 @@
   "en": "Select none",
   "zh-TW": "取消全選"
  },
+ "取消收藏": {
+  "en": "Remove from favourites",
+  "zh-TW": "取消收藏"
+ },
  "另一个测试正在进行": {
   "en": "Another test is running",
   "zh-TW": "另一個測試正在進行"
@@ -1918,6 +1942,10 @@
  "只看“{0}”": {
   "en": "Only “{0}”",
   "zh-TW": "只看“{0}”"
+ },
+ "只看收藏": {
+  "en": "Favourites only",
+  "zh-TW": "只看收藏"
  },
  "只让选中的服务走这个场景": {
   "en": "Only the picked services use this scene",
@@ -2611,6 +2639,10 @@
   "en": "Unfold",
   "zh-TW": "展開"
  },
+ "已不在订阅中": {
+  "en": "No longer in the subscription",
+  "zh-TW": "已不在訂閱中"
+ },
  "已保存": {
   "en": "Saved",
   "zh-TW": "已儲存"
@@ -2754,6 +2786,10 @@
  "已排除 {0} 个网段": {
   "en": "{0} ranges excluded",
   "zh-TW": "已排除 {0} 個網段"
+ },
+ "已收藏": {
+  "en": "Favourite",
+  "zh-TW": "已收藏"
  },
  "已改为不加密": {
   "en": "No longer encrypted",
@@ -3547,6 +3583,14 @@
   "en": "sing-box rule sets (.srs, .json) and Clash rule sources (YAML or text, not mrs) are supported. Give the direct download address of the file; the address of a GitHub page is replaced by the file's address automatically. Addresses that were not checked are checked on saving, and one that fails cannot be saved.",
   "zh-TW": "支援 sing-box 的 .srs、.json 規則集，以及 Clash 規則源（YAML 或文本，不支援 mrs）。要填檔案的直接下載地址；GitHub 的網頁地址會自動換成檔案地址。沒檢查過的地址在儲存時檢查，查不過的不能儲存。"
  },
+ "收藏": {
+  "en": "Add to favourites",
+  "zh-TW": "收藏"
+ },
+ "收藏在前": {
+  "en": "Favourites first",
+  "zh-TW": "收藏在前"
+ },
  "收起": {
   "en": "Hide",
   "zh-TW": "收起"
@@ -3771,6 +3815,10 @@
   "en": "Logs are not saved by default. With “Write logs to a file” on they are kept for 7 days and hold the domains visited.",
   "zh-TW": "日誌預設不儲存。開啟「記錄日誌到檔案」後保留 7 天，裡面有訪問過的域名。"
  },
+ "日期可以写 {yyyy} {mm} {dd}。": {
+  "en": "A date can be written as {yyyy} {mm} {dd}.",
+  "zh-TW": "日期可以寫 {yyyy} {mm} {dd}。"
+ },
  "日本": {
   "en": "Japan",
   "zh-TW": "日本"
@@ -3958,6 +4006,10 @@
  "更新订阅": {
   "en": "Update subscription",
   "zh-TW": "更新訂閱"
+ },
+ "更新订阅时": {
+  "en": "On update",
+  "zh-TW": "更新訂閱時"
  },
  "更新订阅时去掉重复节点": {
   "en": "Remove duplicate nodes when updating subscriptions",
@@ -4330,6 +4382,10 @@
  "正在分享": {
   "en": "Sharing",
   "zh-TW": "正在分享"
+ },
+ "正在只看收藏的节点，再点一次看全部": {
+  "en": "Showing favourites only; click again for all nodes",
+  "zh-TW": "正在只看收藏的節點，再點一次看全部"
  },
  "正在向 Cloudflare 注册 WARP 设备…": {
   "en": "Registering a WARP device with Cloudflare…",
@@ -4858,6 +4914,10 @@
  "添加订阅": {
   "en": "Add subscription",
   "zh-TW": "新增訂閱"
+ },
+ "添加链接": {
+  "en": "Add a link",
+  "zh-TW": "新增連結"
  },
  "清空": {
   "en": "Clear",
@@ -5923,9 +5983,17 @@
   "en": "Subscription settings saved",
   "zh-TW": "訂閱設定已儲存"
  },
+ "订阅里没有、但上次测试通过的节点留下": {
+  "en": "Nodes the subscription no longer lists stay while their last test passed",
+  "zh-TW": "訂閱裡沒有、但上次測試通過的節點留下"
+ },
  "订阅里没有可用的 DNS 设置": {
   "en": "No usable DNS settings in the subscription",
   "zh-TW": "訂閱裡沒有可用的 DNS 設定"
+ },
+ "订阅里没有的节点会删除": {
+  "en": "Nodes the subscription no longer lists are removed",
+  "zh-TW": "訂閱裡沒有的節點會刪除"
  },
  "订阅里的节点在下次更新订阅时会被订阅的内容覆盖。": {
   "en": "A node of a subscription is overwritten by the subscription at its next update.",
@@ -5934,6 +6002,10 @@
  "订阅里的节点在下次更新订阅时会重新出现。": {
   "en": "Nodes from a subscription come back with its next update. ",
   "zh-TW": "訂閱裡的節點在下次更新訂閱時會重新出現。"
+ },
+ "订阅链接": {
+  "en": "Subscription links",
+  "zh-TW": "訂閱連結"
  },
  "认出 {0} 条": {
   "en": "{0} rules recognised",
@@ -6610,6 +6682,10 @@
  "链接": {
   "en": "Links",
   "zh-TW": "連結"
+ },
+ "链接 {0}": {
+  "en": "Link {0}",
+  "zh-TW": "連結 {0}"
  },
  "错误": {
   "en": "Errors",

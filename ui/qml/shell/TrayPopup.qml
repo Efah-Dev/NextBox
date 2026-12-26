@@ -398,6 +398,21 @@ Window {
                     Column {
                         id: groupList
                         width: parent.width
+                        // 3.0.6: the nodes with a star first, a click away
+                        Repeater {
+                            model: Session.trayShows("nodes") ? Session.trayFavorites : []
+                            MenuItem {
+                                id: favItem
+                                required property var modelData
+                                selected: modelData.id === Session.selectedNode
+                                flag: modelData.country
+                                label: modelData.name
+                                onClicked: Session.selectNode(modelData.id)
+                                NextboxIcon { anchors.verticalCenter: parent.verticalCenter; name: "star"; size: 11; color: Theme.mid; fill: Theme.mid }
+                                Latency { visible: Session.trayShows("latency"); ms: favItem.modelData.latency }
+                            }
+                        }
+                        Hairline { visible: Session.trayShows("nodes") && Session.trayFavorites.length > 0 }
                         Repeater {
                             model: Session.trayShows("nodes") ? Session.trayGroups : []
                             MenuItem {

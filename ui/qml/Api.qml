@@ -535,6 +535,12 @@ QtObject {
 
     // UpdateAllSubscriptions() → string
     function updateAllSubscriptions() { return call("UpdateAllSubscriptions", []) }
+    // SetFavorite(ids: []int64, on: bool)
+    function setFavorite(ids, on) { return call("SetFavorite", [ids, on]) }
+    // GetFavorites() → []app.ProfileView
+    function getFavorites() { return call("GetFavorites", []) }
+    // SubscriptionLinkToday(link: string) → string
+    function subscriptionLinkToday(link) { return call("SubscriptionLinkToday", [link]) }
 
     // UpdateRuleSets() → string
     function updateRuleSets() { return call("UpdateRuleSets", []) }

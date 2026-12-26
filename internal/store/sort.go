@@ -19,6 +19,8 @@ const (
 	// SortBySpeed is the saved download speed; untested and failed nodes stay
 	// last in both directions, as with latency
 	SortBySpeed = "speed"
+	// SortByFavorite puts the nodes with a star first (3.0.6).
+	SortByFavorite = "favorite"
 )
 
 // Directions of a sort (Group.SortDir); "" is the group's normal order: the
@@ -161,6 +163,18 @@ func (s *Store) sortLocked(g *Group, items []*Profile, by, dir string) {
 		cmp = func(a, b *Profile) int { return strings.Compare(region(a), region(b)) }
 	case SortByName:
 		cmp = func(a, b *Profile) int { return NaturalCompare(a.Name, b.Name) }
+	case SortByFavorite:
+		// favourites first whichever way; the others keep the normal order
+		cmp = func(a, b *Profile) int {
+			switch {
+			case a.Favorite == b.Favorite:
+				return 0
+			case a.Favorite:
+				return -1
+			}
+			return 1
+		}
+		desc = false
 	default:
 		return
 	}

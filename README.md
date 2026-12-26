@@ -72,7 +72,9 @@ NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 **订阅与节点**
 
 - 支持 Base64、Clash、sing-box 格式的订阅；Clash 订阅的分组、规则和 DNS 可以一起转换，随订阅更新
-- 支持 Shadowsocks、VMess、VLESS（Reality、加密）、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、WireGuard、mieru、Juicity、TrustTunnel 等协议，XHTTP 传输，以及链式代理；一键生成 Cloudflare WARP 节点
+- 一个订阅可以填多条链接，链接里可以带日期（`{yyyy}{mm}{dd}`）；更新时可以保留仍可用的旧节点
+- 节点可以收藏：更新订阅不丢，可以只看收藏，托盘菜单里排在最前
+- 支持 Shadowsocks、VMess、VLESS（Reality、加密）、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、WireGuard、OpenVPN（导入 .ovpn 文件）、mieru、Juicity、TrustTunnel 等协议，XHTTP 传输，以及链式代理；一键生成 Cloudflare WARP 节点
 - 延迟测试、下载测速、解锁检测（Netflix、Disney+、YouTube Premium、ChatGPT、Gemini、TikTok）
 - 节点前显示国旗；搜索支持多个关键字和地区；列表和网格两种视图，拖动或按延迟、速度、地区排序
 - 订阅专属 DNS、节点域名 DNS 和 DNS 复写，应对要求用自己 DNS 解析节点的机场

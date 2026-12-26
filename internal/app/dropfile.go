@@ -176,5 +176,7 @@ func (a *App) ImportLinksFile(path string, groupID int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return a.ImportText(string(b), groupID)
+	// (a .ovpn file has no name for its node but its own)
+	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	return a.importText(string(b), groupID, name)
 }

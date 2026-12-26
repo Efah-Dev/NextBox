@@ -22,7 +22,8 @@ NextboxDialog {
     title: creating ? I18n.t("新建节点") : I18n.t("编辑节点")
     confirmText: I18n.t("保存")
     width: 580
-    confirmEnabled: mode === "json" || String(ob.server || "").trim() !== ""
+    // (an OpenVPN node with several servers has them in a list of its own)
+    confirmEnabled: mode === "json" || String(ob.server || "").trim() !== "" || (!!ob.servers && ob.servers.length > 0)
 
     // ---- what each protocol has. kind: "" (text), "number", "select", "list" (comma separated), "switch", "headers"
     readonly property var types: ["vless", "vmess", "trojan", "shadowsocks", "hysteria2", "tuic", "anytls", "naive", "mieru", "juicity", "trusttunnel", "masque-client", "socks", "http"]
@@ -78,6 +79,11 @@ NextboxDialog {
             { key: "password", label: I18n.t("密码") },
             { key: "congestion_control", label: I18n.t("拥塞控制"), kind: "select", options: ["", "cubic", "new_reno"], none: "bbr" },
             { key: "pinned_certchain_sha256", label: I18n.t("证书链指纹"), hint: I18n.t("可留空；填写后只按指纹信任服务器") }
+        ],
+        // (made from a .ovpn file: what is asked of the user is the login; the rest is in the JSON)
+        "openvpn-client": [
+            { key: "username", label: I18n.t("用户名") },
+            { key: "password", label: I18n.t("密码") }
         ],
         "masque-client": [
             { key: "username", label: I18n.t("用户名") },

@@ -10,6 +10,8 @@ Item {
     property real size: 16
     property color color: Theme.text
     property real stroke: 2
+    // filled with a colour (a star that is on); lines only by default
+    property color fill: "transparent"
 
     implicitWidth: size
     implicitHeight: size
@@ -23,7 +25,7 @@ Item {
         ShapePath {
             strokeColor: root.color
             strokeWidth: root.stroke
-            fillColor: "transparent"
+            fillColor: root.fill
             capStyle: ShapePath.RoundCap
             joinStyle: ShapePath.RoundJoin
             PathSvg { path: Icons.paths[root.name] ?? "" }

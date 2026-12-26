@@ -1,8 +1,10 @@
 import QtQuick
 import NextBox
 
-// 订阅设置: its address and name, what is taken from a Clash subscription
-// besides the nodes, and the DNS used for this subscription's nodes.
+// 订阅设置: its name and links (3.0.6: one or several, with the date of the
+// day in them where the file has a new name every day), what an update keeps,
+// what is taken from a Clash subscription besides the nodes, and the DNS used
+// for this subscription's nodes.
 NextboxDialog {
     id: root
     property var group: null
@@ -12,12 +14,37 @@ NextboxDialog {
     title: I18n.t("订阅设置")
     confirmText: I18n.t("保存")
     width: 540
-    confirmEnabled: name.text.trim() !== "" && url.text.trim() !== ""
+    confirmEnabled: name.text.trim() !== "" && typed().length > 0
+    // the links were changed: the page updates the subscription
+    signal relinked(var group)
+    // ---- its links, one a row (a model, so that typing in a row leaves the rows alone)
+    property ListModel links: ListModel {}
+    function typed() { var out = []; for (var i = 0; i < links.count; i++) { var u = links.get(i).url.trim(); if (u !== "" && out.indexOf(u) < 0) out.push(u) } return out }
+    // how the last update went for a link as it was saved ("38 个", or why it failed)
+    function stateOf(i) {
+        var st = group && group.linkState ? group.linkState[i] : null
+        var saved = group ? [group.url].concat(group.moreUrls || []) : []
+        if (!st || i >= links.count || links.get(i).url.trim() !== saved[i]) return null
+        return st
+    }
+    // the address the first link with a date in it is read from today
+    property string today: ""
+    property Timer askToday: Timer { interval: 300; onTriggered: {
+        var dated = root.typed().find(u => /\{(yyyy|yy|mm|m|dd|d)\}/.test(u))
+        if (!dated || AppInfo.mock) { root.today = ""; return }
+        Api.subscriptionLinkToday(dated).then(function (t) { root.today = t || "" }, function () { root.today = "" })
+    } }
+    property bool keepWorking: false
 
     function edit(g) {
         group = g
         name.text = g.name
-        url.text = g.url || ""
+        links.clear()
+        var all = [g.url || ""].concat(g.moreUrls || [])
+        for (var i = 0; i < all.length; i++) links.append({ url: all[i] })
+        keepWorking = !!g.keepWorking
+        today = ""
+        askToday.restart()
         ua.text = g.userAgent || ""
         remote.text = g.dns && g.dns.remote ? g.dns.remote : ""
         resolver.text = g.dns && g.dns.resolver ? g.dns.resolver : ""
@@ -45,8 +72,64 @@ NextboxDialog {
 
     NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
     NextboxTextField { id: name; width: parent.width }
-    NextboxText { text: I18n.t("订阅地址"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-    NextboxTextField { id: url; width: parent.width; mono: true }
+    NextboxText { text: I18n.t("订阅链接"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+    Column {
+        width: parent.width
+        spacing: 6
+        Repeater {
+            model: root.links
+            Item {
+                id: linkRow
+                required property int index
+                required property string url
+                readonly property var st: root.stateOf(index)
+                width: parent.width; height: linkField.height
+                NextboxTextField {
+                    id: linkField
+                    // (the same width in every row, whatever stands beside it)
+                    width: parent.width - (root.group && root.group.linkState ? 72 : 0) - (linkDrop.visible ? linkDrop.width + 6 : 0)
+                    mono: true
+                    text: linkRow.url
+                    placeholder: "https://"
+                    onEdited: t => { root.links.setProperty(linkRow.index, "url", t); root.askToday.restart() }
+                }
+                NextboxText {
+                    id: linkState
+                    visible: !!linkRow.st
+                    anchors { left: linkField.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    width: 64; elide: Text.ElideRight
+                    text: !linkRow.st ? "" : linkRow.st.error ? linkRow.st.error : I18n.tf("{0} 个", linkRow.st.nodes)
+                    color: linkRow.st && linkRow.st.error ? Theme.bad : Theme.text3
+                    font.pixelSize: Theme.fsSmall
+                }
+                NextboxPressable {
+                    id: linkDrop
+                    visible: root.links.count > 1
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    width: 26; height: 26
+                    Accessible.name: I18n.t("删除这条链接")
+                    onClicked: { root.links.remove(linkRow.index); root.askToday.restart() }
+                    NextboxIcon { anchors.centerIn: parent; name: "close"; size: 12; color: parent.hovered ? Theme.bad : Theme.text3 }
+                }
+            }
+        }
+        NextboxButton { small: true; icon: "plus"; text: I18n.t("添加链接"); onClicked: root.links.append({ url: "" }) }
+        NextboxText {
+            width: parent.width; wrapMode: Text.WrapAnywhere; color: Theme.text3; font.pixelSize: Theme.fsFaint
+            text: I18n.t("日期可以写 {yyyy} {mm} {dd}。") + (root.today ? " " + I18n.tf("今天读取：{0}", root.today) : "")
+        }
+    }
+    NextboxText { text: I18n.t("更新订阅时"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+    NextboxSegmented {
+        width: parent.width
+        value: root.keepWorking ? "keep" : ""
+        options: [{ value: "", label: I18n.t("与订阅一致") }, { value: "keep", label: I18n.t("保留仍可用的节点") }]
+        onChosen: v => root.keepWorking = v === "keep"
+    }
+    NextboxText {
+        width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint
+        text: root.keepWorking ? I18n.t("订阅里没有、但上次测试通过的节点留下") : I18n.t("订阅里没有的节点会删除")
+    }
     NextboxText { text: I18n.t("User-Agent（留空使用设置里的）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
     NextboxTextField { id: ua; width: parent.width; mono: true }
 
@@ -105,12 +188,14 @@ NextboxDialog {
     onConfirmed: {
         busy = true
         var g = group
-        Api.editGroup(Object.assign({}, g, { name: name.text.trim(), url: url.text.trim(), userAgent: ua.text.trim() }))
+        var all = typed()
+        var changed = all.join("\n") !== [g.url].concat(g.moreUrls || []).join("\n")
+        Api.editGroup(Object.assign({}, g, { name: name.text.trim(), url: all[0], moreUrls: all.slice(1), keepWorking: keepWorking, userAgent: ua.text.trim() }))
             .then(function () {
                 var had = g.dns || {}
                 if ((had.remote || "") !== remote.text.trim() || (had.resolver || "") !== resolver.text.trim()) return Api.setGroupDNS(g.id, remote.text.trim(), resolver.text.trim())
             })
             .then(function () { if (clash) return Api.applyClash(g.id, opt) })
-            .then(function (m) { busy = false; close(); Session.notice(m || I18n.t("订阅设置已保存"), "success") }, function (e) { busy = false; Session.fail(e) })
+            .then(function (m) { busy = false; close(); Session.notice(m || I18n.t("订阅设置已保存"), "success"); if (changed) root.relinked(g) }, function (e) { busy = false; Session.fail(e) })
     }
 }

@@ -72,7 +72,9 @@ The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github
 **Subscriptions and nodes**
 
 - Base64, Clash and sing-box subscriptions; a Clash subscription's groups, rules and DNS can be converted along and follow its updates
-- Shadowsocks, VMess, VLESS (Reality, encryption), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell, WireGuard, mieru, Juicity, TrustTunnel and more, the XHTTP transport, and chain proxies; a Cloudflare WARP node at one click
+- A subscription can have several links, and a link can carry the date (`{yyyy}{mm}{dd}`); an update can keep old nodes that still work
+- Favourite nodes: kept over updates, shown alone when wanted, first in the tray menu
+- Shadowsocks, VMess, VLESS (Reality, encryption), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell, WireGuard, OpenVPN (import a .ovpn file), mieru, Juicity, TrustTunnel and more, the XHTTP transport, and chain proxies; a Cloudflare WARP node at one click
 - Latency tests, download tests, unlock checks (Netflix, Disney+, YouTube Premium, ChatGPT, Gemini, TikTok)
 - Flags before the nodes; search by several terms and by region; list and grid views, sorted by dragging or by latency, speed or region
 - A subscription's own DNS, a DNS for node addresses and DNS overrides, for providers whose nodes need their own DNS

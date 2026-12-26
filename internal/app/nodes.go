@@ -116,7 +116,7 @@ func (a *App) AddSubscriptionAuto(url, name string) (SubscriptionAdd, error) {
 // already; a failure leaves the group, which can then be updated again.
 func (a *App) addedSubscription(g store.Group, res *sub.Result) (string, error) {
 	a.log(i18n.T("正在更新订阅: ") + g.Name)
-	return a.applySubscription(g.ID, res)
+	return a.applySubscription(g.ID, res, nil)
 }
 
 // ClassifyText tells what pasted or dropped text holds (see link.Classify).
@@ -127,11 +127,19 @@ func (a *App) EditGroup(g store.Group) error {
 	if !ok {
 		return errors.New(i18n.T("分组不存在"))
 	}
+	wasSub := old.URL != ""
 	if name := strings.TrimSpace(g.Name); name != old.Name {
 		// a name of the user's own: updates leave it alone from now on
 		old.Name, old.AutoName = name, false
 	}
-	old.URL = strings.TrimSpace(g.URL)
+	// the links: the first is the subscription's address, the others follow
+	// (a group that is none has none, and stays one)
+	if wasSub || g.URL != "" {
+		if err := old.SetLinks(append([]string{g.URL}, g.MoreURLs...)); err != nil {
+			return err
+		}
+	}
+	old.KeepWorking = g.KeepWorking && old.URL != ""
 	old.UserAgent = strings.TrimSpace(g.UserAgent)
 	err := a.store.UpdateGroup(old) // its DNS is set in Settings → DNS (SetGroupDNS)
 	a.emitState()
@@ -157,10 +165,12 @@ func (a *App) UpdateSubscription(groupID int64) (string, error) {
 		return "", errors.New(i18n.T("这个分组不是订阅"))
 	}
 	a.log(i18n.T("正在更新订阅: ") + g.Name)
-	res, err := a.fetchSubscription(g.URL, g.UserAgent)
+	// every link of it, into the one list; a link that cannot be read keeps
+	// the nodes it had
+	res, how, err := sub.FetchLinks(g.Links(), func(u string) (*sub.Result, error) { return a.fetchSubscription(u, g.UserAgent) })
 	if err == nil {
 		var msg string
-		if msg, err = a.applySubscription(groupID, res); err == nil {
+		if msg, err = a.applySubscription(groupID, res, how); err == nil {
 			return msg, nil
 		}
 	}
@@ -259,11 +269,30 @@ func (a *App) directProxy() string {
 	return u.String()
 }
 
-// applySubscription puts a downloaded subscription into its group.
-func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) {
+// applySubscription puts a downloaded subscription into its group. how is
+// how each of its links went (nil: it has one, and that one was read).
+func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkResult) (string, error) {
 	profiles := make([]store.Profile, 0, len(res.Nodes))
-	for _, n := range res.Nodes {
-		profiles = append(profiles, store.Profile{Name: n.Name, Type: n.Type(), Outbound: n.Outbound})
+	for i, n := range res.Nodes {
+		p := store.Profile{Name: n.Name, Type: n.Type(), Outbound: n.Outbound}
+		if i < len(res.Links) {
+			p.Link = res.Links[i]
+		}
+		profiles = append(profiles, p)
+	}
+	failed := map[int]bool{}
+	var states []store.LinkState
+	for i, h := range how {
+		st := store.LinkState{Nodes: h.Nodes, Usage: h.Usage}
+		if h.Err != nil {
+			failed[i] = true
+			st.Error = errtext.Short(h.Err.Error())
+			a.log(fmt.Sprintf(i18n.T("第 %d 条链接读取失败: "), i+1) + h.Err.Error())
+		}
+		states = append(states, st)
+	}
+	if len(how) < 2 {
+		states = nil
 	}
 	// copies within the subscription are left out, unless the user keeps them
 	var gone *store.Deduped
@@ -278,7 +307,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 		before[store.DupKey(&p)]++
 		hadNodes = true
 	}
-	if err := a.store.ReplaceGroupProfiles(groupID, profiles, true); err != nil {
+	if err := a.store.ReplaceGroupProfilesExcept(groupID, profiles, true, failed); err != nil {
 		return "", err
 	}
 	added := 0
@@ -313,9 +342,17 @@ func (a *App) applySubscription(groupID int64, res *sub.Result) (string, error) 
 	g.NodeHosts = res.NodeHosts()
 	// what this update left out, kept with the subscription (shown on its row)
 	g.Skipped = store.SummariseSkipped(res.Skipped)
+	g.LinkState = states
+	// (some of its links read, others not: the row says so until all are)
 	g.UpdateError = ""
+	if len(failed) > 0 {
+		g.UpdateError = fmt.Sprintf(i18n.T("%d 条链接读取失败"), len(failed))
+	}
 	a.store.UpdateGroup(g)
 	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(profiles))
+	if len(failed) > 0 {
+		msg += "，" + g.UpdateError
+	}
 	if hadNodes && added+removed > 0 {
 		msg += fmt.Sprintf(i18n.T("，新增 %d · 移除 %d"), added, removed)
 	}
@@ -368,6 +405,36 @@ func (a *App) GetProfiles(groupID int64) []ProfileView {
 	return a.views(a.store.Profiles(groupID))
 }
 
+// SetFavorite gives the nodes their star or takes it away (3.0.6).
+func (a *App) SetFavorite(ids []int64, on bool) error {
+	if err := a.store.SetFavorite(ids, on); err != nil {
+		return err
+	}
+	seen := map[int64]bool{}
+	for _, p := range a.store.ProfilesByIDs(ids) {
+		if !seen[p.GroupID] {
+			seen[p.GroupID] = true
+			a.emitProfiles(p.GroupID)
+		}
+	}
+	return nil
+}
+
+// GetFavorites are the nodes with a star, of every group.
+func (a *App) GetFavorites() []ProfileView {
+	return a.views(a.store.Favorites())
+}
+
+// SubscriptionLinkToday is the address a link is read from today: the link
+// with its dates filled in (sub.ExpandDates), "" for a link without any.
+func (a *App) SubscriptionLinkToday(link string) string {
+	link = strings.TrimSpace(link)
+	if today := sub.ExpandDates(link, time.Now()); today != link {
+		return today
+	}
+	return ""
+}
+
 func (a *App) GetProfile(id int64) (ProfileView, error) {
 	p, ok := a.store.Profile(id)
 	if !ok {
@@ -378,10 +445,19 @@ func (a *App) GetProfile(id int64) (ProfileView, error) {
 
 // ImportText imports share links / subscription content into a group.
 func (a *App) ImportText(text string, groupID int64) (string, error) {
+	return a.importText(text, groupID, "")
+}
+
+// importText is ImportText for text that may have come from a file: a node
+// that has no name of its own (an OpenVPN profile) is called by the file's.
+func (a *App) importText(text string, groupID int64, fileName string) (string, error) {
 	nodes, skipped, err := link.ParseContent(text)
 	if err != nil {
 		a.skipNote(skipped)
 		return "", err
+	}
+	if fileName != "" && len(nodes) == 1 && nodes[0].Type() == "openvpn-client" {
+		nodes[0].Name = fileName
 	}
 	list := make([]store.Profile, 0, len(nodes))
 	for _, n := range nodes {
@@ -395,6 +471,7 @@ func (a *App) ImportText(text string, groupID int64) (string, error) {
 	go a.locateServers(idsOf(added), false)
 	msg := fmt.Sprintf(i18n.T("已导入 %d 个节点"), len(list))
 	msg += a.skipNote(skipped)
+	msg += link.OVPNNote(text)
 	return msg, nil
 }
 
@@ -604,8 +681,25 @@ func (a *App) testBegin(nodes []store.Profile, mode string) TestBegin {
 // with its result, and finally "latency-done". mode is store.TestURL or
 // store.TestTCP. When sortBy is not empty, the groups of the tested nodes
 // are sorted afterwards (SortGroup), unless the test was stopped.
+// testable leaves the nodes out that a test core must not connect with while
+// the core is running (store.OneSession). When nothing is left for that
+// reason, it says so.
+func (a *App) testable(nodes []store.Profile) ([]store.Profile, error) {
+	if !a.isRunning() {
+		return nodes, nil
+	}
+	out := store.WithoutOneSession(nodes)
+	if len(out) == 0 && len(nodes) > 0 {
+		return nil, errors.New(i18n.T("连接着的时候不能单独测试 OpenVPN 节点，断开后再测"))
+	}
+	return out, nil
+}
+
 func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
-	nodes := store.WithoutInfo(a.store.ProfilesByIDs(ids))
+	nodes, err := a.testable(store.WithoutInfo(a.store.ProfilesByIDs(ids)))
+	if err != nil {
+		return err
+	}
 	if len(nodes) == 0 {
 		return errors.New(i18n.T("没有要测试的节点"))
 	}
@@ -739,7 +833,10 @@ func (a *App) StopTest() {
 // are saved on the nodes (store.Profile.Speed) until tested again or cleared
 // (ClearResults). StopTest stops it.
 func (a *App) TestSpeed(ids []int64) error {
-	nodes := store.WithoutInfo(a.store.ProfilesByIDs(ids))
+	nodes, err := a.testable(store.WithoutInfo(a.store.ProfilesByIDs(ids)))
+	if err != nil {
+		return err
+	}
 	if len(nodes) == 0 {
 		return errors.New(i18n.T("没有要测试的节点"))
 	}

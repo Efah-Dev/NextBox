@@ -6,10 +6,11 @@ import "maps"
 // "endpoints", and rules, selectors and detours name it by its tag as they
 // would an outbound. Nodes are kept as one outbound map whatever their type
 // (WARP nodes are WireGuard ones); withEndpoints moves them when the config
-// is built. A MASQUE client (sing-box 1.15) is an endpoint too.
+// is built. A MASQUE client (sing-box 1.15) is an endpoint too, and so is an
+// OpenVPN client (3.0.6: a node made from a .ovpn profile, link.ParseOVPN).
 
 // endpointTypes are the node types that are endpoints.
-var endpointTypes = map[string]bool{"wireguard": true, "masque-client": true}
+var endpointTypes = map[string]bool{"wireguard": true, "masque-client": true, "openvpn-client": true}
 
 // withEndpoints moves the endpoint nodes from cfg's outbounds to its endpoints.
 func withEndpoints(cfg map[string]any) {

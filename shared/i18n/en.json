@@ -1923,5 +1923,17 @@
   "币安": "Binance",
   "%d 个订阅已更新": "%d subscriptions updated",
   "%d 个已更新，「%s」失败": "%d updated, “%s” failed",
-  "%d 个已更新，「%s」等 %d 个失败": "%d updated; “%s” and others failed, %d in all"
+  "%d 个已更新，「%s」等 %d 个失败": "%d updated; “%s” and others failed, %d in all",
+  "%d 条链接读取失败": "%d links could not be read",
+  "第 %d 条链接读取失败: ": "Link %d could not be read: ",
+  "不是 OpenVPN 客户端配置": "Not an OpenVPN client profile",
+  "这是 OpenVPN 服务端配置": "This is an OpenVPN server configuration",
+  "OpenVPN 配置缺少 %s": "The OpenVPN profile has no %s",
+  "OpenVPN 配置用了不支持的 %s": "The OpenVPN profile uses %s, which is not supported",
+  "OpenVPN 配置里的 %s 无效": "The %s in the OpenVPN profile is not valid",
+  "带密码的私钥": "a private key with a password",
+  "OpenVPN 配置引用了外部文件（%s），请把它们的内容写进配置文件再导入": "The OpenVPN profile refers to files (%s); put their contents into the profile, then import it",
+  "。这个配置需要账号，请在节点的「编辑」里填写用户名和密码": ". This profile needs a login: enter the username and password in the node’s editor",
+  "。有 %d 项设置不支持，已忽略": ". %d of its settings are not supported and were left out",
+  "连接着的时候不能单独测试 OpenVPN 节点，断开后再测": "An OpenVPN node cannot be tested by itself while connected; disconnect first"
 }

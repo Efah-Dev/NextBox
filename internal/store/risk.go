@@ -28,6 +28,23 @@ var soundCiphers = map[string]bool{
 	"chacha20-poly1305": true, "xchacha20-poly1305": true,
 }
 
+// OneSession says whether a node's server takes one session a login, so that
+// a second core connecting with the same node throws the first one off: an
+// OpenVPN client (seen with two cores: they took turns every second). Such a
+// node is not tested by a core of its own while another core is running.
+func OneSession(p Profile) bool { return p.Type == "openvpn-client" }
+
+// WithoutOneSession leaves those nodes out.
+func WithoutOneSession(nodes []Profile) []Profile {
+	out := make([]Profile, 0, len(nodes))
+	for _, n := range nodes {
+		if !OneSession(n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // onThisDevice says whether a node's server is this device itself (a local
 // proxy, another program's port): nothing of the way to it leaves the device.
 func onThisDevice(server string) bool {

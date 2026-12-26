@@ -989,7 +989,7 @@ const (
 // has its own. A hop that dials through another (detour) ignores it.
 func keepAlive(ob map[string]any) map[string]any {
 	switch ob["type"] {
-	case "wireguard", "selector", "urltest", "block", "dns":
+	case "wireguard", "openvpn-client", "selector", "urltest", "block", "dns":
 		return ob
 	}
 	if _, ok := ob["tcp_keep_alive"]; !ok {
@@ -1042,6 +1042,13 @@ func BuildTest(s store.Settings, nodes []store.Profile, member func(int64) (stor
 		for _, ob := range obs {
 			if ob["tag"] != TestTag(n.ID) || !endpointTypes[str(ob["type"])] {
 				continue
+			}
+			// An OpenVPN client refuses every connection until its tunnel is
+			// up ("endpoint is not ready yet"), which a test that starts at
+			// once always meets. On demand, the first request waits for the
+			// tunnel instead (the time measured is the second request's).
+			if str(ob["type"]) == "openvpn-client" {
+				ob["on_demand"] = true
 			}
 			through, err := parseDNS(s.RemoteDNS, "dns-"+TestTag(n.ID))
 			if err != nil || through["type"] == "local" || through["type"] == "dhcp" {

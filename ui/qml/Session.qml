@@ -200,6 +200,8 @@ QtObject {
     property bool hasNode: false
     property var node: ({ id: 0, name: "", type: "", latency: 0, server: "", country: "" })
     property var groups: []               // for the tray menu: groups with their nodes
+    // the nodes with a star, of every group: the tray menu lists them first (3.0.6)
+    readonly property var trayFavorites: { var out = []; groups.forEach(g => { if (g) g.nodes.forEach(n => { if (n.fav) out.push(n) }) }); return out }
     property int policyCount: 0
     property bool testing: false
     // download speed results, by node id ({ speed, error, at }); kept by the core between runs
@@ -482,8 +484,20 @@ QtObject {
         Api.selectProfile(id).catch(fail)
     }
     function openGroup(id) {
-        if (mock || id === currentGroupId) return
+        if (mock) return
+        if (allNodes) {
+            allNodes = false
+            if (id === currentGroupId) { loadProfiles(); return }
+        } else if (id === currentGroupId) return
         Api.setCurrentGroup(id).catch(fail)
+    }
+    // 全部节点 (3.0.6): the nodes of every group in one list, to search and test together.
+    // It is a way to look at them: the group that was open stays the current one.
+    property bool allNodes: false
+    function openAll() {
+        if (mock || allNodes) return
+        allNodes = true
+        loadProfiles()
     }
     function testGroup() {
         if (mock || !profiles.length) return
@@ -570,7 +584,7 @@ QtObject {
         if (!left) { groups = []; return }
         list.forEach(function (g, i) {
             Api.getProfiles(g.id).then(function (ps) {
-                out[i] = { id: g.id, name: groupName(g), count: ps.length, nodes: ps.map(p => ({ id: p.id, name: bareName(p.name), country: flagOf(p), latency: p.latency })) }
+                out[i] = { id: g.id, name: groupName(g), count: ps.length, nodes: ps.map(p => ({ id: p.id, name: bareName(p.name), country: flagOf(p), latency: p.latency, fav: !!p.favorite })) }
                 if (--left === 0) groups = out
             }, function () { if (--left === 0) groups = out.filter(x => x) })
         })
@@ -645,7 +659,7 @@ QtObject {
     readonly property var typeNames: ({
         shadowsocks: "Shadowsocks", vmess: "VMess", vless: "VLESS", trojan: "Trojan", hysteria2: "Hysteria2", hysteria: "Hysteria",
         tuic: "TUIC", anytls: "AnyTLS", socks: "SOCKS", http: "HTTP", wireguard: "WireGuard", ssh: "SSH", shadowtls: "ShadowTLS",
-        naive: "NaiveProxy", mieru: "Mieru", juicity: "Juicity", trusttunnel: "TrustTunnel", "masque-client": "MASQUE", chain: I18n.t("链式")
+        naive: "NaiveProxy", mieru: "Mieru", juicity: "Juicity", trusttunnel: "TrustTunnel", "masque-client": "MASQUE", "openvpn-client": "OpenVPN", chain: I18n.t("链式")
     })
     function serverOf(ob) {
         if (!ob || !ob.server) return ""
@@ -700,9 +714,9 @@ QtObject {
     }
 
     function loadProfiles() {
-        var group = currentGroupId
+        var all = allNodes, group = all ? 0 : currentGroupId
         Api.getProfiles(group).then(function (list) {
-            if (group !== currentGroupId) return
+            if (all !== allNodes || (!all && group !== currentGroupId)) return
             list = list || []
             // the flag each row shows: detected, or read from the name
             list.forEach(dress)

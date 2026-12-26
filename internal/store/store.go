@@ -252,6 +252,41 @@ func (s *Store) UpdateGroup(g Group) error {
 	return s.saveDataLocked()
 }
 
+// SetFavorite gives the nodes their star or takes it away. A node that was
+// only kept for its star (Gone, in a group that does not keep what still
+// works) stays until the next update of its subscription.
+func (s *Store) SetFavorite(ids []int64, on bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	want := map[int64]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	changed := false
+	for _, p := range s.data.Profiles {
+		if want[p.ID] && p.Favorite != on {
+			p.Favorite, changed = on, true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.saveDataLocked()
+}
+
+// Favorites are the nodes with a star, of every group, in the store's order.
+func (s *Store) Favorites() []Profile {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := []Profile{}
+	for _, p := range s.data.Profiles {
+		if p.Favorite {
+			out = append(out, handOut(p))
+		}
+	}
+	return out
+}
+
 // SetUpdateError notes why the last update of a subscription failed, or
 // with "" that it got through (Group.UpdateError).
 func (s *Store) SetUpdateError(groupID int64, msg string) {
@@ -428,6 +463,17 @@ func (s *Store) AddProfiles(groupID int64, list []Profile) ([]Profile, error) {
 // keepOrder is set: then surviving nodes keep the order they had and new ones
 // are appended (used by background updates, which cannot ask the user).
 func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bool) error {
+	return s.ReplaceGroupProfilesExcept(groupID, list, keepOrder, nil)
+}
+
+// ReplaceGroupProfilesExcept is ReplaceGroupProfiles for an update in which
+// some links of the subscription could not be read (failed, by Profile.Link):
+// the nodes of those links stay as they are.
+//
+// Nodes the update did not bring are removed, but for two kinds, which stay
+// marked Gone: favourites, and in a group that keeps what still works
+// (Group.KeepWorking) the nodes whose last test got through.
+func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOrder bool, failed map[int]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := s.groupLocked(groupID)
@@ -495,6 +541,7 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 			p.ID = prev.ID
 			p.Upload, p.Download = prev.Upload, prev.Download
 			p.Interface = prev.Interface
+			p.Favorite = prev.Favorite
 			// the server may have moved: keep the country and the test results
 			// only for an unchanged outbound
 			if sameOutbound(prev.Outbound, p.Outbound) {
@@ -510,6 +557,25 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 	g.SubOrder = make([]int64, len(fresh))
 	for i, p := range fresh {
 		g.SubOrder[i] = p.ID
+	}
+	// what the update did not bring and stays all the same, after the
+	// subscription's own
+	stays := map[int64]bool{}
+	for _, p := range oldOrder {
+		if taken[p.ID] {
+			continue
+		}
+		switch {
+		case failed[p.Link]:
+			// its link could not be read this time: nothing is known about it
+		case p.Favorite || g.KeepWorking && p.Latency > 0:
+			p.Gone = true
+		default:
+			continue
+		}
+		stays[p.ID] = true
+		fresh = append(fresh, p)
+		byID[p.ID] = p
 	}
 	if keepOrder {
 		ordered := make([]*Profile, 0, len(fresh))
@@ -534,7 +600,7 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 		g.ManualOrder = true
 	}
 	for _, p := range oldOrder {
-		if !taken[p.ID] && p.ID == s.data.SelectedID {
+		if !taken[p.ID] && !stays[p.ID] && p.ID == s.data.SelectedID {
 			s.data.SelectedID = 0
 		}
 	}

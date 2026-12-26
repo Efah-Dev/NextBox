@@ -31,7 +31,10 @@ func (a *App) UnlockServices() []UnlockService {
 // "unlock-start", "unlock" (core.UnlockResult) and "unlock-done"; the
 // results are saved on the nodes.
 func (a *App) CheckUnlock(ids []int64) error {
-	nodes := store.WithoutInfo(a.store.ProfilesByIDs(ids))
+	nodes, err := a.testable(store.WithoutInfo(a.store.ProfilesByIDs(ids)))
+	if err != nil {
+		return err
+	}
 	if len(nodes) == 0 {
 		return errors.New(i18n.T("没有要测试的节点"))
 	}

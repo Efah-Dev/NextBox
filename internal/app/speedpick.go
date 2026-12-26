@@ -76,7 +76,8 @@ func (a *App) pickBySpeed(proc *core.Process, g autotest.Group, latencyOnly bool
 	defer release()
 
 	var nodes []store.Profile
-	for _, n := range store.WithoutInfo(a.store.ProfilesByIDs(mapKeys(g.Members))) {
+	// (not the OpenVPN members: the running core holds their one session)
+	for _, n := range store.WithoutOneSession(store.WithoutInfo(a.store.ProfilesByIDs(mapKeys(g.Members)))) {
 		if a.chainError(n) == nil {
 			nodes = append(nodes, n)
 		}

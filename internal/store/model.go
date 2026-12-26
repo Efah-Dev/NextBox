@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"net"
 	"net/url"
 	"slices"
@@ -8,10 +9,53 @@ import (
 	"strings"
 
 	"nextbox/internal/geo"
+	"nextbox/internal/i18n"
 )
 
 // Profile is one proxy node. The node itself is stored as a sing-box outbound
 // object (without "tag"), so new protocols and fields need no model changes.
+// LinkState is how the last update went for one link of a subscription.
+type LinkState struct {
+	Nodes int    `json:"nodes"`           // how many it listed
+	Error string `json:"error,omitempty"` // why it could not be read, in a few words
+	// Usage is the traffic and expiry this link's server told, if it did.
+	Usage *SubscriptionInfo `json:"usage,omitempty"`
+}
+
+// Links are the addresses of a subscription, the first one first; nil for a
+// group that is none.
+func (g Group) Links() []string {
+	if g.URL == "" {
+		return nil
+	}
+	return append([]string{g.URL}, g.MoreURLs...)
+}
+
+// SetLinks gives a subscription its links: the first becomes URL, the others
+// MoreURLs; empty lines and repeats are dropped. With other links than before
+// what the last update noted about each (LinkState) is forgotten.
+func (g *Group) SetLinks(links []string) error {
+	was := g.Links()
+	var clean []string
+	for _, u := range links {
+		if u = strings.TrimSpace(u); u == "" || slices.Contains(clean, u) {
+			continue
+		}
+		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+			return errors.New(i18n.T("订阅地址必须以 http:// 或 https:// 开头"))
+		}
+		clean = append(clean, u)
+	}
+	g.URL, g.MoreURLs = "", nil
+	if len(clean) > 0 {
+		g.URL, g.MoreURLs = clean[0], clean[1:]
+	}
+	if !slices.Equal(g.Links(), was) {
+		g.LinkState = nil
+	}
+	return nil
+}
+
 type Profile struct {
 	ID       int64          `json:"id"`
 	GroupID  int64          `json:"groupId"`
@@ -32,6 +76,16 @@ type Profile struct {
 	// SpeedReason is why it failed, in a word (speedtest.Reason*, "http:403").
 	SpeedReason string `json:"speedReason,omitempty"`
 	SpeedAt     int64  `json:"speedAt,omitempty"`
+	// Favorite is the star the user gave the node (3.0.6). A favourite stays
+	// when an update of its subscription no longer lists it.
+	Favorite bool `json:"favorite,omitempty"`
+	// Gone: the subscription no longer lists the node; it is still here
+	// because it is a favourite or because the group keeps what still works
+	// (Group.KeepWorking). An update that lists it again clears this.
+	Gone bool `json:"gone,omitempty"`
+	// Link is which link of the subscription the node came from, from 0
+	// (Group.Links).
+	Link int `json:"link,omitempty"`
 	// Info marks an information entry of the subscription, not a node
 	// (IsInfo); set on the copies the store hands out, never saved.
 	Info bool `json:"info,omitempty"`
@@ -144,6 +198,17 @@ type Group struct {
 	// Skipped is what the last update left out and why (skipped.go); nil when
 	// every entry was taken. Not part of a backup.
 	Skipped *SkipSummary `json:"skipped,omitempty"`
+	// MoreURLs are the further links of a subscription (3.0.6): URL is the
+	// first, and an update reads them all into the one list (Links). In a
+	// link, {yyyy} {yy} {mm} {m} {dd} {d} stand for the day of the update
+	// (sub.ExpandDates).
+	MoreURLs []string `json:"moreUrls,omitempty"`
+	// KeepWorking: an update keeps the nodes the subscription no longer lists
+	// while their last test got through; they are marked (Profile.Gone).
+	KeepWorking bool `json:"keepWorking,omitempty"`
+	// LinkState is how the last update went for each link, in the order of
+	// Links; nil for a subscription of one link.
+	LinkState []LinkState `json:"linkState,omitempty"`
 	// UpdateError is why the last update of the subscription failed, as the
 	// apps show it with the subscription (3.0.6); "" once one gets through.
 	UpdateError string `json:"updateError,omitempty"`

@@ -18,7 +18,7 @@ var supportedOutbounds = map[string]bool{
 	"socks": true, "http": true, "wireguard": true, "ssh": true, "shadowtls": true,
 	"naive": true, "snell": true,
 	"mieru": true, "juicity": true, "trusttunnel": true,
-	"masque-client": true,
+	"masque-client": true, "openvpn-client": true,
 }
 
 // ParseContent parses a subscription body or pasted text. It understands
@@ -28,6 +28,18 @@ func ParseContent(text string) ([]*Node, []string, error) {
 	text = strings.TrimSpace(strings.TrimPrefix(text, string(rune(0xFEFF)))) // strip UTF-8 BOM
 	if text == "" {
 		return nil, nil, errors.New(i18n.T("内容为空"))
+	}
+	// an OpenVPN client profile (the text of a .ovpn file) is one node
+	if LooksLikeOVPN(text) {
+		o, err := ParseOVPN(text)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(o.Files) > 0 {
+			return nil, nil, fmt.Errorf(i18n.T("OpenVPN 配置引用了外部文件（%s），请把它们的内容写进配置文件再导入"), strings.Join(o.Files, "、"))
+		}
+		o.Node.Name = ovpnName(o.Node)
+		return []*Node{o.Node}, nil, nil
 	}
 	if strings.HasPrefix(text, "{") {
 		if nodes, skipped, err := parseSingBoxJSON(text); err == nil && (len(nodes) > 0 || len(skipped) > 0) {
@@ -664,4 +676,41 @@ func singOutbound(text string) (*Node, bool) {
 	delete(ob, "tag")
 	delete(ob, "detour")
 	return &Node{Name: name, Outbound: ForCore(ob)}, true
+}
+
+// ovpnName names a node made from an OpenVPN profile after its (first)
+// server, until whoever imports it knows better (the name of the file).
+func ovpnName(n *Node) string {
+	host, _ := n.Outbound["server"].(string)
+	if servers, _ := n.Outbound["servers"].([]any); host == "" && len(servers) > 0 {
+		if first, ok := servers[0].(map[string]any); ok {
+			host, _ = first["server"].(string)
+		}
+	}
+	if host == "" {
+		return "OpenVPN"
+	}
+	return "OpenVPN " + host
+}
+
+// OVPNNote is what the user should know after an OpenVPN profile was
+// imported, to follow the message of the import: that it asks for a username
+// and password the file does not hold, and how many of its settings were left
+// out. "" for text that is no such profile, or one with nothing to say.
+func OVPNNote(text string) string {
+	if !LooksLikeOVPN(text) {
+		return ""
+	}
+	o, err := ParseOVPN(text)
+	if err != nil {
+		return ""
+	}
+	note := ""
+	if o.NeedsLogin {
+		note += i18n.T("。这个配置需要账号，请在节点的「编辑」里填写用户名和密码")
+	}
+	if len(o.Ignored) > 0 {
+		note += fmt.Sprintf(i18n.T("。有 %d 项设置不支持，已忽略"), len(o.Ignored))
+	}
+	return note
 }

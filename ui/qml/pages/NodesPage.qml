@@ -87,7 +87,9 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     // 0 = the list, 1 = the cards; in between while one view gives way to the other
     property real gridShown: grid ? 1 : 0
     Behavior on gridShown { NumberAnimation { duration: Motion.slow; easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.easeOut } }
-    readonly property var group: Session.groupList.find(g => g.id === Session.currentGroupId) || null
+    // (none while the nodes of every group are shown together: what belongs to one group,
+    // its order, its update, its hidden nodes, is not offered then)
+    readonly property var group: Session.allNodes ? null : Session.groupList.find(g => g.id === Session.currentGroupId) || null
     // The search: a comma (also ， ; ； |) between words means any of them, a
     // space all of them (Search.js, which the small pickers of nodes use too).
     readonly property var terms: Search.terms(query)
@@ -98,9 +100,30 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     onTermsChanged: { onlyTerm = -1; if (!AppInfo.mock) reload() }
     function shownProfiles() {
         var all = hidingDead ? Session.profiles.filter(p => !root.isDead(p)) : Session.profiles
-        if (terms.length === 0) return all
-        var use = onlyTerm >= 0 && onlyTerm < terms.length ? [terms[onlyTerm]] : terms
-        return all.filter(p => Search.matches(use, Search.hay(p)))
+        if (onlyFav) all = all.filter(p => p.favorite)
+        if (terms.length > 0) {
+            var use = onlyTerm >= 0 && onlyTerm < terms.length ? [terms[onlyTerm]] : terms
+            all = all.filter(p => Search.matches(use, Search.hay(p)))
+        }
+        return tagged(all)
+    }
+    // 只看收藏 (3.0.6): the nodes with a star alone; the button beside the search
+    property bool onlyFav: false
+    onOnlyFavChanged: if (!AppInfo.mock) reload()
+    readonly property int favCount: Session.profiles.filter(p => p.favorite).length
+    function setFavorite(ids, on) { if (ids.length) Api.setFavorite(ids, on).catch(Session.fail) }
+    // A word after a node's name: which link of the subscription it came from, where the
+    // subscription has several (a node the subscription lists no more says that instead).
+    readonly property bool manyLinks: !!(group && group.moreUrls && group.moreUrls.length > 0)
+    function tagged(list) {
+        if (Session.allNodes) {
+            // in the list of all nodes: the group each belongs to
+            var names = {}
+            Session.groupList.forEach(g => names[g.id] = Session.groupName(g))
+            return list.map(p => Object.assign({}, p, { tag: names[p.groupId] || "" }))
+        }
+        if (!manyLinks) return list
+        return list.map(p => p.gone ? p : Object.assign({}, p, { tag: I18n.tf("链接 {0}", (p.link || 0) + 1) }))
     }
     // 隐藏失效节点 (per group): the nodes whose last test failed are left out of the list. They
     // stay in the group and are tested with it, so one that gets through shows again by
@@ -227,6 +250,31 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             spacing: 2
             boundsBehavior: Flickable.StopAtBounds
             model: AppInfo.mock ? root.sampleGroups : Session.groupList
+            // 全部节点, above the groups once there are several
+            header: Item {
+                id: allEntry
+                readonly property bool active: root.view === "nodes" && Session.allNodes
+                readonly property bool shown: !AppInfo.mock && Session.groupList.length > 1
+                width: groupView.width
+                height: shown ? 40 : 0
+                visible: shown
+                Item {
+                    width: parent.width; height: 38
+                    HoverHandler { id: allHover }
+                    TapHandler { onTapped: { root.view = "nodes"; root.stopPicking(); Session.openAll() } }
+                    NextboxTint { radius: Theme.radiusSm; color: Theme.hover; shown: allHover.hovered && !allEntry.active }
+                    NextboxTint { radius: Theme.radiusSm; color: Theme.accentSoft; shown: allEntry.active }
+                    Mark { shown: allEntry.active }
+                    NextboxIcon { id: allIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "globe"; size: 16; color: allEntry.active ? Theme.accent : Theme.text2 }
+                    NextboxText {
+                        anchors { left: allIcon.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                        text: I18n.t("全部节点")
+                        color: allEntry.active ? Theme.accent : Theme.text2
+                        font.weight: allEntry.active ? Theme.semiBold : Font.Medium
+                    }
+                    NextboxText { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: allEntry.active ? Session.profiles.length : ""; color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                }
+            }
             Rectangle {
                 readonly property bool on: root.groupFrom >= 0 && root.groupTo >= 0
                 opacity: on ? 1 : 0
@@ -243,7 +291,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             delegate: Item {
                 id: group
                 required property var modelData
-                readonly property bool active: root.view === "nodes" && (AppInfo.mock ? modelData.id === 1 : modelData.id === Session.currentGroupId)
+                readonly property bool active: root.view === "nodes" && !Session.allNodes && (AppInfo.mock ? modelData.id === 1 : modelData.id === Session.currentGroupId)
                 width: groupView.width
                 height: 38
                 required property int index
@@ -422,7 +470,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     // out (a picture of it follows the pointer), the others step aside as it
     // passes, and the tinted gap is where it lands. Not while searching,
     // choosing or sorted by a column: the list is then not the group's own order.
-    readonly property bool canDrag: !root.query && !root.picked && !root.sortBy && nodes.count > 1 && root.view === "nodes"
+    readonly property bool canDrag: !root.query && !root.picked && !root.sortBy && !root.onlyFav && !!root.group && nodes.count > 1 && root.view === "nodes"
     readonly property int rowHeight: 46
     property int dragFrom: -1       // the row lifted
     property int dragAt: -1         // the row it would become
@@ -584,7 +632,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         if (AppInfo.mock) go([]); else Api.getProfiles(g.id).then(list => go(list.map(p => p.id)), function () { go([]) })
     }
     function pickFiles() {
-        var files = AppInfo.pickFiles(I18n.t("从文件导入…"), I18n.t("节点与配置") + " (*.txt *.yaml *.yml *.json *.conf)|*.txt;*.yaml;*.yml;*.json;*.conf|" + I18n.t("所有文件") + " (*.*)|*.*", true)
+        var files = AppInfo.pickFiles(I18n.t("从文件导入…"), I18n.t("节点与配置") + " (*.txt *.yaml *.yml *.json *.conf *.ovpn)|*.txt;*.yaml;*.yml;*.json;*.conf;*.ovpn|" + I18n.t("所有文件") + " (*.*)|*.*", true)
         if (files.length) Session.importFiles(files)
     }
     function updateGroup(g) {
@@ -666,7 +714,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     readonly property var speedLimits: ({ secs: Session.settings.speedTestSeconds || 10, mb: Session.settings.speedTestMb || 100 })
     // ---- sorting: by any column of the list (a click on its heading: one way, the other way,
     // then the group's own order again), or by the region, which has no column
-    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }]
+    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "favorite", label: I18n.t("收藏在前") }, { key: "speed", label: I18n.t("下载速度") }]
     // the way a column sorts first: the fastest first, everything else from low to high
     function firstDir(key) { return key === "speed" ? "desc" : "asc" }
     readonly property string sortBy: group && group.sortDir ? group.sortBy || "" : ""
@@ -694,7 +742,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     // protocols over UDP, chains and nodes reached through another one cannot be measured by a TCP handshake
     function urlOnly(p) {
         var ob = p.outbound || {}
-        return ["hysteria", "hysteria2", "tuic", "wireguard", "masque-client", "chain"].indexOf(p.type) >= 0 || (p.type === "naive" && ob.quic === true) || !!ob.nextbox_via || (ob.transport && ob.transport.type === "quic") || Session.overUDP(p.type, ob)
+        return ["hysteria", "hysteria2", "tuic", "wireguard", "masque-client", "openvpn-client", "chain"].indexOf(p.type) >= 0 || (p.type === "naive" && ob.quic === true) || !!ob.nextbox_via || (ob.transport && ob.transport.type === "quic") || Session.overUDP(p.type, ob)
     }
     function testOne(id, other) {
         if (AppInfo.mock) return
@@ -805,13 +853,13 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         items: [
             { label: I18n.t("多选节点"), icon: "check", disabled: nodes.count === 0, run: () => root.startPicking() },
             { label: I18n.t("编辑分组"), icon: "edit", disabled: !root.group || !!root.group.default, run: () => root.editGroup(root.group) },
-            { label: I18n.t("从文件导入…"), icon: "upload", run: () => root.pickFiles() },
+            { label: I18n.t("从文件导入…"), icon: "upload", disabled: !root.group, run: () => root.pickFiles() },
             { label: I18n.t("复制全部节点的链接"), icon: "link", disabled: nodes.count === 0, run: () => root.copyLinks(Session.profiles.map(p => p.id)) }
         ].concat(root.group && root.group.url && root.group.excluded && root.group.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", root.group.excluded.length), icon: "download", run: () => root.restoreExcluded(root.group) }] : []).concat([
             { separator: true },
-            { label: I18n.t("隐藏失效节点"), icon: "eye-off", checked: !!(root.group && root.group.hideDead), run: () => root.setHideDead(root.group, !root.group.hideDead) },
-            { label: I18n.t("删除重复节点"), icon: "trash", danger: true, run: () => dupDialog.ask() },
-            { label: I18n.t("删除失效节点"), icon: "trash", danger: true, run: () => deadDialog.ask(Session.currentGroupId) },
+            { label: I18n.t("隐藏失效节点"), icon: "eye-off", disabled: !root.group, checked: !!(root.group && root.group.hideDead), run: () => root.setHideDead(root.group, !root.group.hideDead) },
+            { label: I18n.t("删除重复节点"), icon: "trash", danger: true, disabled: !root.group, run: () => dupDialog.ask() },
+            { label: I18n.t("删除失效节点"), icon: "trash", danger: true, disabled: !root.group, run: () => deadDialog.ask(Session.currentGroupId) },
             { label: I18n.t("删除分组"), icon: "trash", danger: true, disabled: !root.group || !!root.group.default, run: () => root.deleteGroup(root.group) }
         ])
     }
@@ -1006,7 +1054,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 spacing: 1
                 NextboxText {
                     width: Math.min(implicitWidth, 190)
-                    text: root.picked ? I18n.tf("已选 {0} 个", nodes.checkedCount) : AppInfo.mock ? I18n.t("示例订阅") : root.group ? Session.groupName(root.group) : ""
+                    text: root.picked ? I18n.tf("已选 {0} 个", nodes.checkedCount) : AppInfo.mock ? I18n.t("示例订阅") : Session.allNodes ? I18n.t("全部节点") : root.group ? Session.groupName(root.group) : ""
                     color: root.picked ? Theme.accent : Theme.text
                     font.pixelSize: 17; font.weight: Font.Bold
                 }
@@ -1041,6 +1089,16 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         NextboxIcon { anchors.centerIn: parent; name: "close"; size: 11; color: parent.hovered ? Theme.text : Theme.text3 }
                     }
                     NextboxBadge { visible: root.query.trim() !== "" && search.width > 150; anchors { right: parent.right; rightMargin: 28; verticalCenter: parent.verticalCenter } tone: "plain"; text: I18n.t("已保存") }
+                }
+                // ---- 只看收藏: there once a node of the group has a star
+                NextboxButton {
+                    id: favButton
+                    visible: root.favCount > 0 || root.onlyFav
+                    icon: "star"
+                    textColor: root.onlyFav ? Theme.accent : Theme.text
+                    Accessible.name: I18n.t("只看收藏")
+                    Accessible.description: root.onlyFav ? I18n.t("正在只看收藏的节点，再点一次看全部") : ""
+                    onClicked: root.onlyFav = !root.onlyFav
                 }
                 // ---- order: the list is sorted by its headings; the cards have none, so they keep
                 // a button for it (its menu: by what, and the other way round)
@@ -1346,6 +1404,9 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 required property string route
                 required property string host
                 required property string risk
+                required property bool favorite
+                required property bool gone
+                required property string tag
                 readonly property bool on: selected && Session.selectedPolicy === 0
                 width: list.width
                 height: root.rowHeight
@@ -1415,16 +1476,28 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         // (its texts are cut to the room they have: nothing to clip unless the column is narrower than the flag)
                         clip: width < flag.width + 8
                         NextboxFlag { id: flag; anchors.verticalCenter: parent.verticalCenter; code: row.country; size: 16 }
+                        // the user's star
+                        NextboxIcon { id: rowStar; visible: row.favorite; anchors.verticalCenter: parent.verticalCenter; name: "star"; size: 13; color: Theme.mid; fill: Theme.mid; Accessible.role: Accessible.StaticText; Accessible.name: I18n.t("已收藏") }
                         NextboxText {
                             id: rowName
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, parent.width - flag.width - 8 - (used.visible ? used.implicitWidth + 8 : 0) - (nameRisk.visible ? nameRisk.width + 8 : 0))
+                            width: Math.min(implicitWidth, parent.width - flag.width - 8 - (rowStar.visible ? rowStar.width + 8 : 0) - (rowTag.visible ? rowTag.width + 8 : 0) - (used.visible ? used.implicitWidth + 8 : 0) - (nameRisk.visible ? nameRisk.width + 8 : 0))
                             text: row.name
                             color: row.on ? Theme.accent : Theme.text
                             Behavior on color { enabled: row.live; ColorAnimation { duration: Motion.fast } }
                             font.weight: Font.Bold
                             // (cut short, the whole of it shows while the pointer rests on it: one tip for the list)
                             HoverHandler { onHoveredChanged: listTip.rest(rowName, hovered) }
+                        }
+                        // the subscription lists it no more, or which of its links it came from
+                        // (a node that is gone always says so, its name giving way; the link or the group only where the whole name still fits)
+                        NextboxBadge {
+                            id: rowTag
+                            readonly property real before: flag.width + 8 + (rowStar.visible ? rowStar.width + 8 : 0)
+                            visible: row.gone || (row.tag !== "" && before + rowName.implicitWidth + 8 + implicitWidth <= parent.width)
+                            anchors.verticalCenter: parent.verticalCenter
+                            tone: row.gone ? "mid" : "plain"
+                            text: row.gone ? I18n.t("已不在订阅中") : row.tag
                         }
                         RiskMark { id: nameRisk; visible: main.off("trans") && row.risk !== "" && root.showRisk; anchors.verticalCenter: parent.verticalCenter; risk: row.risk; tip: riskTip }
                         NextboxText { id: used; visible: row.traffic > 0 && main.nameW >= 240; anchors.verticalCenter: parent.verticalCenter; text: Format.bytes(row.traffic); color: Theme.text3; font.pixelSize: Theme.fsFaint }
@@ -1610,6 +1683,9 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 required property string route
                 required property string host
                 required property string risk
+                required property bool favorite
+                required property bool gone
+                required property string tag
                 readonly property bool on: selected && Session.selectedPolicy === 0
                 width: cards.cellWidth
                 height: cards.cellHeight
@@ -1672,10 +1748,11 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                     }
                     NextboxText {
                         id: cellName
-                        x: 40; y: 10; width: parent.width - 52 - (cellRisk.visible ? 18 : 0); text: cell.name; color: cell.on ? Theme.accent : Theme.text; font.weight: Font.Bold; Behavior on color { enabled: cell.live; ColorAnimation { duration: Motion.fast } }
+                        x: 40; y: 10; width: parent.width - 52 - (cellRisk.visible ? 18 : 0) - (cellStar.visible ? 18 : 0); text: cell.name; color: cell.on ? Theme.accent : Theme.text; font.weight: Font.Bold; Behavior on color { enabled: cell.live; ColorAnimation { duration: Motion.fast } }
                         HoverHandler { onHoveredChanged: cardTip.rest(cellName, hovered) }
                     }
                     RiskMark { id: cellRisk; visible: cell.risk !== "" && root.showRisk; x: parent.width - width - 10; y: 12; risk: cell.risk; tip: riskTip }
+                    NextboxIcon { id: cellStar; visible: cell.favorite; x: parent.width - width - 10 - (cellRisk.visible ? 18 : 0); y: 13; name: "star"; size: 13; color: Theme.mid; fill: Theme.mid; Accessible.role: Accessible.StaticText; Accessible.name: I18n.t("已收藏") }
                     Row {
                         x: 12; y: 34; width: parent.width - 24; height: 20
                         spacing: 6
@@ -1788,6 +1865,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         property string name
         property int special: 0
         property string host
+        // has the star (asked when the menu opens)
+        readonly property bool fav: { rev; var f = Session.profiles.find(x => x.id === id); return !!(f && f.favorite) }
         // its services were checked before: the menu opens the results
         property int rev: 0
         readonly property bool checked: { rev; var p = Session.profiles.find(x => x.id === id); return !!(p && p.unlockAt) }
@@ -1796,6 +1875,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             { title: true, label: I18n.tf("选中的 {0} 个节点", nodes.checkedCount) },
             { label: I18n.t("测延迟"), icon: "zap", disabled: root.testing, run: () => Session.testNodes(root.chosen(), false) },
             { label: I18n.t("测下载速度"), icon: "download", disabled: root.testing, run: () => root.testSpeed(root.speedTestable(root.chosenProfiles())) },
+            { label: I18n.t("收藏"), icon: "star", run: () => root.setFavorite(root.chosen(), true) },
+            { label: I18n.t("取消收藏"), icon: "star", disabled: !root.chosenProfiles().some(p => p.favorite), run: () => root.setFavorite(root.chosen(), false) },
             { label: I18n.t("复制分享链接"), icon: "link", run: () => root.copyLinks(root.chosen()) },
             { label: I18n.t("出站网卡"), icon: "ethernet", run: () => nicDialog.ask(root.chosen()) },
             { label: I18n.t("组成链式代理"), icon: "route", disabled: nodes.checkedCount < 2, run: () => { chainEditor.create(root.chosen()); root.stopPicking() } },
@@ -1806,6 +1887,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             // 3.0.5: what a double click does, for those who do not know of it
             { label: Session.running ? I18n.t("切换") : I18n.t("连接"), icon: "power", accent: true, disabled: nodeMenu.special === 2 || (Session.running && nodeMenu.id === Session.selectedNode && Session.selectedPolicy === 0) || Session.busy, run: () => { if (Session.running) root.selectRow(nodeMenu.id, nodeMenu.special, nodeMenu.name); else root.selectAndConnect(nodeMenu.id, nodeMenu.special, nodeMenu.name) } },
             { label: I18n.t("使用这个节点"), icon: "check", disabled: nodeMenu.id === Session.selectedNode && Session.selectedPolicy === 0, run: () => root.selectRow(nodeMenu.id, nodeMenu.special, nodeMenu.name) },
+            { label: nodeMenu.fav ? I18n.t("取消收藏") : I18n.t("收藏"), icon: "star", disabled: nodeMenu.special === 2, run: () => root.setFavorite([nodeMenu.id], !nodeMenu.fav) },
             { label: I18n.t("测延迟"), icon: "zap", disabled: root.testing, run: () => root.testOne(nodeMenu.id, false) },
             { label: I18n.t("测下载速度"), icon: "download", disabled: root.testing, run: () => root.testSpeed([nodeMenu.id]) },
             { label: nodeMenu.checked ? I18n.t("解锁结果…") : I18n.t("检测解锁"), icon: "globe", disabled: Session.unlockRunning && !nodeMenu.checked, run: () => { if (nodeMenu.checked) unlockDialog.show(nodeMenu.id); else unlockDialog.check(nodeMenu.id) } },
@@ -2009,7 +2091,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     }
     NodeEditor { id: nodeEditor }
     ChainEditor { id: chainEditor }
-    SubscriptionDialog { id: subSettings }
+    SubscriptionDialog { id: subSettings; onRelinked: g => root.updateGroup(g) }
     NextboxDialog {
         id: confirm
         property var action: null
