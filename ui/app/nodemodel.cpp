@@ -132,6 +132,8 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
         {"shadowsocks", "Shadowsocks"}, {"vmess", "VMess"}, {"vless", "VLESS"}, {"trojan", "Trojan"}, {"hysteria2", "Hysteria2"},
         {"hysteria", "Hysteria"}, {"tuic", "TUIC"}, {"anytls", "AnyTLS"}, {"socks", "SOCKS"}, {"http", "HTTP"},
         {"wireguard", "WireGuard"}, {"ssh", "SSH"}, {"shadowtls", "ShadowTLS"}, {"naive", "NaiveProxy"}, {"chain", QStringLiteral("链式")},
+        {"snell", "Snell"}, {"mieru", "Mieru"}, {"juicity", "Juicity"}, {"trusttunnel", "TrustTunnel"},
+        {"masque-client", "MASQUE"}, {"openvpn-client", "OpenVPN"},
     };
     // rows stay ticked across a reload (a test result, a new order)
     QSet<qint64> ticked;
@@ -167,11 +169,18 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
         node.favorite = p.value("favorite").toBool();
         node.gone = p.value("gone").toBool();
         node.tag = p.value("tag").toString(); // (worked out by the page)
-        const QString host = ob.value("server").toString();
-        if (!host.isEmpty()) {
-            const QString port = ob.value("server_port").toString();
-            node.server = (host.contains(u':') ? u'[' + host + u']' : host) + (port.isEmpty() ? QString() : u':' + port);
+        QString host = ob.value("server").toString();
+        QString port = ob.value("server_port").toString();
+        // an OpenVPN node made from a profile with several servers has them in a list: the first one is shown
+        const QVariantList more = ob.value("servers").toList();
+        if (host.isEmpty() && !more.isEmpty()) {
+            const QVariantMap first = more.first().toMap();
+            host = first.value("server").toString();
+            port = first.value("server_port").toString();
+            node.host = host;
         }
+        if (!host.isEmpty())
+            node.server = (host.contains(u':') ? u'[' + host + u']' : host) + (port.isEmpty() ? QString() : u':' + port);
         if (node.id == qint64(selectedId))
             m_selected = int(m_nodes.size());
         if (ticked.contains(node.id)) {

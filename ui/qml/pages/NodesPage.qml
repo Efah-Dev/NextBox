@@ -637,7 +637,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     }
     function updateGroup(g) {
         Session.notice(I18n.t("正在更新订阅「") + Session.groupName(g) + "」…", "info")
-        Session.tracked(Api.updateSubscription(g.id)).then(m => Session.notice(m, "success"), Session.fail)
+        // (not a tick when one of its links could not be read: its row says so)
+        Session.tracked(Api.updateSubscription(g.id)).then(m => Session.notice(m, (Session.groupList.find(x => x.id === g.id) || {}).updateError ? "info" : "success"), Session.fail)
     }
 
     // (the nodes and the policy groups give way to each other: the one goes, then the other comes)
@@ -714,7 +715,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     readonly property var speedLimits: ({ secs: Session.settings.speedTestSeconds || 10, mb: Session.settings.speedTestMb || 100 })
     // ---- sorting: by any column of the list (a click on its heading: one way, the other way,
     // then the group's own order again), or by the region, which has no column
-    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "favorite", label: I18n.t("收藏在前") }, { key: "speed", label: I18n.t("下载速度") }]
+    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }, { key: "favorite", label: I18n.t("收藏在前") }]
     // the way a column sorts first: the fastest first, everything else from low to high
     function firstDir(key) { return key === "speed" ? "desc" : "asc" }
     readonly property string sortBy: group && group.sortDir ? group.sortBy || "" : ""

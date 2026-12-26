@@ -302,11 +302,12 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 	// how many nodes there were of each way to connect, to count what came
 	// and what went (kept duplicates count one each)
 	before := map[string]int{}
-	hadNodes := false
+	had := 0
 	for _, p := range a.store.Profiles(groupID) {
 		before[store.DupKey(&p)]++
-		hadNodes = true
+		had++
 	}
+	hadNodes := had > 0
 	if err := a.store.ReplaceGroupProfilesExcept(groupID, profiles, true, failed); err != nil {
 		return "", err
 	}
@@ -319,11 +320,12 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 			before[k]--
 		}
 	}
-	removed := 0
-	for _, n := range before {
-		removed += n
-	}
-	go a.locateServers(idsOf(a.store.Profiles(groupID)), false)
+	// what went: not the nodes the update left in place though it did not
+	// bring them (favourites, nodes that still work, those of a link that
+	// could not be read), so by the count of what is there now
+	now := a.store.Profiles(groupID)
+	removed := max(0, had+added-len(now))
+	go a.locateServers(idsOf(now), false)
 	g, _ := a.store.Group(groupID)
 	g.UpdatedAt = time.Now().Unix()
 	// a name nobody typed follows what the server calls the subscription
@@ -349,7 +351,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 		g.UpdateError = fmt.Sprintf(i18n.T("%d 条链接读取失败"), len(failed))
 	}
 	a.store.UpdateGroup(g)
-	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(profiles))
+	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(now))
 	if len(failed) > 0 {
 		msg += "，" + g.UpdateError
 	}
