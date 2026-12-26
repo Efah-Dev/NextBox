@@ -106,6 +106,9 @@ type Env interface {
 	Network() string
 	// Snapshot is what every task of the core is doing right now.
 	Snapshot(ctx context.Context) (string, error)
+	// Reset makes the running core drop every connection it has, also the
+	// ones it keeps open to its node: what is asked next opens new ones.
+	Reset(ctx context.Context) error
 	// Redact removes what is private (servers, passwords) from text.
 	Redact(text string) string
 	// Say writes a line to the app's log.
@@ -193,7 +196,8 @@ type Record struct {
 	Checks   []Check  `json:"checks"`
 	Notes    []Note   `json:"notes"`
 	Logs     []string `json:"logs"`
-	Snapshot bool     `json:"snapshot"` // the core's tasks at that time are kept beside the record
+	Snapshot bool     `json:"snapshot"`        // the core's tasks at that time are kept beside the record
+	Reset    bool     `json:"reset,omitempty"` // the core was told to drop its connections (VerdictStuck)
 	EndedBy  string   `json:"endedBy,omitempty"`
 }
 
@@ -711,10 +715,28 @@ func (m *Monitor) runChecks(rec *Record, done chan struct{}) {
 			snap = true
 		}
 	}
+	// The core holds connections that go nowhere while a new one to the node
+	// works (one shared connection gone dead carries every request with
+	// it): it is told to drop them all, so that what is asked next opens new
+	// ones. After the snapshot, which shows them as they were stuck.
+	reset := false
+	if v == VerdictStuck {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := m.env.Reset(ctx)
+		cancel()
+		if reset = err == nil; reset {
+			m.say(i18n.T("已重置内核的连接"))
+		} else {
+			m.say(i18n.T("重置内核的连接失败：") + m.env.Redact(short(err.Error())))
+		}
+	}
 	m.mu.Lock()
 	rec.Checks = kept
 	rec.Verdict, rec.Label, rec.Text = v, VerdictName(v), Explain(v, res, snap)
-	rec.Snapshot = snap
+	if reset {
+		rec.Text = ExplainReset(snap)
+	}
+	rec.Snapshot, rec.Reset = snap, reset
 	showing := m.cur == rec || m.card == rec
 	ended := rec.End != 0
 	m.mu.Unlock()
@@ -941,6 +963,15 @@ func Verdict(checks []Check) string {
 		return VerdictStuck
 	}
 	return VerdictUnknown
+}
+
+// ExplainReset is Explain for a stuck core whose connections were dropped.
+func ExplainReset(snapshot bool) string {
+	text := i18n.T("新开一条到这个节点的连接是通的，运行中的内核却走不通：内核里的连接卡住了。已自动重置连接。")
+	if snapshot {
+		text += i18n.T("已经存下内核当时的运行快照。")
+	}
+	return text
 }
 
 // VerdictName is the verdict in a few words.

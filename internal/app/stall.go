@@ -41,6 +41,16 @@ func (a *App) startStallMonitor(s store.Settings) {
 // stallEnv is the App as the monitor sees it.
 type stallEnv struct{ a *App }
 
+// Reset: the core closes every connection and forgets the ones it kept open
+// to its nodes (the Clash API's "close all", which also resets the network).
+func (e stallEnv) Reset(ctx context.Context) error {
+	api, err := e.a.currentAPI()
+	if err != nil {
+		return err
+	}
+	return api.CloseConnection(ctx, "")
+}
+
 func (e stallEnv) Conns(ctx context.Context) ([]stall.Conn, error) {
 	api, err := e.a.currentAPI()
 	if err != nil {

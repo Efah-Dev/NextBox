@@ -1935,5 +1935,8 @@
   "OpenVPN 配置引用了外部文件（%s），请把它们的内容写进配置文件再导入": "The OpenVPN profile refers to files (%s); put their contents into the profile, then import it",
   "。这个配置需要账号，请在节点的「编辑」里填写用户名和密码": ". This profile needs a login: enter the username and password in the node’s editor",
   "。有 %d 项设置不支持，已忽略": ". %d of its settings are not supported and were left out",
-  "连接着的时候不能单独测试 OpenVPN 节点，断开后再测": "An OpenVPN node cannot be tested by itself while connected; disconnect first"
+  "连接着的时候不能单独测试 OpenVPN 节点，断开后再测": "An OpenVPN node cannot be tested by itself while connected; disconnect first",
+  "已重置内核的连接": "The core's connections were reset",
+  "重置内核的连接失败：": "Could not reset the core's connections: ",
+  "新开一条到这个节点的连接是通的，运行中的内核却走不通：内核里的连接卡住了。已自动重置连接。": "A new connection to this node works, yet the running core cannot get through: a connection inside the core was stuck. The connections were reset automatically."
 }

@@ -20,6 +20,10 @@ type fakeEnv struct {
 	states  []State
 	said    []string
 	asked   []string
+	// Reset: how often it was asked, what it then does (the mutex is held), what it answers
+	resets   int
+	onReset  func()
+	resetErr error
 }
 
 func (e *fakeEnv) Conns(context.Context) ([]Conn, error) {
@@ -47,6 +51,15 @@ func (e *fakeEnv) Info() Info {
 func (e *fakeEnv) Network() string { e.mu.Lock(); defer e.mu.Unlock(); return e.network }
 func (e *fakeEnv) Snapshot(context.Context) (string, error) {
 	return "goroutine 1 [select]:\nmain.main()", nil
+}
+func (e *fakeEnv) Reset(context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.resets++
+	if e.onReset != nil {
+		e.onReset()
+	}
+	return e.resetErr
 }
 func (e *fakeEnv) Redact(s string) string { return strings.ReplaceAll(s, "203.0.113.7", "<server-1>") }
 func (e *fakeEnv) Say(line string)        { e.mu.Lock(); e.said = append(e.said, line); e.mu.Unlock() }
@@ -198,6 +211,69 @@ func TestNodeStall(t *testing.T) {
 // A node that cannot be reached at all: the core gives every connection up
 // after five seconds, so none of them ever grows old, and others take their
 // place.
+// The node answers a connection of its own, the running core gets nowhere:
+// its connections are stuck (one shared connection gone dead, the record of
+// 2026-12-26). The core is told to drop them, once, and the next probe
+// through it works again.
+func TestStuckCoreIsReset(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() {
+		r.env.fail[CheckPath] = true
+		r.env.onReset = func() { r.env.fail[CheckPath] = false } // new connections work
+	})
+	r.run(40)
+	r.checks()
+	if r.env.resets != 1 {
+		t.Fatalf("the core was told to drop its connections %d times; said: %v", r.env.resets, r.env.said)
+	}
+	r.run(6)
+	s := r.m.State()
+	if s.Now != nil || s.Last == nil {
+		t.Fatalf("no recovery after the reset: %+v; said: %v", s, r.env.said)
+	}
+	r.flowing(40)
+	rec, err := r.m.Store().Load(s.Last.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Verdict != VerdictStuck || !rec.Reset || !rec.Snapshot || rec.Text != ExplainReset(true) {
+		t.Errorf("record: verdict %q, reset %v, snapshot %v, text %q", rec.Verdict, rec.Reset, rec.Snapshot, rec.Text)
+	}
+	if _, body := Report(rec, false); !strings.Contains(body, "已自动重置连接") {
+		t.Errorf("the report does not say that the connections were dropped:\n%s", body)
+	}
+}
+
+// A node that does not answer is no reason to drop anything; and a reset
+// that fails leaves the record with the old advice.
+func TestResetOnlyWhenStuck(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath], r.env.fail[CheckNode] = true, true })
+	r.run(40)
+	r.checks()
+	if r.env.resets != 0 {
+		t.Fatalf("a dead node made the core drop its connections")
+	}
+
+	r = newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath] = true; r.env.resetErr = errors.New("the core did not answer") })
+	r.run(40)
+	r.checks()
+	now := r.m.State().Now
+	if now == nil || now.Verdict != VerdictStuck || r.env.resets != 1 {
+		t.Fatalf("state %+v, resets %d", now, r.env.resets)
+	}
+	if now.Text != Explain(VerdictStuck, nil, true) {
+		t.Errorf("text after a failed reset: %q", now.Text)
+	}
+}
+
 func TestNodeGoneConnectionsChurn(t *testing.T) {
 	r := newRig(t)
 	r.flowing(30)
