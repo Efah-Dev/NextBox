@@ -900,5 +900,6 @@
  "保留仍可用的节点": "Keep nodes that still work",
  "订阅里没有、但上次测试通过的节点留下": "Nodes the subscription no longer lists stay while their last test passed",
  "订阅里没有的节点会删除": "Nodes the subscription no longer lists are removed",
- "全部节点": "All nodes"
+ "全部节点": "All nodes",
+ "合并连接": "Share one connection"
 }

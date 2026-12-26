@@ -56,6 +56,27 @@ func Explain(msg string) Told {
 // of fault when it is one of those everybody meets ("连接超时", "服务器返回
 // 403"), else what failed, else the first sentence of the message (what
 // follows it is detail: the beginning of a web page that was no subscription).
+// counted are the texts with a number in them that are kept beside a
+// subscription (Local reads the number and writes them anew).
+var counted = []string{"%d 条链接读取失败"}
+
+// Local puts a reason that was kept earlier (Short's answer, stored with a
+// subscription) into the language the app speaks now.
+func Local(text string) string {
+	if text == "" {
+		return text
+	}
+	for _, key := range counted {
+		for _, form := range []string{key, i18n.English(key)} {
+			var n int
+			if _, err := fmt.Sscanf(text, form, &n); err == nil && fmt.Sprintf(form, n) == text {
+				return fmt.Sprintf(i18n.T(key), n)
+			}
+		}
+	}
+	return i18n.Local(text)
+}
+
 func Short(msg string) string {
 	msg = strings.TrimSpace(msg)
 	if i := strings.IndexByte(msg, '\n'); i >= 0 {

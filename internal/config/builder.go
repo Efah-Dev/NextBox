@@ -974,6 +974,15 @@ func withTag(outbound map[string]any, tag string) map[string]any {
 	}
 	ob["tag"] = tag
 	sharedPing(ob)
+	// An OpenVPN node connects when something is sent through it, not when
+	// the core starts: as a member of a group it would log in (or fail to,
+	// with no account filled in) without ever being used, and as the node in
+	// use its first request waits for the tunnel instead of being refused.
+	if ob["type"] == "openvpn-client" {
+		if _, ok := ob["on_demand"]; !ok {
+			ob["on_demand"] = true
+		}
+	}
 	return keepAlive(ob)
 }
 

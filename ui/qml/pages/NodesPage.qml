@@ -1496,7 +1496,9 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         NextboxBadge {
                             id: rowTag
                             readonly property real before: flag.width + 8 + (rowStar.visible ? rowStar.width + 8 : 0)
-                            visible: row.gone || (row.tag !== "" && before + rowName.implicitWidth + 8 + implicitWidth <= parent.width)
+                            // (which link: few rows have it and it is short, so the name gives way to it as to 已不在订阅中;
+                            // the group, in 全部节点, is on every row and shows only where the whole name still fits)
+                            visible: row.gone || (row.tag !== "" && (!Session.allNodes || before + rowName.implicitWidth + 8 + implicitWidth <= parent.width))
                             anchors.verticalCenter: parent.verticalCenter
                             tone: row.gone ? "mid" : "plain"
                             text: row.gone ? I18n.t("已不在订阅中") : row.tag

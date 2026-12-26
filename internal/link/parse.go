@@ -32,6 +32,13 @@ func unsupported() error { return errors.New(i18n.T("不支持的链接格式"))
 
 // Parse parses a single share link.
 func Parse(raw string) (*Node, error) {
+	// a node written as a line of sing-box configuration (how a node without
+	// a share link format is exported: an OpenVPN profile)
+	if line := strings.TrimSpace(raw); strings.HasPrefix(line, "{") {
+		if nodes, _, err := parseSingBoxJSON(line); err == nil && len(nodes) == 1 {
+			return nodes[0], nil
+		}
+	}
 	raw = cleanHost(strings.TrimSpace(raw))
 	scheme, _, ok := strings.Cut(raw, "://")
 	if !ok {

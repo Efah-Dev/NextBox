@@ -106,9 +106,11 @@ type Env interface {
 	Network() string
 	// Snapshot is what every task of the core is doing right now.
 	Snapshot(ctx context.Context) (string, error)
-	// Reset makes the running core drop every connection it has, also the
-	// ones it keeps open to its node: what is asked next opens new ones.
-	Reset(ctx context.Context) error
+	// Reset makes the running core drop the connections that go through a
+	// node, also the ones it keeps open to the node itself: what is asked
+	// next opens new ones. With all, the direct connections go as well (the
+	// second try; an app that cannot tell them apart drops all both times).
+	Reset(ctx context.Context, all bool) error
 	// Redact removes what is private (servers, passwords) from text.
 	Redact(text string) string
 	// Say writes a line to the app's log.
@@ -274,13 +276,18 @@ type Monitor struct {
 	quietFor   time.Duration // how long the next answered probe keeps it quiet
 	silent     int
 	fails      int
-	firstFail  time.Time
-	lastProbe  time.Time
-	declared   bool
-	tailUntil  time.Time
-	samples    []Probe
-	netKey     string
-	checksDone chan struct{}
+	// what was done about a stuck core (under mu): 0 nothing, 1 the
+	// connections through the node were dropped, 2 all of them; and the
+	// probes that failed since the first
+	resetStage      int
+	failsAfterReset int
+	firstFail       time.Time
+	lastProbe       time.Time
+	declared        bool
+	tailUntil       time.Time
+	samples         []Probe
+	netKey          string
+	checksDone      chan struct{}
 }
 
 // New makes a monitor that keeps its records in dir.
@@ -641,6 +648,25 @@ func (m *Monitor) probe(now time.Time) {
 	if m.firstFail.IsZero() {
 		m.firstFail = now
 	}
+	// the connections through the node were dropped and it is still stuck:
+	// once, everything is dropped
+	m.mu.Lock()
+	again := false
+	if m.resetStage == 1 {
+		if m.failsAfterReset++; m.failsAfterReset >= 2 {
+			m.resetStage, again = 2, true
+		}
+	}
+	m.mu.Unlock()
+	if again {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := m.env.Reset(ctx, true); err == nil {
+				m.say(i18n.T("仍然不通，已重置全部连接"))
+			}
+		}()
+	}
 	m.say(fmt.Sprintf(i18n.T("探测 #%d 失败：%s"), m.fails, m.env.Redact(short(err.Error()))))
 	if !m.declared && m.fails >= m.tune.Fails {
 		m.declare(now)
@@ -650,6 +676,9 @@ func (m *Monitor) probe(now time.Time) {
 // declare makes the suspicion a stall: the app is told, the checks start.
 func (m *Monitor) declare(now time.Time) {
 	m.declared = true
+	m.mu.Lock()
+	m.resetStage, m.failsAfterReset = 0, 0
+	m.mu.Unlock()
 	m.quietFor = m.tune.Quiet
 	start := m.firstFail
 	if !m.suspectAt.IsZero() && m.suspectAt.Before(start) {
@@ -722,7 +751,7 @@ func (m *Monitor) runChecks(rec *Record, done chan struct{}) {
 	reset := false
 	if v == VerdictStuck {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		err := m.env.Reset(ctx)
+		err := m.env.Reset(ctx, false)
 		cancel()
 		if reset = err == nil; reset {
 			m.say(i18n.T("已重置内核的连接"))
@@ -731,6 +760,9 @@ func (m *Monitor) runChecks(rec *Record, done chan struct{}) {
 		}
 	}
 	m.mu.Lock()
+	if reset {
+		m.resetStage, m.failsAfterReset = 1, 0 // (probe: everything is dropped when this was not enough)
+	}
 	rec.Checks = kept
 	rec.Verdict, rec.Label, rec.Text = v, VerdictName(v), Explain(v, res, snap)
 	if reset {

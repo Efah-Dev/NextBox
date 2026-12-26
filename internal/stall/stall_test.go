@@ -21,9 +21,11 @@ type fakeEnv struct {
 	said    []string
 	asked   []string
 	// Reset: how often it was asked, what it then does (the mutex is held), what it answers
-	resets   int
-	onReset  func()
-	resetErr error
+	resets     int
+	onReset    func()
+	resetErr   error
+	resetAlls  int // the second try: everything
+	onResetAll func()
 }
 
 func (e *fakeEnv) Conns(context.Context) ([]Conn, error) {
@@ -52,9 +54,16 @@ func (e *fakeEnv) Network() string { e.mu.Lock(); defer e.mu.Unlock(); return e.
 func (e *fakeEnv) Snapshot(context.Context) (string, error) {
 	return "goroutine 1 [select]:\nmain.main()", nil
 }
-func (e *fakeEnv) Reset(context.Context) error {
+func (e *fakeEnv) Reset(_ context.Context, all bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if all {
+		e.resetAlls++
+		if e.onResetAll != nil {
+			e.onResetAll()
+		}
+		return nil
+	}
 	e.resets++
 	if e.onReset != nil {
 		e.onReset()
@@ -225,8 +234,8 @@ func TestStuckCoreIsReset(t *testing.T) {
 	})
 	r.run(40)
 	r.checks()
-	if r.env.resets != 1 {
-		t.Fatalf("the core was told to drop its connections %d times; said: %v", r.env.resets, r.env.said)
+	if r.env.resets != 1 || r.env.resetAlls != 0 {
+		t.Fatalf("the core was told to drop its connections %d times, all of them %d times; said: %v", r.env.resets, r.env.resetAlls, r.env.said)
 	}
 	r.run(6)
 	s := r.m.State()
@@ -243,6 +252,35 @@ func TestStuckCoreIsReset(t *testing.T) {
 	}
 	if _, body := Report(rec, false); !strings.Contains(body, "已自动重置连接") {
 		t.Errorf("the report does not say that the connections were dropped:\n%s", body)
+	}
+}
+
+// Dropping the connections through the node was not enough (a session the
+// node's client keeps to itself): after two more probes everything is
+// dropped, once.
+func TestStuckCoreSecondReset(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() {
+		r.env.fail[CheckPath] = true
+		r.env.onResetAll = func() { r.env.fail[CheckPath] = false }
+	})
+	r.run(40)
+	r.checks()
+	deadline := time.Now().Add(3 * time.Second)
+	for r.m.State().Now != nil && time.Now().Before(deadline) {
+		r.run(3)
+		time.Sleep(20 * time.Millisecond) // (the second reset runs beside the ticks)
+	}
+	r.env.mu.Lock()
+	first, second := r.env.resets, r.env.resetAlls
+	r.env.mu.Unlock()
+	if first != 1 || second != 1 {
+		t.Fatalf("resets: %d of the node's connections, %d of all; said: %v", first, second, r.env.said)
+	}
+	if s := r.m.State(); s.Now != nil || s.Last == nil {
+		t.Fatalf("no recovery after the second reset: %+v", s)
 	}
 }
 

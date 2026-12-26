@@ -109,7 +109,10 @@ NextboxDialog {
             { key: "username", label: I18n.t("用户名") },
             { key: "password", label: I18n.t("密码") }
         ],
-        http: [{ key: "username", label: I18n.t("用户名") }, { key: "password", label: I18n.t("密码") }]
+        // 合并连接 (over TLS, HTTP/2): every connection goes through one connection to the node; off is
+        // "version": 1, a connection each (a switch that is on when its key is not the value `off`)
+        http: [{ key: "username", label: I18n.t("用户名") }, { key: "password", label: I18n.t("密码") },
+               { key: "version", label: I18n.t("合并连接"), kind: "switch", off: 1, when: "tls.enabled" }]
     })
     readonly property var tlsFields: [
         { key: "tls.enabled", label: I18n.t("启用 TLS"), kind: "switch" },
@@ -210,7 +213,7 @@ NextboxDialog {
         var v = raw
         if (f.kind === "number") v = raw === "" ? "" : Number(raw)
         else if (f.kind === "list") v = String(raw).split(",").map(s => s.trim()).filter(s => s)
-        else if (f.kind === "switch") v = raw ? true : ""
+        else if (f.kind === "switch") v = f.off !== undefined ? (raw ? "" : f.off) : (raw ? true : "")
         else if (f.kind === "headers") {
             var h = {}
             String(raw).split(/\r?\n/).forEach(function (line) { var i = line.indexOf(":"); if (i > 0 && line.slice(0, i).trim()) h[line.slice(0, i).trim()] = line.slice(i + 1).trim() })
@@ -368,7 +371,7 @@ NextboxDialog {
                                 visible: field.kind === "switch"
                                 height: Theme.control + 17
                                 spacing: 8
-                                NextboxSwitch { anchors.bottom: parent.bottom; anchors.bottomMargin: 4; checked: { root.rev; return !!root.get(field.modelData.key) } Accessible.name: field.modelData.label; onToggled: on => root.put(field.modelData, on) }
+                                NextboxSwitch { anchors.bottom: parent.bottom; anchors.bottomMargin: 4; checked: { root.rev; return field.modelData.off !== undefined ? root.get(field.modelData.key) != field.modelData.off : !!root.get(field.modelData.key) } Accessible.name: field.modelData.label; onToggled: on => root.put(field.modelData, on) }
                                 NextboxText { anchors.bottom: parent.bottom; anchors.bottomMargin: 9; text: field.modelData.label }
                             }
                             NextboxTextArea {
@@ -418,7 +421,7 @@ NextboxDialog {
         }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("这里是 sing-box 出站对象（不含 tag），可使用 sing-box 支持的任何字段。") }
     }
-    NextboxText { visible: !!root.profile && Session.groupList.some(g => g.id === root.profile.groupId && !!g.url); width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("订阅里的节点在下次更新订阅时会被订阅的内容覆盖。") }
+    NextboxText { visible: !!root.profile && !root.profile.own && Session.groupList.some(g => g.id === root.profile.groupId && !!g.url); width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("订阅里的节点在下次更新订阅时会被订阅的内容覆盖。") }
 
     onConfirmed: {
         if (mode === "json" && !fromJSON()) return

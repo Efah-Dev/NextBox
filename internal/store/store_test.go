@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,8 +16,10 @@ func open(t *testing.T, dir string) *Store {
 	return s
 }
 
+// node is a node of that name on a server of its own (two nodes of one server
+// are one node under two names to an update, see TestRenamedNodeKeepsItsPlace).
 func node(name string) Profile {
-	return Profile{Name: name, Type: "socks", Outbound: map[string]any{"type": "socks", "server": "example.com", "server_port": 1080}}
+	return Profile{Name: name, Type: "socks", Outbound: map[string]any{"type": "socks", "server": fmt.Sprintf("%x.example.com", name), "server_port": 1080}}
 }
 
 func TestDefaultGroup(t *testing.T) {
@@ -86,7 +89,7 @@ func TestPersistence(t *testing.T) {
 		t.Errorf("selection lost: selected %d, group %d", r.SelectedID(), r.CurrentGroupID())
 	}
 	p, ok := r.Profile(added[0].ID)
-	if !ok || p.Latency != 42 || p.Upload != 10 || p.Download != 20 || p.Server() != "example.com:1080" {
+	if !ok || p.Latency != 42 || p.Upload != 10 || p.Download != 20 || p.Server() != "61.example.com:1080" {
 		t.Errorf("profile after reload: %+v (found %v)", p, ok)
 	}
 	if got := r.Settings(); got.MixedPort != 1234 || got.RouteMode != "global" {

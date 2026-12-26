@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"nextbox/internal/errtext"
 	"nextbox/internal/i18n"
 	"os"
 	"path/filepath"
@@ -216,7 +217,7 @@ func (s *Store) Groups() []Group {
 	defer s.mu.RUnlock()
 	out := make([]Group, 0, len(s.data.Groups))
 	for _, g := range s.data.Groups {
-		out = append(out, *g)
+		out = append(out, localGroup(*g))
 	}
 	return out
 }
@@ -225,9 +226,26 @@ func (s *Store) Group(id int64) (Group, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if g := s.groupLocked(id); g != nil {
-		return *g, true
+		return localGroup(*g), true
 	}
 	return Group{}, false
+}
+
+// localGroup puts the reasons a group keeps of its last update into the
+// language the app speaks now: they were written in the one it spoke then.
+func localGroup(g Group) Group {
+	g.UpdateError = errtext.Local(g.UpdateError)
+	for i := range g.LinkState {
+		if g.LinkState[i].Error != "" {
+			states := append([]LinkState(nil), g.LinkState...)
+			for j := range states {
+				states[j].Error = errtext.Local(states[j].Error)
+			}
+			g.LinkState = states
+			break
+		}
+	}
+	return g
 }
 
 func (s *Store) AddGroup(g Group) (Group, error) {
@@ -536,6 +554,32 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 			}
 			for _, prev := range old[k] {
 				if !taken[prev.ID] && (!sameServer || outbound(prev) == ob) {
+					prevOf[i], taken[prev.ID] = prev, true
+					break
+				}
+			}
+		}
+	}
+	// A node the subscription gave another name is the same node when what it
+	// connects to is the same to the letter: it keeps its ID, and with it the
+	// star, the selection and its place in chains and rules (3.0.6; before,
+	// a renamed favourite stayed behind as "no longer in the subscription"
+	// beside its own copy). The user's own nodes are left out of this.
+	byOutbound := map[string][]*Profile{}
+	for _, prev := range oldOrder {
+		if !taken[prev.ID] && !prev.Own && len(prev.Chain) == 0 {
+			k := prev.Type + "|" + outbound(prev)
+			byOutbound[k] = append(byOutbound[k], prev)
+		}
+	}
+	if len(byOutbound) > 0 {
+		for i := range list {
+			if prevOf[i] != nil || excluded[list[i].Type+"|"+list[i].Name] {
+				continue
+			}
+			k := list[i].Type + "|" + outbound(&list[i])
+			for _, prev := range byOutbound[k] {
+				if !taken[prev.ID] {
 					prevOf[i], taken[prev.ID] = prev, true
 					break
 				}

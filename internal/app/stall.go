@@ -43,7 +43,10 @@ type stallEnv struct{ a *App }
 
 // Reset: the core closes every connection and forgets the ones it kept open
 // to its nodes (the Clash API's "close all", which also resets the network).
-func (e stallEnv) Reset(ctx context.Context) error {
+// The API has nothing that leaves the direct connections alone: closing the
+// proxied ones one by one does not free a node's dead shared connection
+// (tried), so all go both times.
+func (e stallEnv) Reset(ctx context.Context, _ bool) error {
 	api, err := e.a.currentAPI()
 	if err != nil {
 		return err

@@ -188,6 +188,22 @@ func Export(name string, ob map[string]any) (string, error) {
 			auth = url.UserPassword(user, str(ob, "password")).String() + "@"
 		}
 		return scheme + "://" + auth + hostport + frag, nil
+
+	case "openvpn-client":
+		// no share link exists for an OpenVPN profile: the node goes out as
+		// one line of sing-box configuration, which NextBox reads back (Parse)
+		node := make(map[string]any, len(ob)+1)
+		for k, v := range ob {
+			if k != ViaKey {
+				node[k] = v
+			}
+		}
+		node["tag"] = name
+		b, err := json.Marshal(map[string]any{"endpoints": []any{node}})
+		if err != nil {
+			return "", err
+		}
+		return string(b), nil
 	}
 	return "", fmt.Errorf(i18n.T("暂不支持导出 %s 类型的链接"), typ)
 }

@@ -21,7 +21,10 @@ var (
 	mu      sync.RWMutex
 	lang    = "zh-CN"
 	en      = map[string]string{}
-	phrases [][2]string // longest first
+	source  = map[string]string{} // English back to the source text
+	heads   = map[string]string{} // the first sentence of a source text → the English one's
+	headsOf = map[string]string{} // and back
+	phrases [][2]string           // longest first
 	chars   = map[rune]rune{}
 	twCache sync.Map
 )
@@ -46,9 +49,22 @@ func Init(enJSON, twJSON []byte) error {
 		return len([]rune(tw.Phrases[i][0])) > len([]rune(tw.Phrases[j][0]))
 	})
 	from, to := []rune(tw.Chars.From), []rune(tw.Chars.To)
+	back, first, firstBack := map[string]string{}, map[string]string{}, map[string]string{}
+	for zh, e := range dict {
+		if _, twice := back[e]; !twice {
+			back[e] = zh
+		}
+		// "没有找到可用的节点。…" is kept as its first sentence where room is short
+		if i := strings.Index(zh, "。"); i > 0 && i < len(zh)-len("。") {
+			if j := strings.Index(e, ". "); j > 0 {
+				first[zh[:i]], firstBack[e[:j]] = e[:j], zh[:i]
+			}
+		}
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	en = dict
+	source, heads, headsOf = back, first, firstBack
 	phrases = tw.Phrases
 	for i := range from {
 		if i < len(to) {
@@ -84,6 +100,57 @@ func T(s string) string {
 		return Traditional(s)
 	}
 	return s
+}
+
+// English is the English of a source text (the text itself when there is none).
+func English(s string) string {
+	mu.RLock()
+	defer mu.RUnlock()
+	if e, ok := en[s]; ok {
+		return e
+	}
+	return s
+}
+
+// Local puts a text of ours that was written in another language than the
+// app speaks now into the current one: a text kept from an earlier moment
+// (why an update failed) follows a change of language. A text that is not
+// one of ours comes back as it is.
+func Local(s string) string {
+	if s == "" {
+		return s
+	}
+	mu.RLock()
+	_, isSource := en[s]
+	zh, isEnglish := source[s]
+	_, isHead := heads[s]
+	zhHead, isEnglishHead := headsOf[s]
+	l := lang
+	mu.RUnlock()
+	switch {
+	case isSource:
+		return T(s)
+	case isEnglish:
+		return T(zh)
+	case isHead:
+		return head(s, l)
+	case isEnglishHead:
+		return head(zhHead, l)
+	}
+	return s
+}
+
+// head is the first sentence zh in language l.
+func head(zh, l string) string {
+	switch l {
+	case "en":
+		mu.RLock()
+		defer mu.RUnlock()
+		return heads[zh]
+	case "zh-TW":
+		return Traditional(zh)
+	}
+	return zh
 }
 
 // Traditional converts Simplified Chinese to Traditional Chinese (Taiwan).

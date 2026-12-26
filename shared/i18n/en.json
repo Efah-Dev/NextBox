@@ -1938,5 +1938,6 @@
   "连接着的时候不能单独测试 OpenVPN 节点，断开后再测": "An OpenVPN node cannot be tested by itself while connected; disconnect first",
   "已重置内核的连接": "The core's connections were reset",
   "重置内核的连接失败：": "Could not reset the core's connections: ",
-  "新开一条到这个节点的连接是通的，运行中的内核却走不通：内核里的连接卡住了。已自动重置连接。": "A new connection to this node works, yet the running core cannot get through: a connection inside the core was stuck. The connections were reset automatically."
+  "新开一条到这个节点的连接是通的，运行中的内核却走不通：内核里的连接卡住了。已自动重置连接。": "A new connection to this node works, yet the running core cannot get through: a connection inside the core was stuck. The connections were reset automatically.",
+  "仍然不通，已重置全部连接": "Still stuck: every connection was reset"
 }

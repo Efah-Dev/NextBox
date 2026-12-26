@@ -2015,6 +2015,10 @@
   "en": "Add to my nodes",
   "zh-TW": "合併到現有節點"
  },
+ "合并连接": {
+  "en": "Share one connection",
+  "zh-TW": "合併連線"
+ },
  "同一个订阅里的重复节点，更新时会自动去掉。": {
   "en": "Duplicates within one subscription are removed when it is updated.",
   "zh-TW": "同一個訂閱裡的重複節點，更新時會自動去掉。"
