@@ -86,6 +86,11 @@ type Profile struct {
 	// Link is which link of the subscription the node came from, from 0
 	// (Group.Links).
 	Link int `json:"link,omitempty"`
+	// Own: the user put the node into a subscription's group themself (an
+	// import, a file, a node made by hand, a chain); the subscription did
+	// not bring it. An update leaves it where it is (3.0.6). Set by the
+	// store, never by a caller.
+	Own bool `json:"own,omitempty"`
 	// Info marks an information entry of the subscription, not a node
 	// (IsInfo); set on the copies the store hands out, never saved.
 	Info bool `json:"info,omitempty"`

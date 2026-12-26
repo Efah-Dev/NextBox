@@ -123,7 +123,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             return list.map(p => Object.assign({}, p, { tag: names[p.groupId] || "" }))
         }
         if (!manyLinks) return list
-        return list.map(p => p.gone ? p : Object.assign({}, p, { tag: I18n.tf("链接 {0}", (p.link || 0) + 1) }))
+        // from the second link on: the first link's nodes, most of them, say nothing (a quiet list)
+        return list.map(p => p.gone || !(p.link > 0) ? p : Object.assign({}, p, { tag: I18n.tf("链接 {0}", p.link + 1) }))
     }
     // 隐藏失效节点 (per group): the nodes whose last test failed are left out of the list. They
     // stay in the group and are tested with it, so one that gets through shows again by

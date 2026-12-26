@@ -424,13 +424,19 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	p.Risk = nil
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.groupLocked(p.GroupID) == nil {
+	g := s.groupLocked(p.GroupID)
+	if g == nil {
 		return p, errors.New(i18n.T("分组不存在"))
 	}
+	// a node the user adds to a subscription's group is their own: updates keep it
+	p.Own = len(g.Links()) > 0
 	if p.ID == 0 {
 		p.ID = s.nextIDLocked()
 		s.data.Profiles = append(s.data.Profiles, &p)
 	} else if old := s.profileLocked(p.ID); old != nil {
+		if old.GroupID == p.GroupID {
+			p.Own = old.Own // an edit changes nothing about where the node came from
+		}
 		*old = p
 	} else {
 		return p, errors.New(i18n.T("节点不存在"))
@@ -441,14 +447,17 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 func (s *Store) AddProfiles(groupID int64, list []Profile) ([]Profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.groupLocked(groupID) == nil {
+	g := s.groupLocked(groupID)
+	if g == nil {
 		return nil, errors.New(i18n.T("分组不存在"))
 	}
+	own := len(g.Links()) > 0 // (see SaveProfile)
 	out := make([]Profile, 0, len(list))
 	for _, p := range list {
 		p := p
 		p.ID = s.nextIDLocked()
 		p.GroupID = groupID
+		p.Own = own
 		s.data.Profiles = append(s.data.Profiles, &p)
 		out = append(out, p)
 	}
@@ -472,7 +481,9 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 //
 // Nodes the update did not bring are removed, but for two kinds, which stay
 // marked Gone: favourites, and in a group that keeps what still works
-// (Group.KeepWorking) the nodes whose last test got through.
+// (Group.KeepWorking) the nodes whose last test got through. The nodes the
+// user added to the group themself (Profile.Own) are not the update's to
+// remove at all: they stay as they are.
 func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOrder bool, failed map[int]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -566,6 +577,8 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 			continue
 		}
 		switch {
+		case p.Own:
+			// the user's own node: no subscription decides about it
 		case failed[p.Link]:
 			// its link could not be read this time: nothing is known about it
 		case p.Favorite || g.KeepWorking && p.Latency > 0:
