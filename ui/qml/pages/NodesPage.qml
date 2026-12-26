@@ -1478,8 +1478,6 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         // (its texts are cut to the room they have: nothing to clip unless the column is narrower than the flag)
                         clip: width < flag.width + 8
                         NextboxFlag { id: flag; anchors.verticalCenter: parent.verticalCenter; code: row.country; size: 16 }
-                        // the user's star
-                        NextboxIcon { id: rowStar; visible: row.favorite; anchors.verticalCenter: parent.verticalCenter; name: "star"; size: 13; color: Theme.mid; fill: Theme.mid; Accessible.role: Accessible.StaticText; Accessible.name: I18n.t("已收藏") }
                         NextboxText {
                             id: rowName
                             anchors.verticalCenter: parent.verticalCenter
@@ -1491,6 +1489,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                             // (cut short, the whole of it shows while the pointer rests on it: one tip for the list)
                             HoverHandler { onHoveredChanged: listTip.rest(rowName, hovered) }
                         }
+                        // the user's star, after the name: every name starts at the same place
+                        NextboxIcon { id: rowStar; visible: row.favorite; anchors.verticalCenter: parent.verticalCenter; name: "star"; size: 13; color: Theme.mid; fill: Theme.mid; Accessible.role: Accessible.StaticText; Accessible.name: I18n.t("已收藏") }
                         // the subscription lists it no more, or which of its links it came from
                         // (a node that is gone always says so, its name giving way; the link or the group only where the whole name still fits)
                         NextboxBadge {
