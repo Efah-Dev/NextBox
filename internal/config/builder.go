@@ -366,6 +366,14 @@ func Build(in Input) (map[string]any, error) {
 		*in.SkippedDNS = ov.skipped
 	}
 	dnsServers = append(dnsServers, ov.servers...)
+	// The server of an override that gives no answer (a DoH server the network
+	// in use does not let through, asked without the proxy) made every query
+	// for its domains wait out the timeout, 6 to 10 seconds each (a stall
+	// record of 2026-12-27). It is asked for 4 seconds, then the server every
+	// other name goes to is, and the core leaves the silent one alone a while.
+	for _, tag := range ov.tags {
+		dnsBackups[tag] = dnsFinal
+	}
 	var tr *dnsTrace
 	if in.DNSTrace != nil {
 		tr = &dnsTrace{direct: s.DirectDNS, steps: append([]DNSStep{}, ov.steps...)}
@@ -973,7 +981,6 @@ func withTag(outbound map[string]any, tag string) map[string]any {
 		}
 	}
 	ob["tag"] = tag
-	sharedPing(ob)
 	// An OpenVPN node connects when something is sent through it, not when
 	// the core starts: as a member of a group it would log in (or fail to,
 	// with no account filled in) without ever being used, and as the node in
@@ -984,48 +991,6 @@ func withTag(outbound map[string]any, tag string) map[string]any {
 		}
 	}
 	return keepAlive(ob)
-}
-
-// The ping of the one HTTP/2 connection on which an HTTPS proxy node carries
-// every proxied connection. Without it a connection that went dead without a
-// word (a mobile network's NAT, the server) held all of them until the system
-// gave up, some two minutes later, while a new connection to the node worked
-// at once (a stall record of 2026-12-26). With it the core asks after
-// PingIdle with nothing read, and closes the connection when no answer came
-// within PingWait: the next request opens a new one.
-const (
-	PingIdle = "15s"
-	PingWait = "10s"
-)
-
-// sharedPing sets that ping for an HTTP proxy node over TLS, unless the node
-// has its own. A node told to speak another version than HTTP/2 gets none:
-// with version 1 the core knows no such options and refuses the config, with
-// version 3 they are QUIC's and mean something else.
-//
-// Nodes with a gRPC or HTTP/2 transport share a connection the same way and
-// get no ping all the same: a gRPC server closes the connection of a client
-// that pings more often than it allows (grpc-go: every 5 minutes), which
-// would cut quiet long connections. For them the stall monitor drops the
-// stuck connections (stall.Env.Reset).
-func sharedPing(ob map[string]any) {
-	if ob["type"] != "http" {
-		return
-	}
-	if tls, _ := ob["tls"].(map[string]any); tls == nil || tls["enabled"] != true {
-		return // without TLS it is HTTP/1.1: a connection each
-	}
-	if v, ok := ob["version"]; ok {
-		if s := fmt.Sprint(v); s != "0" && s != "2" {
-			return
-		}
-	}
-	if _, ok := ob["keep_alive_period"]; !ok {
-		ob["keep_alive_period"] = PingIdle
-	}
-	if _, ok := ob["idle_timeout"]; !ok {
-		ob["idle_timeout"] = PingWait
-	}
 }
 
 // TCP keep-alive of the outbounds, as Clash clients set it: the probes start

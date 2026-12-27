@@ -191,6 +191,12 @@ func dnsOverrides(policy, hosts map[string]any) []store.DNSOverride {
 		if server == "" || server == "system" || strings.HasPrefix(server, "dhcp://") {
 			continue
 		}
+		// "geosite:cn,private,apple-cn" names categories, all of them: only
+		// the first carries the prefix, and the others were taken for domains
+		// ("apple-cn", "steam@cn"), which no site has
+		if kind := strings.ToLower(strings.TrimSpace(key)); strings.HasPrefix(kind, "geosite:") || strings.HasPrefix(kind, "rule-set:") {
+			continue
+		}
 		for _, d := range strings.Split(key, ",") {
 			d = strings.TrimSpace(d)
 			if d == "" || strings.Contains(d, ":") {

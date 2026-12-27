@@ -586,6 +586,73 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 			}
 		}
 	}
+	// A node that got another name and another server at once has nothing
+	// left to be known by but where it stood and how it is called (3.0.7;
+	// before, it came as a new node and a favourite stayed behind as gone).
+	// It is taken for the old one when the type is the same and the names
+	// read alike, and either it stands where the old one stood in a link that
+	// brought as many nodes as last time, or it carries the same number and
+	// no other node could be meant on either side.
+	slotOld, slotNew := map[int][]*Profile{}, map[int][]int{}
+	if len(g.SubOrder) > 0 {
+		at := map[int64]*Profile{}
+		for _, prev := range oldOrder {
+			at[prev.ID] = prev
+		}
+		for _, id := range g.SubOrder {
+			if prev := at[id]; prev != nil {
+				slotOld[prev.Link] = append(slotOld[prev.Link], prev)
+			}
+		}
+	}
+	for i := range list {
+		if !excluded[list[i].Type+"|"+list[i].Name] {
+			slotNew[list[i].Link] = append(slotNew[list[i].Link], i)
+		}
+	}
+	movable := func(prev *Profile) bool { return !taken[prev.ID] && !prev.Own && !prev.Gone && len(prev.Chain) == 0 }
+	alike := func(prev *Profile, i int) bool {
+		return prevOf[i] == nil && prev.Type == list[i].Type && prev.Link == list[i].Link && alikeNames(prev.Name, list[i].Name)
+	}
+	for link, olds := range slotOld {
+		news := slotNew[link]
+		if len(olds) != len(news) {
+			continue
+		}
+		for k, prev := range olds {
+			if i := news[k]; movable(prev) && alike(prev, i) {
+				prevOf[i], taken[prev.ID] = prev, true
+			}
+		}
+	}
+	for _, prev := range oldOrder {
+		if !movable(prev) {
+			continue
+		}
+		found := -1
+		for _, i := range slotNew[prev.Link] {
+			if alike(prev, i) && sameNumber(prev.Name, list[i].Name) {
+				if found >= 0 {
+					found = -2 // two could be meant
+					break
+				}
+				found = i
+			}
+		}
+		if found < 0 {
+			continue
+		}
+		// and the new one could mean no other old node
+		for _, other := range oldOrder {
+			if other != prev && movable(other) && alike(other, found) && sameNumber(other.Name, list[found].Name) {
+				found = -1
+				break
+			}
+		}
+		if found >= 0 {
+			prevOf[found], taken[prev.ID] = prev, true
+		}
+	}
 	for i, p := range list {
 		p := p
 		if excluded[p.Type+"|"+p.Name] {

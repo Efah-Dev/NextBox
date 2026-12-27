@@ -8,9 +8,9 @@ import (
 	"nextbox/internal/store"
 )
 
-// An HTTPS proxy node gets the ping of its shared HTTP/2 connection; the
-// shapes that must not get it (the core refuses the options there, or they
-// would harm) stay as they are; and the core accepts every one of them.
+// The ping of the one HTTP/2 connection an HTTPS proxy node carries everything
+// on is the core's own default (NextBox-core, protocol/http): the config says
+// nothing about it unless the node does, and the core accepts every shape.
 func TestSharedPing(t *testing.T) {
 	tls := map[string]any{"enabled": true, "server_name": "example.com"}
 	node := func(extra map[string]any) map[string]any {
@@ -30,8 +30,9 @@ func TestSharedPing(t *testing.T) {
 		idle     any // keep_alive_period in the config (nil: none)
 		wait     any
 	}{
-		{"https", node(nil), PingIdle, PingWait},
-		{"https, version 2", node(map[string]any{"version": float64(2)}), PingIdle, PingWait},
+		{"https", node(nil), nil, nil},
+		{"https, version 2", node(map[string]any{"version": float64(2)}), nil, nil},
+		{"https, ping off", node(map[string]any{"keep_alive_period": "-1s"}), "-1s", nil},
 		{"https, its own values", node(map[string]any{"keep_alive_period": "1m", "idle_timeout": "20s"}), "1m", "20s"},
 		{"https, version 1", node(map[string]any{"version": float64(1)}), nil, nil},
 		{"http without TLS", map[string]any{"type": "http", "server": "example.com", "server_port": 8080}, nil, nil},

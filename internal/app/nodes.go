@@ -11,6 +11,7 @@ import (
 	"nextbox/internal/config"
 	"nextbox/internal/errtext"
 	"nextbox/internal/i18n"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -299,32 +300,31 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 	if !a.store.Settings().KeepDuplicates {
 		profiles, gone = store.Dedupe(profiles)
 	}
-	// how many nodes there were of each way to connect, to count what came
-	// and what went (kept duplicates count one each)
-	before := map[string]int{}
-	had := 0
+	// the nodes there were, to count what came and what went: a node is the
+	// same one when the update kept it (its ID), also under another name or
+	// with another server (3.0.7; counted by the way to connect before, a
+	// renamed node the update took for the old one read as one new and one
+	// removed)
+	before := map[int64]bool{}
 	for _, p := range a.store.Profiles(groupID) {
-		before[store.DupKey(&p)]++
-		had++
+		before[p.ID] = true
 	}
-	hadNodes := had > 0
+	hadNodes := len(before) > 0
 	if err := a.store.ReplaceGroupProfilesExcept(groupID, profiles, true, failed); err != nil {
 		return "", err
 	}
-	added := 0
-	for i := range profiles {
-		k := store.DupKey(&profiles[i])
-		if before[k] == 0 {
-			added++
-		} else {
-			before[k]--
-		}
-	}
 	// what went: not the nodes the update left in place though it did not
 	// bring them (favourites, nodes that still work, those of a link that
-	// could not be read), so by the count of what is there now
+	// could not be read): they are still there
 	now := a.store.Profiles(groupID)
-	removed := max(0, had+added-len(now))
+	added, removed := 0, len(before)
+	for _, p := range now {
+		if before[p.ID] {
+			removed--
+		} else {
+			added++
+		}
+	}
 	go a.locateServers(idsOf(now), false)
 	g, _ := a.store.Group(groupID)
 	g.UpdatedAt = time.Now().Unix()
@@ -634,6 +634,31 @@ func (a *App) ExportLinks(ids []int64) (string, error) {
 		return "", firstErr
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// ExportOVPNTo writes an OpenVPN node as a profile (.ovpn) that other OpenVPN
+// clients read, to path, which the interface asked the user for. It returns
+// the path written.
+func (a *App) ExportOVPNTo(id int64, path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", errors.New(i18n.T("请选择保存位置"))
+	}
+	list := a.store.ProfilesByIDs([]int64{id})
+	if len(list) == 0 {
+		return "", errors.New(i18n.T("节点不存在"))
+	}
+	text, _, err := link.ExportOVPN(list[0].Outbound)
+	if err != nil {
+		return "", err
+	}
+	if !strings.HasSuffix(strings.ToLower(path), ".ovpn") {
+		path += ".ovpn"
+	}
+	// the file holds the account's keys: for this user only
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // ---------------------------------------------------------------- latency

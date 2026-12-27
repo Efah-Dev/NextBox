@@ -2575,6 +2575,14 @@
   "en": "Import",
   "zh-TW": "匯入配置"
  },
+ "导出 .ovpn 文件": {
+  "en": "Export .ovpn file",
+  "zh-TW": "匯出 .ovpn 檔案"
+ },
+ "导出 .ovpn 文件…": {
+  "en": "Export .ovpn file…",
+  "zh-TW": "匯出 .ovpn 檔案…"
+ },
  "导出到文件": {
   "en": "Export to a file",
   "zh-TW": "匯出到檔案"
@@ -5518,6 +5526,10 @@
  "编辑规则集": {
   "en": "Edit rule set",
   "zh-TW": "編輯規則集"
+ },
+ "编辑订阅": {
+  "en": "Edit subscription",
+  "zh-TW": "編輯訂閱"
  },
  "编辑链式代理": {
   "en": "Edit chain proxy",

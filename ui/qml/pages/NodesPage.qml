@@ -431,7 +431,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         property var target: null
         readonly property bool sub: !!(target && target.url)
         items: (sub ? [{ label: I18n.t("更新订阅"), icon: "refresh", run: () => root.updateGroup(groupMenu.target) }] : []).concat([
-            { label: I18n.t("编辑分组"), icon: "edit", disabled: !target || !!target.default, run: () => root.editGroup(groupMenu.target) }
+            { label: sub ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !target || !!target.default, run: () => root.editGroup(groupMenu.target) }
         ]).concat(sub ? [{ label: I18n.t("复制订阅链接"), icon: "link", run: () => { AppInfo.setClipboardText(groupMenu.target.url); Session.notice(I18n.t("已复制"), "success") } }] : []).concat(sub && target.excluded && target.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", target.excluded.length), icon: "download", run: () => root.restoreExcluded(groupMenu.target) }] : []).concat([
             { label: I18n.t("上移"), icon: "up", run: () => root.moveGroup(groupMenu.target, -1) },
             { label: I18n.t("下移"), icon: "down", run: () => root.moveGroup(groupMenu.target, 1) },
@@ -854,7 +854,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         id: moreMenu
         items: [
             { label: I18n.t("多选节点"), icon: "check", disabled: nodes.count === 0, run: () => root.startPicking() },
-            { label: I18n.t("编辑分组"), icon: "edit", disabled: !root.group || !!root.group.default, run: () => root.editGroup(root.group) },
+            { label: root.group && root.group.url ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !root.group || !!root.group.default, run: () => root.editGroup(root.group) },
             { label: I18n.t("从文件导入…"), icon: "upload", disabled: !root.group, run: () => root.pickFiles() },
             { label: I18n.t("复制全部节点的链接"), icon: "link", disabled: nodes.count === 0, run: () => root.copyLinks(Session.profiles.map(p => p.id)) }
         ].concat(root.group && root.group.url && root.group.excluded && root.group.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", root.group.excluded.length), icon: "download", run: () => root.restoreExcluded(root.group) }] : []).concat([
@@ -1875,6 +1875,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         property int rev: 0
         readonly property bool checked: { rev; var p = Session.profiles.find(x => x.id === id); return !!(p && p.unlockAt) }
         readonly property bool chain: special === 1 || special === 3
+        // made from an OpenVPN profile: it can be written back as one
+        readonly property bool ovpn: { rev; var o = Session.profiles.find(x => x.id === id); return !!(o && o.type === "openvpn-client") }
         items: root.picked ? [
             { title: true, label: I18n.tf("选中的 {0} 个节点", nodes.checkedCount) },
             { label: I18n.t("测延迟"), icon: "zap", disabled: root.testing, run: () => Session.testNodes(root.chosen(), false) },
@@ -1897,12 +1899,22 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             { label: nodeMenu.checked ? I18n.t("解锁结果…") : I18n.t("检测解锁"), icon: "globe", disabled: Session.unlockRunning && !nodeMenu.checked, run: () => { if (nodeMenu.checked) unlockDialog.show(nodeMenu.id); else unlockDialog.check(nodeMenu.id) } },
             { separator: true },
             { label: I18n.t("编辑"), icon: "edit", run: () => root.editNode(nodeMenu.id) },
-            { label: I18n.t("复制分享链接"), icon: "link", disabled: nodeMenu.chain, run: () => root.copyLinks([nodeMenu.id]) },
+            { label: I18n.t("复制分享链接"), icon: "link", disabled: nodeMenu.chain, run: () => root.copyLinks([nodeMenu.id]) }
+        ].concat(nodeMenu.ovpn ? [
+            { label: I18n.t("导出 .ovpn 文件…"), icon: "file", run: () => root.exportOvpn(nodeMenu.id, nodeMenu.name) }
+        ] : []).concat([
             { label: I18n.t("复制地址"), icon: "copy", hint: nodeMenu.chain ? "" : nodeMenu.host, disabled: nodeMenu.chain || !nodeMenu.host, run: () => root.copyServer(nodeMenu.id, nodeMenu.host) },
             { label: I18n.t("出站网卡"), icon: "ethernet", run: () => nicDialog.ask([nodeMenu.id]) },
             { separator: true },
             { label: I18n.t("删除"), icon: "trash", danger: true, run: () => root.askDelete([nodeMenu.id], I18n.t("删除节点"), I18n.tf("确定删除“{0}”吗？", nodeMenu.name), () => Api.deleteProfiles([nodeMenu.id])) }
-        ]
+        ])
+    }
+    // Writes an OpenVPN node as a .ovpn file where the user says.
+    function exportOvpn(id, name) {
+        var file = (name || "openvpn").replace(/[\\/:*?"<>|]/g, "_").trim() || "openvpn"
+        var path = AppInfo.pickSave(I18n.t("导出 .ovpn 文件"), "OpenVPN (*.ovpn)|*.ovpn", file + ".ovpn", "ovpn")
+        if (!path) return
+        Api.exportOVPNTo(id, path).then(p => Session.notice(I18n.t("已导出到 ") + p, "success"), Session.fail)
     }
     // Copies the share links of some nodes; those without one are left out, and said so.
     function copyLinks(ids) {

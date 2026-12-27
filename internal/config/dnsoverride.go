@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 
 	"nextbox/internal/i18n"
@@ -23,6 +24,9 @@ type overrides struct {
 	suffixes   []string  // domains answered by an override server
 	names      []string  // full names with fixed addresses
 	steps      []DNSStep // the DNS query path's steps (DNSPath)
+	// tags are the servers that are asked over the network: one that gives no
+	// answer gets a backup (Build).
+	tags []string
 	// skipped are the overrides left out because their server address cannot
 	// be used ("domain: reason"): one of them must not keep the core from
 	// starting.
@@ -110,6 +114,7 @@ func dnsOverrides(list []store.DNSOverride, viaProxy bool) (overrides, error) {
 			if host, _ := srv["server"].(string); host != "" && net.ParseIP(host) == nil {
 				srv["domain_resolver"] = TagDNSDirect
 			}
+			ov.tags = append(ov.tags, tag)
 		}
 		ov.servers = append(ov.servers, srv)
 		ov.dnsRules = append(ov.dnsRules, map[string]any{"domain_suffix": domains, "server": tag})
@@ -281,6 +286,31 @@ func RemoteDNSDown(line string) bool {
 func RemoteDNSBackupUsed(line string) bool {
 	rest, is := remoteDNSLine(line)
 	return is && strings.Contains(rest, ": its backup ")
+}
+
+// OverrideDNSDown reads the core's warning that the server of a DNS override
+// gave no answer and its backup is asked: n is the override's place in the
+// settings, from 0.
+func OverrideDNSDown(line string) (n int, ok bool) {
+	at := strings.Index(line, "DNS server dns-override-")
+	if at < 0 {
+		return 0, false
+	}
+	rest := line[at+len("DNS server dns-override-"):]
+	end := strings.IndexByte(rest, ' ')
+	if end <= 0 || !strings.HasPrefix(rest[end:], " did not answer") || !strings.Contains(rest[end:], ": its backup ") {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest[:end])
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return n - 1, true
+}
+
+// OverrideDNSDownText is what the apps tell the user then.
+func OverrideDNSDownText(server string) string {
+	return fmt.Sprintf(i18n.T("DNS 复写的服务器 %s 没有回应，已改用默认 DNS"), strings.TrimSpace(server))
 }
 
 // RemoteDNSDownText is what the apps tell the user when RemoteDNSDown.

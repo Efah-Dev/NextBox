@@ -38,6 +38,7 @@ type App struct {
 
 	// when the user was last told that the node does not get to the remote DNS (unix seconds, nodedns.go)
 	dnsDownTold atomic.Int64
+	ovDownTold  sync.Map // server of a DNS override → when its silence was last told (unix seconds)
 
 	opMu      sync.Mutex // serialises connect / disconnect / restart
 	ruleSetMu sync.Mutex // serialises writes to the rule-set directory

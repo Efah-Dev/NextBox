@@ -195,6 +195,10 @@ QtObject {
     // ExportLinks(ids: []int64) → string
     function exportLinks(ids) { return call("ExportLinks", [ids]) }
 
+    // ExportOVPNTo writes an OpenVPN node as a profile (.ovpn) that other OpenVPN clients read, to path, which the interface asked the user for.
+    // ExportOVPNTo(id: int64, path: string) → string
+    function exportOVPNTo(id, path) { return call("ExportOVPNTo", [id, path]) }
+
     // ExportStallDiagnostics writes the diagnostics package with the record id in it, and the core's tasks of that time when they were taken.
     // ExportStallDiagnostics(id: string) → string
     function exportStallDiagnostics(id) { return call("ExportStallDiagnostics", [id]) }
@@ -222,6 +226,10 @@ QtObject {
 
     // GetExitInfo() → app.ExitInfo
     function getExitInfo() { return call("GetExitInfo", []) }
+
+    // GetFavorites are the nodes with a star, of every group.
+    // GetFavorites() → []app.ProfileView
+    function getFavorites() { return call("GetFavorites", []) }
 
     // GetLogFilesInfo() → app.LogFilesInfo
     function getLogFilesInfo() { return call("GetLogFilesInfo", []) }
@@ -442,6 +450,10 @@ QtObject {
     // SetEncryption(mode: string, password: string)
     function setEncryption(mode, password) { return call("SetEncryption", [mode, password]) }
 
+    // SetFavorite gives the nodes their star or takes it away (3.0.6).
+    // SetFavorite(ids: []int64, on: bool)
+    function setFavorite(ids, on) { return call("SetFavorite", [ids, on]) }
+
     // SetGroupDNS sets a subscription's own DNS by hand (Settings → DNS → 订阅专属 DNS); empty values use the global DNS.
     // SetGroupDNS(id: int64, remote: string, resolver: string)
     function setGroupDNS(id, remote, resolver) { return call("SetGroupDNS", [id, remote, resolver]) }
@@ -481,6 +493,10 @@ QtObject {
     // StopTest()
     function stopTest() { return call("StopTest", []) }
 
+    // SubscriptionLinkToday is the address a link is read from today: the link with its dates filled in (sub.ExpandDates), "" for a link without any.
+    // SubscriptionLinkToday(link: string) → string
+    function subscriptionLinkToday(link) { return call("SubscriptionLinkToday", [link]) }
+
     // TakeCrash returns the serious error that has not been shown yet, once.
     // TakeCrash() → *app.CrashReport
     function takeCrash() { return call("TakeCrash", []) }
@@ -497,7 +513,6 @@ QtObject {
     // TestHotkey(combo: string)
     function testHotkey(combo) { return call("TestHotkey", [combo]) }
 
-    // TestLatency tests nodes in the background.
     // TestLatency(ids: []int64, mode: string, sortBy: string)
     function testLatency(ids, mode, sortBy) { return call("TestLatency", [ids, mode, sortBy]) }
 
@@ -535,12 +550,6 @@ QtObject {
 
     // UpdateAllSubscriptions() → string
     function updateAllSubscriptions() { return call("UpdateAllSubscriptions", []) }
-    // SetFavorite(ids: []int64, on: bool)
-    function setFavorite(ids, on) { return call("SetFavorite", [ids, on]) }
-    // GetFavorites() → []app.ProfileView
-    function getFavorites() { return call("GetFavorites", []) }
-    // SubscriptionLinkToday(link: string) → string
-    function subscriptionLinkToday(link) { return call("SubscriptionLinkToday", [link]) }
 
     // UpdateRuleSets() → string
     function updateRuleSets() { return call("UpdateRuleSets", []) }

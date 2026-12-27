@@ -41,17 +41,19 @@ func (a *App) startStallMonitor(s store.Settings) {
 // stallEnv is the App as the monitor sees it.
 type stallEnv struct{ a *App }
 
-// Reset: the core closes every connection and forgets the ones it kept open
-// to its nodes (the Clash API's "close all", which also resets the network).
-// The API has nothing that leaves the direct connections alone: closing the
-// proxied ones one by one does not free a node's dead shared connection
-// (tried), so all go both times.
-func (e stallEnv) Reset(ctx context.Context, _ bool) error {
+// Reset: the core closes the connections that go through a node and has the
+// nodes forget the ones they kept open to their servers; the direct
+// connections stay. With all, every connection goes and the network is reset
+// (the Clash API's "close all").
+func (e stallEnv) Reset(ctx context.Context, all bool) error {
 	api, err := e.a.currentAPI()
 	if err != nil {
 		return err
 	}
-	return api.CloseConnection(ctx, "")
+	if all {
+		return api.CloseConnection(ctx, "")
+	}
+	return api.ResetProxied(ctx)
 }
 
 func (e stallEnv) Conns(ctx context.Context) ([]stall.Conn, error) {

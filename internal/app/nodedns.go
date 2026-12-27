@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"time"
 
 	"nextbox/internal/config"
@@ -58,6 +59,18 @@ func (a *App) coreLog(line string) {
 		if last := a.dnsDownTold.Load(); now-last > 600 && a.dnsDownTold.CompareAndSwap(last, now) {
 			a.log(config.RemoteDNSDownText())
 			a.notice(config.RemoteDNSDownText(), "warn")
+		}
+	}
+	if n, down := config.OverrideDNSDown(line); down {
+		// the server of a DNS override is silent and the default DNS answers
+		// in its place: told once in a while, with the server it is about
+		if list := a.store.Settings().DNSOverrides; n < len(list) {
+			server, now := strings.TrimSpace(list[n].Server), time.Now().Unix()
+			if last, told := a.ovDownTold.Load(server); !told || now-last.(int64) > 600 {
+				a.ovDownTold.Store(server, now)
+				a.log(config.OverrideDNSDownText(server))
+				a.notice(config.OverrideDNSDownText(server), "warn")
+			}
 		}
 	}
 	f, ok := a.lookups.Failed(line)

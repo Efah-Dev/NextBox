@@ -221,3 +221,17 @@ func TestSubDNS(t *testing.T) {
 		t.Error("local/public sing-box DNS suggested")
 	}
 }
+
+// A policy key that names categories ("geosite:a,b,c", "rule-set:x,y") is
+// left out as a whole: its further names are not domains.
+func TestDNSPolicyCategoriesSkipped(t *testing.T) {
+	got := dnsOverrides(map[string]any{
+		"geosite:cn,private,apple-cn,steam@cn": "https://dns.alidns.com/dns-query",
+		"rule-set:google,youtube":              "https://dns.google/dns-query",
+		"GEOSITE:connectivity-check":           "223.5.5.5",
+		"+.example.com,www.example.org":        "https://dns.example.org/dns-query",
+	}, nil)
+	if len(got) != 1 || got[0].Server != "https://dns.example.org/dns-query" || strings.Join(got[0].Domains, ",") != "example.com,www.example.org" {
+		t.Errorf("overrides: %+v", got)
+	}
+}

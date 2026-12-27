@@ -67,7 +67,7 @@ func Local(text string) string {
 		return text
 	}
 	for _, key := range counted {
-		for _, form := range []string{key, i18n.English(key)} {
+		for _, form := range []string{key, i18n.English(key), i18n.Traditional(key)} {
 			var n int
 			if _, err := fmt.Sscanf(text, form, &n); err == nil && fmt.Sprintf(form, n) == text {
 				return fmt.Sprintf(i18n.T(key), n)

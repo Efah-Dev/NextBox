@@ -27,6 +27,8 @@ var (
 	phrases [][2]string           // longest first
 	chars   = map[rune]rune{}
 	twCache sync.Map
+	// Traditional Chinese back to the source text, made when first asked for
+	twSource map[string]string
 )
 
 // Init loads the dictionaries (the contents of en.json and zh-TW.json).
@@ -65,6 +67,8 @@ func Init(enJSON, twJSON []byte) error {
 	defer mu.Unlock()
 	en = dict
 	source, heads, headsOf = back, first, firstBack
+	twSource = nil
+	twCache.Clear()
 	phrases = tw.Phrases
 	for i := range from {
 		if i < len(to) {
@@ -137,7 +141,52 @@ func Local(s string) string {
 	case isEnglishHead:
 		return head(zhHead, l)
 	}
+	if zh, ok := fromTraditional(s); ok {
+		if hasEnglish(zh) {
+			return T(zh)
+		}
+		return head(zh, l)
+	}
 	return s
+}
+
+// hasEnglish tells a whole source text from a first sentence.
+func hasEnglish(s string) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	_, ok := en[s]
+	return ok
+}
+
+// fromTraditional finds the source text (or first sentence) that reads s in
+// Traditional Chinese: a text kept while the app spoke that language. The
+// table is made once, from every text that differs in Traditional Chinese.
+func fromTraditional(s string) (string, bool) {
+	mu.RLock()
+	table := twSource
+	mu.RUnlock()
+	if table == nil {
+		mu.RLock()
+		keys := make([]string, 0, len(en)+len(heads))
+		for zh := range heads {
+			keys = append(keys, zh)
+		}
+		for zh := range en { // whole texts last: they win over a first sentence
+			keys = append(keys, zh)
+		}
+		mu.RUnlock()
+		table = make(map[string]string, len(keys))
+		for _, zh := range keys {
+			if tw := Traditional(zh); tw != zh {
+				table[tw] = zh
+			}
+		}
+		mu.Lock()
+		twSource = table
+		mu.Unlock()
+	}
+	zh, ok := table[s]
+	return zh, ok
 }
 
 // head is the first sentence zh in language l.

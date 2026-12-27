@@ -191,6 +191,18 @@ func (a *API) CloseConnection(ctx context.Context, id string) error {
 	return nil
 }
 
+// ResetProxied has the core close the connections that go through a node and
+// drop the connections its nodes keep open to their servers; the direct
+// connections stay (NextBox-core's DELETE /connections?scope=proxy).
+func (a *API) ResetProxied(ctx context.Context) error {
+	resp, err := a.request(ctx, http.MethodDelete, "/connections?scope=proxy")
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	return nil
+}
+
 // StreamTraffic calls fn every second with the current up/down speed (bytes/s)
 // until ctx is cancelled or the core goes away.
 func (a *API) StreamTraffic(ctx context.Context, fn func(up, down int64)) error {

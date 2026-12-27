@@ -210,7 +210,8 @@ func TestWARPMASQUEEndToEnd(t *testing.T) {
 		got, err := io.Copy(io.Discard, response.Body)
 		response.Body.Close()
 		if err != nil || got != size {
-			t.Fatalf("download: %d of %d bytes, %v", got, size, err)
+			// (the status tells a refusal by the site from a tunnel that broke)
+			t.Fatalf("download: HTTP %d, %d of %d bytes, %v", response.StatusCode, got, size, err)
 		}
 		t.Logf("20 MB in %.1f s (%.1f Mbit/s)", time.Since(began).Seconds(), size*8/1e6/time.Since(began).Seconds())
 		// IPv6 inside the tunnel: an address, so nothing is looked up
