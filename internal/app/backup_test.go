@@ -141,6 +141,8 @@ func TestAppearancePart(t *testing.T) {
 	s.Theme, s.AccentColor, s.RecentColors, s.MixedPort = "dark", "#123456", []string{"#123456"}, 7890
 	s.NodeView, s.TrayItems, s.Mica, s.SolidUI = "grid", []string{"mode"}, true, true
 	s.ThemeStyle = "duo"
+	s.GlassLevel, s.Background, s.BackgroundOpacity, s.BackgroundBlur = 60, "background-1.png", 70, "strong"
+	s.HideServer, s.HideRisk = true, true
 	raw, _ := json.Marshal(s)
 	look, err := keepParts(raw, BackupOptions{Appearance: true})
 	if err != nil {

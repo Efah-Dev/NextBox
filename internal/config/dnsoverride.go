@@ -63,6 +63,46 @@ func CheckDNSServer(addr string) error {
 	return err
 }
 
+// subOverridesForFake gives the overrides the DNS of a config is built from.
+// That is all of them, unless the user chose that the ones a subscription
+// brought do not hold names back from FakeIP (Settings.FakeOverSubDNS) and
+// FakeIP is on: then those whose server is asked directly are left out. Their
+// names get FakeIP addresses and are resolved where the node is, which is
+// what the subscription's own client does with them.
+//
+// What stays either way: the user's own overrides, fixed addresses, blocked
+// names, servers asked through the proxy, and servers on a private address
+// (an airport's unlocking DNS is reached through its nodes or sits in its
+// own network).
+func subOverridesForFake(s store.Settings, fakeIP bool) []store.DNSOverride {
+	if !fakeIP || !s.FakeOverSubDNS {
+		return s.DNSOverrides
+	}
+	out := make([]store.DNSOverride, 0, len(s.DNSOverrides))
+	for _, o := range s.DNSOverrides {
+		if SubOverrideUnderFake(o) {
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// SubOverrideUnderFake reports whether o is one of the overrides
+// Settings.FakeOverSubDNS leaves out while FakeIP is on.
+func SubOverrideUnderFake(o store.DNSOverride) bool {
+	if o.From == 0 || o.Disabled || o.ViaProxy || len(o.IPs) > 0 || strings.TrimSpace(o.Server) == "" {
+		return false
+	}
+	if _, blocked := rcodeOf(o.Server); blocked {
+		return false
+	}
+	if ip := net.ParseIP(dnsHost(o.Server)); ip != nil && (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()) {
+		return false
+	}
+	return true
+}
+
 // dnsOverrides builds the enabled overrides. viaProxy says whether a proxy
 // is there for the servers asked through it.
 func dnsOverrides(list []store.DNSOverride, viaProxy bool) (overrides, error) {

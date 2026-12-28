@@ -115,6 +115,7 @@ Item {
             height: Theme.control
             // how many are open and what went through, each as a label with its figure
             Row {
+                id: stats
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 24
                 Repeater {
@@ -130,9 +131,11 @@ Item {
                 }
             }
             Row {
+                id: tools
                 anchors.right: parent.right
                 spacing: 8
-                NextboxTextField { width: 220; placeholder: I18n.t("过滤主机、进程、规则"); onEdited: t => root.query = t }
+                // (narrower where the figures at the left need the room: longer labels in another language)
+                NextboxTextField { id: filter; width: Math.max(120, Math.min(220, bar.width - stats.width - 20 - (tools.width - filter.width))); placeholder: I18n.t("过滤主机、进程、规则"); onEdited: t => root.query = t }
                 NextboxSelect {
                     width: 110
                     value: root.sortBy

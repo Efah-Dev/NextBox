@@ -358,7 +358,7 @@ func Build(in Input) (map[string]any, error) {
 			}
 		}
 	}
-	ov, err := dnsOverrides(s.DNSOverrides, hasProxy && s.RouteMode != "direct")
+	ov, err := dnsOverrides(subOverridesForFake(s, s.TunEnabled && s.TunFakeIP && dnsFinal == TagDNSRemote), hasProxy && s.RouteMode != "direct")
 	if err != nil {
 		return nil, err
 	}
@@ -852,9 +852,33 @@ func Expand(p store.Profile, tag string, member func(int64) (store.Profile, bool
 func expand(p store.Profile, tag string, member func(int64) (store.Profile, bool), used map[string]bool) ([]map[string]any, []int64, error) {
 	if !p.IsChain() {
 		// a node that dials through another (Clash dialer-proxy, relay)
-		// is a chain of its own
-		if hops := link.Hops(p.Outbound); len(hops) > 1 {
-			out, groups := expandHops(hops, repeatGroup(p.GroupID, len(hops)), tag, used)
+		// is a chain of its own; so is one whose group gives its nodes a
+		// front or a landing node (Profile.Front, Profile.Landing)
+		hops := link.Hops(p.Outbound)
+		hopGroups := repeatGroup(p.GroupID, len(hops))
+		through := func(id int64, before bool) {
+			if id == 0 || member == nil {
+				return
+			}
+			m, ok := member(id)
+			if !ok || m.IsChain() || len(m.Outbound) == 0 {
+				return
+			}
+			h := link.Hops(m.Outbound)
+			g := repeatGroup(m.GroupID, len(h))
+			if before {
+				hops, hopGroups = append(h, hops...), append(g, hopGroups...)
+			} else {
+				hops, hopGroups = append(hops, h...), append(hopGroups, g...)
+			}
+		}
+		through(p.Front, true)
+		through(p.Landing, false)
+		if len(hops) > store.MaxChainLength {
+			return nil, nil, &ChainError{Chain: p.Name, Msg: fmt.Sprintf(i18n.T("加上前置和落地代理后超过 %d 跳"), store.MaxChainLength)}
+		}
+		if len(hops) > 1 {
+			out, groups := expandHops(hops, hopGroups, tag, used)
 			return out, groups, nil
 		}
 		obs := withTransport(withTag(p.Outbound, tag), used)

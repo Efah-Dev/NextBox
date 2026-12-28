@@ -120,7 +120,8 @@ func TargetPolicy(target string) int64 {
 }
 
 // MapTargets passes every target of the routing (rules, scenes and the
-// last step, "everything else") through fix; it reports whether one changed.
+// last step, "everything else", of every scheme) through fix; it reports
+// whether one changed.
 func (s *Settings) MapTargets(fix func(string) string) bool {
 	changed := false
 	set := func(t *string) {
@@ -134,11 +135,25 @@ func (s *Settings) MapTargets(fix func(string) string) bool {
 	for i := range s.Scenes {
 		set(&s.Scenes[i].Target)
 	}
-	if s.FinalTarget != "" {
-		set(&s.FinalTarget)
-		if s.FinalTarget == TargetProxy {
-			s.FinalTarget = ""
+	final := func(t *string) {
+		if *t != "" {
+			set(t)
+			if *t == TargetProxy {
+				*t = ""
+			}
 		}
+	}
+	final(&s.FinalTarget)
+	// the schemes that are not in use have tables of their own
+	for i := range s.Schemes {
+		c := &s.Schemes[i]
+		for j := range c.Rules {
+			set(&c.Rules[j].Target)
+		}
+		for j := range c.Scenes {
+			set(&c.Scenes[j].Target)
+		}
+		final(&c.FinalTarget)
 	}
 	return changed
 }
@@ -978,12 +993,23 @@ func (s *Settings) KeepGroups(m IDMap) bool {
 //
 // So an import of the look or of other settings alone leaves the targets of
 // the rules here as they are.
-func RemapImported(s *Settings, theirs, imported IDMap, rulesFromBackup, groupsFromBackup bool) bool {
+//
+// The same goes for the marks of where rules, schemes and DNS overrides came
+// from (their subscription's group ID; dnsFromBackup: the DNS overrides were
+// taken from the backup): without this an update of the subscription no
+// longer found what it had made, and made it a second time.
+func RemapImported(s *Settings, theirs, imported IDMap, rulesFromBackup, groupsFromBackup, dnsFromBackup bool) bool {
 	before := s.routingIDs()
 	if rulesFromBackup {
 		s.RemapTargets(theirs)
 	} else {
 		s.KeepTargets(imported)
+	}
+	their := func(id int64) int64 { return theirs.Groups[id] }
+	was := func(id int64) int64 { return imported.WasGroups[id] }
+	s.RemapFrom(their, rulesFromBackup, dnsFromBackup)
+	if imported.Replaced {
+		s.RemapFrom(was, !rulesFromBackup, !dnsFromBackup)
 	}
 	if groupsFromBackup {
 		s.RemapGroups(theirs)
@@ -1004,5 +1030,9 @@ func (s *Settings) routingIDs() []string {
 	for _, id := range s.TrayHiddenGroups {
 		out = append(out, strconv.FormatInt(id, 10))
 	}
+	s.RemapFrom(func(id int64) int64 {
+		out = append(out, "from:"+strconv.FormatInt(id, 10))
+		return id
+	}, true, true)
 	return out
 }

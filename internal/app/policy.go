@@ -214,7 +214,9 @@ func (a *App) DeletePolicy(id int64) error {
 	}
 	s := a.store.Settings()
 	if s.DropPolicy(id) {
-		return a.SaveSettings(s)
+		// (not SaveSettings: that one is the interface's and leaves the schemes
+		// that are not in use alone, where the group may be named too)
+		return a.saveSettings(s)
 	}
 	return nil
 }

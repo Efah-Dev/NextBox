@@ -68,6 +68,11 @@ func (a *App) locateServers(ids []int64, force bool) {
 				continue
 			}
 			target = members[len(members)-1]
+		} else if p.Landing != 0 {
+			// a node that leaves through its group's landing node is where that is
+			if m, ok := a.store.Profile(p.Landing); ok {
+				target = m
+			}
 		}
 		if host, _ := target.Outbound["server"].(string); host != "" {
 			jobs = append(jobs, job{p.ID, host})

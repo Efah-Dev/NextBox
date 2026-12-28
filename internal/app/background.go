@@ -55,6 +55,7 @@ func (a *App) autoUpdateSubscriptions(failed map[int64]time.Time) {
 	}
 	interval := time.Duration(s.SubUpdateHours) * time.Hour
 	now := time.Now()
+	var due []store.Group
 	for _, g := range a.store.Groups() {
 		if g.URL == "" || now.Sub(time.Unix(g.UpdatedAt, 0)) < interval {
 			continue
@@ -62,11 +63,14 @@ func (a *App) autoUpdateSubscriptions(failed map[int64]time.Time) {
 		if last, ok := failed[g.ID]; ok && now.Sub(last) < time.Hour {
 			continue
 		}
-		// nobody is there to confirm resetting a manual order, so it is kept
-		if _, err := a.UpdateSubscription(g.ID); err != nil {
-			failed[g.ID] = now
+		due = append(due, g)
+	}
+	// nobody is there to confirm resetting a manual order, so it is kept
+	for i, err := range a.updateSubscriptions(due) {
+		if err != nil {
+			failed[due[i].ID] = now
 		} else {
-			delete(failed, g.ID)
+			delete(failed, due[i].ID)
 		}
 	}
 }

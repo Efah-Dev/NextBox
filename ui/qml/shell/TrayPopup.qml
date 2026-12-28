@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
+import QtQuick.Shapes
 import NextBox
 import "../Format.js" as Format
 
@@ -216,24 +217,54 @@ Window {
                             opacity: Session.running ? 0 : 1
                             Behavior on opacity { NumberAnimation { duration: Motion.base } }
                         }
+                        // Connected: a white tile with the paw in its own pink and a ring in the
+                        // accent, the paw of the title bar and of the tray icon (3.1; it was a tile in
+                        // the two accent colours with the paw tinted white, which came out grey).
                         Rectangle {
                             anchors.fill: parent; radius: parent.radius
-                            opacity: Session.running ? 1 : 0
+                            color: Theme.white
+                            opacity: Session.running || Session.busy ? 1 : 0
                             Behavior on opacity { NumberAnimation { duration: Motion.base } }
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0; color: Theme.btnAccent }
-                                GradientStop { position: 1; color: Theme.btnAccent2 }
+                        }
+                        Rectangle {
+                            anchors.fill: parent; radius: parent.radius
+                            color: "transparent"
+                            border.width: 2; border.color: Theme.accent
+                            opacity: Session.running && !Session.busy ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: Motion.base } }
+                        }
+                        // while it connects or disconnects the ring is an arc that turns
+                        Loader {
+                            anchors.centerIn: parent
+                            active: Session.busy
+                            sourceComponent: Item {
+                                width: paw.side + 6; height: width
+                                Shape {
+                                    anchors.fill: parent
+                                    preferredRendererType: Theme.xNoCurve ? Shape.GeometryRenderer : Shape.CurveRenderer
+                                    ShapePath {
+                                        strokeColor: Theme.accent; strokeWidth: 2; fillColor: "transparent"; capStyle: ShapePath.RoundCap
+                                        PathAngleArc { centerX: (paw.side + 6) / 2; centerY: centerX; radiusX: paw.side / 2 + 2; radiusY: radiusX; startAngle: 0; sweepAngle: 100 }
+                                    }
+                                }
+                                RotationAnimator on rotation { from: 0; to: 360; duration: 900; loops: Animation.Infinite }
                             }
                         }
-                        Image { id: pawImage; anchors.centerIn: parent; width: Math.round(paw.side * 0.58); height: width; sourceSize: Qt.size(52, 52); source: "qrc:/qt/qml/NextBox/assets/paw.svg"; visible: false }
+                        // (the paw as drawn, pink, over the white; grey while not connected)
+                        Image {
+                            id: pawImage
+                            anchors.centerIn: parent
+                            width: Math.round(paw.side * 0.62); height: width
+                            sourceSize: Qt.size(64, 64); source: "qrc:/qt/qml/NextBox/assets/paw.svg"
+                            opacity: Session.running || Session.busy ? (Session.busy ? 0.55 : 1) : 0
+                            Behavior on opacity { NumberAnimation { duration: Motion.base } }
+                        }
                         MultiEffect {
                             anchors.fill: pawImage; source: pawImage
-                            colorization: 1
-                            colorizationColor: Session.running ? Theme.white : Theme.text3
-                            opacity: Session.busy ? 0.5 : 1
-                            Behavior on colorizationColor { ColorAnimation { duration: Motion.base } }
-                            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+                            saturation: -1
+                            brightness: Theme.dark ? 0.1 : -0.15
+                            opacity: Session.running || Session.busy ? 0 : 0.75
+                            Behavior on opacity { NumberAnimation { duration: Motion.base } }
                         }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
                         TapHandler { id: pawTap; onTapped: Session.toggle() }
@@ -352,6 +383,57 @@ Window {
                     }
                 }
 
+                // the routing scheme, where there is more than one to choose from
+                // (they only matter in rule mode)
+                Item {
+                    id: schemeBlock
+                    readonly property bool there: Session.trayShows("mode") && Session.routeMode === "rule" && Session.schemes.length > 1
+                    visible: there
+                    width: parent.width; height: there ? schemeRows.height + 26 : 0
+                    NextboxText { x: 6; y: 4; text: I18n.t("分流方案"); color: Theme.text3; font.pixelSize: 11; font.weight: Font.Bold }
+                    Flickable {
+                        id: schemeRows
+                        y: 22; width: parent.width
+                        height: Math.min(schemeList.height, 4 * 26)
+                        contentHeight: schemeList.height
+                        clip: true
+                        acceptedButtons: Qt.NoButton
+                        boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: NextboxScrollBar { room: 8 }
+                        Column {
+                            id: schemeList
+                            width: parent.width
+                            Repeater {
+                                model: schemeBlock.there ? Session.schemes : []
+                                Item {
+                                    id: schemeRow
+                                    required property var modelData
+                                    readonly property bool on: !!modelData.active
+                                    width: parent.width; height: 26
+                                    HoverHandler { id: schemeHover }
+                                    TapHandler { onTapped: Session.useScheme(schemeRow.modelData.id) }
+                                    NextboxTint { radius: 6; color: pop.hoverFill; shown: schemeHover.hovered && !schemeRow.on }
+                                    NextboxTint { radius: 6; color: pop.soft2; shown: schemeRow.on; duration: Motion.base }
+                                    NextboxIcon { id: schemeIcon; x: 7; anchors.verticalCenter: parent.verticalCenter; name: "route"; size: 13; color: schemeRow.on ? Theme.accent : Theme.text3 }
+                                    NextboxText {
+                                        anchors { left: schemeIcon.right; leftMargin: 7; right: schemeFrom.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                        text: schemeRow.modelData.name; font.pixelSize: 12
+                                        color: schemeRow.on ? Theme.accent : Theme.text
+                                        font.weight: schemeRow.on ? Font.Bold : Font.Medium
+                                        Behavior on color { ColorAnimation { duration: Motion.fast } }
+                                    }
+                                    NextboxText {
+                                        id: schemeFrom
+                                        anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                        text: schemeRow.modelData.from ? I18n.t("订阅") : ""
+                                        color: Theme.text3; font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Hairline {}
                 // the node list can be folded away
                 Item {
@@ -389,7 +471,7 @@ Window {
                     Flickable {
                         id: groupScroll
                         width: parent.width
-                        height: Math.min(groupList.height, 264)
+                        height: Math.min(groupList.height, 264 - Math.min(schemeBlock.height, 104))
                         contentHeight: groupList.height
                         clip: true
                         acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll

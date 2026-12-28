@@ -462,6 +462,8 @@ func (s *Store) merge(in *data, add bool) IDMap {
 		// the subscription order of the groups added (what their normal order is)
 		for _, g := range s.data.Groups {
 			if imported, ok := newGroups[g.ID]; ok {
+				// its front and landing nodes, where they are here now
+				g.Front, g.Landing = m.Nodes[imported.Front], m.Nodes[imported.Landing]
 				g.SubOrder = nil
 				for _, id := range imported.SubOrder {
 					if n := m.Nodes[id]; n != 0 {

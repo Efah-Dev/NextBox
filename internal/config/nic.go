@@ -28,6 +28,12 @@ var interfaceExists = func(name string) bool {
 // nodeInterface is the adapter node p dials through: its own, or the first
 // hop's for a chain proxy. "" = the default.
 func nodeInterface(p store.Profile, member func(int64) (store.Profile, bool)) string {
+	// the front node of its group dials out for it
+	if p.Front != 0 && !p.IsChain() && member != nil {
+		if m, ok := member(p.Front); ok && !m.IsChain() {
+			return m.Interface
+		}
+	}
 	if p.IsChain() {
 		if len(p.Chain) == 0 || member == nil {
 			return ""

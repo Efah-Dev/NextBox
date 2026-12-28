@@ -45,7 +45,8 @@ NextboxDialog {
         keepWorking = !!g.keepWorking
         today = ""
         askToday.restart()
-        ua.text = g.userAgent || ""
+        ua.set(g.userAgent || "")
+        through.show(g)
         remote.text = g.dns && g.dns.remote ? g.dns.remote : ""
         resolver.text = g.dns && g.dns.resolver ? g.dns.resolver : ""
         clash = null
@@ -130,8 +131,10 @@ NextboxDialog {
         width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint
         text: root.keepWorking ? I18n.t("订阅里没有、但上次测试通过的节点留下") : I18n.t("订阅里没有的节点会删除")
     }
-    NextboxText { text: I18n.t("User-Agent（留空使用设置里的）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-    NextboxTextField { id: ua; width: parent.width; mono: true }
+    ThroughRows { id: through; width: parent.width; picker: throughPicker }
+    NodePickDialog { id: throughPicker }
+    NextboxText { text: "User-Agent"; color: Theme.text2; font.pixelSize: Theme.fsSmall }
+    UaField { id: ua; width: parent.width }
 
     NextboxText { visible: !!root.clash; text: I18n.t("Clash 订阅里的其他内容"); font.weight: Font.Bold; topPadding: 4 }
     Column {
@@ -190,7 +193,7 @@ NextboxDialog {
         var g = group
         var all = typed()
         var changed = all.join("\n") !== [g.url].concat(g.moreUrls || []).join("\n")
-        Api.editGroup(Object.assign({}, g, { name: name.text.trim(), url: all[0], moreUrls: all.slice(1), keepWorking: keepWorking, userAgent: ua.text.trim() }))
+        Api.editGroup(Object.assign({}, g, { name: name.text.trim(), url: all[0], moreUrls: all.slice(1), keepWorking: keepWorking, userAgent: ua.value.trim(), front: through.front, landing: through.landing }))
             .then(function () {
                 var had = g.dns || {}
                 if ((had.remote || "") !== remote.text.trim() || (had.resolver || "") !== resolver.text.trim()) return Api.setGroupDNS(g.id, remote.text.trim(), resolver.text.trim())

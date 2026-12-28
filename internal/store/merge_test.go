@@ -345,28 +345,28 @@ func TestRemapImported(t *testing.T) {
 
 	// the look or other settings alone, nothing of the node list: nothing moves
 	s := fresh()
-	if RemapImported(&s, IDMap{}, IDMap{}, false, false) || targets(s) != "policy:7 node:3 policy:8" || !slices.Equal(s.TrayHiddenGroups, []int64{5}) {
+	if RemapImported(&s, IDMap{}, IDMap{}, false, false, false) || targets(s) != "policy:7 node:3 policy:8" || !slices.Equal(s.TrayHiddenGroups, []int64{5}) {
 		t.Errorf("settings without nodes or rules: %s %v", targets(s), s.TrayHiddenGroups)
 	}
 	// nodes added, the rules here: nothing moves either (the map is of the backup's IDs, not of these)
 	s = fresh()
-	if RemapImported(&s, theirs, theirs, false, false) || targets(s) != "policy:7 node:3 policy:8" {
+	if RemapImported(&s, theirs, theirs, false, false, false) || targets(s) != "policy:7 node:3 policy:8" {
 		t.Errorf("nodes added without rules: %s", targets(s))
 	}
 	// the backup's rules with its nodes: its IDs as they are here, the rest to the selected node
 	s = fresh()
-	if !RemapImported(&s, theirs, theirs, true, true) || targets(s) != "policy:70 node:30 " || !slices.Equal(s.TrayHiddenGroups, []int64{50}) {
+	if !RemapImported(&s, theirs, theirs, true, true, true) || targets(s) != "policy:70 node:30 " || !slices.Equal(s.TrayHiddenGroups, []int64{50}) {
 		t.Errorf("rules with nodes: %q %v", targets(s), s.TrayHiddenGroups)
 	}
 	// the backup's rules without any node list: to the selected node, as before
 	s = fresh()
-	if !RemapImported(&s, IDMap{}, IDMap{}, true, false) || targets(s) != "proxy proxy " || !slices.Equal(s.TrayHiddenGroups, []int64{5}) {
+	if !RemapImported(&s, IDMap{}, IDMap{}, true, false, false) || targets(s) != "proxy proxy " || !slices.Equal(s.TrayHiddenGroups, []int64{5}) {
 		t.Errorf("rules alone: %q %v", targets(s), s.TrayHiddenGroups)
 	}
 	// the list replaced under the rules here: found again or let go
 	s = fresh()
 	replaced := IDMap{Replaced: true, WasPolicies: map[int64]int64{7: 71}, WasNodes: map[int64]int64{}, WasGroups: map[int64]int64{5: 51}}
-	if !RemapImported(&s, theirs, replaced, false, false) || targets(s) != "policy:71 proxy " || !slices.Equal(s.TrayHiddenGroups, []int64{51}) {
+	if !RemapImported(&s, theirs, replaced, false, false, false) || targets(s) != "policy:71 proxy " || !slices.Equal(s.TrayHiddenGroups, []int64{51}) {
 		t.Errorf("list replaced under the rules: %q %v", targets(s), s.TrayHiddenGroups)
 	}
 }

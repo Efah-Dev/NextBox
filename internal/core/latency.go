@@ -48,6 +48,10 @@ func URLOnly(p store.Profile) bool {
 	if link.Via(p.Outbound) != nil {
 		return true
 	}
+	// so is a node whose group has a front or a landing node
+	if p.Front != 0 || p.Landing != 0 {
+		return true
+	}
 	// vmess / vless / trojan over the QUIC transport
 	tr, _ := p.Outbound["transport"].(map[string]any)
 	return tr != nil && tr["type"] == "quic"
@@ -151,7 +155,7 @@ func TCPPing(ctx context.Context, s store.Settings, nodes []store.Profile, p Pro
 		go func(n store.Profile) {
 			defer func() { <-sem; wg.Done() }()
 			p.Start(n.ID)
-			if n.IsChain() {
+			if n.IsChain() || n.Front != 0 || n.Landing != 0 {
 				// only the first hop could be reached directly, which says nothing
 				p.Result(LatencyResult{ID: n.ID, Skipped: true})
 				return

@@ -86,7 +86,7 @@ func (a *App) ApplyClash(groupID int64, opt store.ClashImport) (string, error) {
 	if ex == nil {
 		return "", nil
 	}
-	sum, err := a.applyClash(g, ex, opt)
+	sum, err := a.applyClash(g, ex, opt, true)
 	if err != nil {
 		return "", err
 	}
@@ -117,16 +117,24 @@ func (a *App) UseSubscriptionDNS(id int64, on bool) error {
 }
 
 // applyClash applies and restarts the core when the routing changed.
-func (a *App) applyClash(g store.Group, ex *clash.Extras, opt store.ClashImport) (clash.Summary, error) {
+func (a *App) applyClash(g store.Group, ex *clash.Extras, opt store.ClashImport, use bool) (clash.Summary, error) {
 	before := a.routingState()
-	sum, err := clash.Apply(a.store, ex, g, opt)
+	sum, err := clash.Apply(a.store, ex, g, opt, use)
 	if err != nil {
 		return sum, err
 	}
 	if !sameJSON(before, a.routingState()) {
 		a.log(sum.String())
-		if err := a.restartIfRunning(); err != nil {
-			a.log(err.Error())
+		// several subscriptions updated together restart the core once, at
+		// the end (updateSubscriptions)
+		a.mu.Lock()
+		hold := a.holdRestart > 0
+		a.heldRestart = a.heldRestart || hold
+		a.mu.Unlock()
+		if !hold {
+			if err := a.restartIfRunning(); err != nil {
+				a.log(err.Error())
+			}
 		}
 	}
 	return sum, nil
@@ -135,5 +143,5 @@ func (a *App) applyClash(g store.Group, ex *clash.Extras, opt store.ClashImport)
 // routingState is what an import of Clash parts can change.
 func (a *App) routingState() any {
 	s := a.store.Settings()
-	return []any{s.Rules, s.DNSOverrides, a.store.Policies(), a.store.GroupDNS()}
+	return []any{s.Rules, s.Scenes, s.FinalTarget, s.DNSOverrides, a.store.Policies(), a.store.GroupDNS()}
 }

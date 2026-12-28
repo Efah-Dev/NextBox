@@ -37,6 +37,10 @@ QtObject {
     // AddGroup(name: string) → store.Group
     function addGroup(name) { return call("AddGroup", [name]) }
 
+    // AddScheme makes a scheme (a copy of copyOf, or an empty one with copyOf below 0), uses it and returns its ID.
+    // AddScheme(name: string, copyOf: int64) → int64
+    function addScheme(name, copyOf) { return call("AddScheme", [name, copyOf]) }
+
     // AddSubscription adds a subscription and downloads it.
     // AddSubscription(name: string, url: string) → string
     function addSubscription(name, url) { return call("AddSubscription", [name, url]) }
@@ -44,6 +48,10 @@ QtObject {
     // AddSubscriptionAuto adds a subscription found in the clipboard, a dropped file or the import button.
     // AddSubscriptionAuto(url: string, name: string) → app.SubscriptionAdd
     function addSubscriptionAuto(url, name) { return call("AddSubscriptionAuto", [url, name]) }
+
+    // AddSubscriptionUA is AddSubscriptionAuto for a subscription that is to be downloaded with a User-Agent of its own from the start (3.1: some servers only answer the client they expect); "" is the one of the settings.
+    // AddSubscriptionUA(url: string, name: string, userAgent: string) → app.SubscriptionAdd
+    function addSubscriptionUA(url, name, userAgent) { return call("AddSubscriptionUA", [url, name, userAgent]) }
 
     // AddWarp creates a Cloudflare WARP device and adds it as a WireGuard node to the "WARP" group (made when missing).
     // AddWarp() → store.Profile
@@ -156,6 +164,10 @@ QtObject {
 
     // DeleteProfiles(ids: []int64)
     function deleteProfiles(ids) { return call("DeleteProfiles", [ids]) }
+
+    // DeleteScheme removes a scheme of the user's; the first one stays.
+    // DeleteScheme(id: int64)
+    function deleteScheme(id) { return call("DeleteScheme", [id]) }
 
     // DiagnosticsSummary is a few lines for pasting into a chat or an issue: versions, the system and how NextBox is set up.
     // DiagnosticsSummary() → string
@@ -374,6 +386,10 @@ QtObject {
     // RefreshExit()
     function refreshExit() { return call("RefreshExit", []) }
 
+    // RenameScheme names a scheme of the user's (one of a subscription is called as the subscription is).
+    // RenameScheme(id: int64, name: string)
+    function renameScheme(id, name) { return call("RenameScheme", [id, name]) }
+
     // ReorderGroups saves the order the groups were dragged into.
     // ReorderGroups(ids: []int64)
     function reorderGroups(ids) { return call("ReorderGroups", [ids]) }
@@ -428,6 +444,10 @@ QtObject {
     // SaveWebDAV(c: webdav.Config)
     function saveWebDAV(c) { return call("SaveWebDAV", [c]) }
 
+    // Schemes lists the routing schemes.
+    // Schemes() → app.SchemesInfo
+    function schemes() { return call("Schemes", []) }
+
     // SelectPolicyNode picks the node of a policy group in select mode.
     // SelectPolicyNode(id: int64, node: int64)
     function selectPolicyNode(id, node) { return call("SelectPolicyNode", [id, node]) }
@@ -473,6 +493,10 @@ QtObject {
     // SortGroup sorts a group's nodes and remembers it (store.SortGroup): by a store.SortBy* key, dir "asc", "desc" or "" (the normal order).
     // SortGroup(groupID: int64, by: string, dir: string)
     function sortGroup(groupID, by, dir) { return call("SortGroup", [groupID, by, dir]) }
+
+    // SplitSchemes moves the rules of subscriptions that an earlier version put into one table into a scheme for each subscription, and says what it did.
+    // SplitSchemes() → string
+    function splitSchemes() { return call("SplitSchemes", []) }
 
     // StallRecord is one of them in full.
     // StallRecord(id: string, keepHosts: bool) → *stall.Record
@@ -561,6 +585,10 @@ QtObject {
     // UsePolicy makes the connection use a policy group; 0 goes back to the selected node.
     // UsePolicy(id: int64)
     function usePolicy(id) { return call("UsePolicy", [id]) }
+
+    // UseScheme makes a scheme the one in use; a running core follows at once.
+    // UseScheme(id: int64)
+    function useScheme(id) { return call("UseScheme", [id]) }
 
     // UseSubscriptionDNS switches a subscription between the DNS it names and the global one.
     // UseSubscriptionDNS(id: int64, on: bool)

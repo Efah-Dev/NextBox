@@ -65,6 +65,8 @@ type App struct {
 	probe         *config.Probe           // the exit check's way into the running core
 	asnCache      map[string]cachedASN    // see exit.go
 	clashExtras   map[int64]*clash.Extras // the last Clash parts of each subscription, see clash.go
+	holdRestart   int                     // > 0: restarts for changed routing wait (updateSubscriptions)
+	heldRestart   bool                    // one waited
 	autoStarted   bool                    // started by Windows (--minimized)
 	reconnect     bool                    // restarted while connected: connect again (Restart)
 	firstShow     sync.Once               // the window shows once its page is drawn (window.go)
@@ -165,6 +167,7 @@ func (a *App) startup(ctx context.Context) {
 	go a.ensureRuleSets()
 	go func() { a.GetServiceInfo(); a.emitState() }()
 	go a.backgroundLoop(ctx)
+	go a.watchWake(ctx)
 	go a.backupLoop(ctx)
 	os.RemoveAll(a.incomingDir()) // left by an import that was not finished
 	sys.OnSessionEnd(a.onSessionEnd)
@@ -292,6 +295,10 @@ type StateInfo struct {
 	// that use them match less, or nothing); absent after a clean connect.
 	// The event "rulesets-unused" carries the same list as {"items": […]}.
 	RuleSetsUnused []config.MissingRuleSet `json:"ruleSetsUnused,omitempty"`
+	// Schemes are the routing schemes with their names (Settings.Schemes has
+	// the tables); SchemesMixed as SchemesInfo.Mixed.
+	Schemes      []store.SchemeInfo `json:"schemes"`
+	SchemesMixed int                `json:"schemesMixed"`
 }
 
 func (a *App) GetState() StateInfo {
@@ -322,6 +329,8 @@ func (a *App) GetState() StateInfo {
 	info.DataDir = a.dataDir()
 	info.Settings = a.store.Settings()
 	info.Groups = a.store.Groups()
+	sch := a.Schemes()
+	info.Schemes, info.SchemesMixed = sch.List, sch.Mixed
 	info.Locked = a.store.Locked()
 	info.Encryption = a.store.Encryption()
 	info.MicaSupported = micaSupported()
@@ -346,7 +355,15 @@ func (a *App) emitProfiles(groupID int64) {
 // name a site category or an IP region which does not exist are refused,
 // with the name (config.CheckRuleNames).
 func (a *App) SaveSettings(s store.Settings) error {
-	if err := config.CheckRuleNames(a.store.Settings(), s); err != nil {
+	// The interface edits the table in use and never the list of schemes
+	// (schemes.go). Settings it kept from before another scheme came into
+	// use hold that scheme's table: its rules must not land in this one.
+	cur := a.store.Settings()
+	if s.SchemeID != cur.SchemeID {
+		s.Rules, s.Scenes, s.FinalTarget = cur.Rules, cur.Scenes, cur.FinalTarget
+	}
+	s.Schemes, s.SchemeID = cur.Schemes, cur.SchemeID
+	if err := config.CheckRuleNames(cur, s); err != nil {
 		return err
 	}
 	return a.saveSettings(s)
@@ -408,7 +425,7 @@ func (a *App) saveSettings(s store.Settings) error {
 var uiOnlySettings = []string{
 	// appearance
 	"Theme", "AccentColor", "ThemeStyle", "AccentColor2", "LightLevel", "DarkLevel", "ThemeScale", "RecentColors",
-	"Language", "Mica", "SolidUI", "Background", "BackgroundOpacity", "BackgroundBlur", "NodeView", "RouteView", "RouteHideOff", "HideRisk",
+	"Language", "Mica", "SolidUI", "Background", "BackgroundOpacity", "BackgroundBlur", "NodeView", "RouteView", "RouteHideOff", "HideRisk", "HideServer",
 	// starting, the window and the tray
 	"AutoStart", "AutoStartConnect", "AutoStartShow", "ConnectOnStart", "CloseToTray", "Hotkeys",
 	"TrayItems", "TrayScheme", "TrayHiddenGroups", "TrayNodesFolded",
@@ -422,6 +439,11 @@ var uiOnlySettings = []string{
 	"LogToFile", "LogFileMaxMB", "LogKeepDays", "LogViewLimit",
 	"CountrySource", "CountryNoticeShown", "RuleTipShown", "ServiceTipShown", "GlassLevel",
 	"StallMonitorOff", "StallQuiet",
+	// the list of routing schemes: the table in use is Rules, Scenes and
+	// FinalTarget, which the core does depend on
+	"Schemes", "SchemeID",
+	// NextBox for Android only
+	"NoResetOnNetwork", "NoResetOnWake",
 	// versions of defaults, and values read once when converting old settings
 	"DNSScheme", "DefaultsScheme", "LegacyResolveDNS",
 }
@@ -432,7 +454,7 @@ var coreSettingFields = []string{
 	"TunEnabled", "TunStack", "TunStrictRoute", "TunMTU", "TunFakeIP", "FakeIPExclude", "TunExclude",
 	"RouteMode", "BlockAds", "AdBlockSource", "Rules", "Scenes", "FinalTarget",
 	"DirectRules", "ProxyRules", "BlockRules", "RuleSetMirror",
-	"ResolveDNS", "RemoteDNS", "RemoteDNSBackup", "DirectDNS", "DNSOverrides", "EnableIPv6", "Sniff", "LogLevel", "FindProcess",
+	"ResolveDNS", "RemoteDNS", "RemoteDNSBackup", "DirectDNS", "DNSOverrides", "FakeOverSubDNS", "EnableIPv6", "Sniff", "LogLevel", "FindProcess",
 }
 
 // coreSettings keeps only the fields that end up in the sing-box config.

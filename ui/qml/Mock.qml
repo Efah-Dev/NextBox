@@ -13,6 +13,8 @@ QtObject {
     property double startedAt: Date.now() - (1 * 3600 + 28 * 60 + 17) * 1000
     property double now: Date.now()
 
+    // (two of the user's own, and one a subscription brought)
+    property var schemes: [{ id: 0, name: "默认", from: 0, active: false, steps: 9, rules: 2 }, { id: 1, name: "只代理指定程序", from: 0, active: false, steps: 8, rules: 1 }, { id: 2, name: "机场 A", from: 5, active: true, steps: 9, rules: 2 }]
     property var node: ({ name: "US_Reality_01", type: "VLESS", latency: 167, server: "203.0.113.81:8443", country: "US" })
     property var quick: ({ tun: false, allowLan: false, blockAds: true, autoStart: true, logToFile: false })
     function setQuick(key, on) { var q = Object.assign({}, quick); q[key] = on; quick = q }

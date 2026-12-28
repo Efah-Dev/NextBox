@@ -43,6 +43,26 @@ Column {
         if (!AppInfo.mock) { Session.loadPolicies(); Api.adBlockSources().then(l => { if (l && l.length) root.adSources = l }, function () {}) }
         else adSources = [{ id: "", name: "", note: "" }, { id: "anti-ad", name: "anti-AD", note: "" }, { id: "adrules", name: "AdRules", note: "" }]
     }
+    // ---- 分流方案: the whole path under a name, several of them, one in use
+    readonly property var schemes: Session.schemes.length ? Session.schemes : [Session.schemeNow]
+    readonly property var schemeOptions: {
+        var own = schemes.filter(s => !s.from), sub = schemes.filter(s => !!s.from)
+        var out = own.map(s => ({ value: s.id, label: s.name, icon: "route" }))
+        if (sub.length) {
+            out.push({ section: I18n.t("订阅带来") })
+            sub.forEach(s => out.push({ value: s.id, label: s.name, icon: "route" }))
+        }
+        out.push({ separator: true })
+        out.push({ value: "new", label: I18n.t("新建方案…"), icon: "plus", accent: true })
+        out.push({ value: "manage", label: I18n.t("管理方案…"), icon: "edit" })
+        return out
+    }
+    function chooseScheme(v) {
+        if (v === "new") schemeNew.ask(Session.schemeNow.id)
+        else if (v === "manage") schemeManage.open()
+        else Session.useScheme(v)
+    }
+    function schemeSaid(s) { return I18n.tf("{0} 步 · {1} 条规则", s.steps, s.rules) }
     // ---- a step is moved by dragging its grip: from its place to before the step at dragTo
     property int dragFrom: -1
     property int dragTo: -1
@@ -423,13 +443,31 @@ Column {
             id: pathCard
             title: I18n.t("路由路径")
             width: parent.width; height: implicitHeight
+            // what the title and the buttons need side by side, in full
+            TextMetrics { id: pathWords; font.family: Theme.font; font.pixelSize: Theme.fsSmall; font.weight: Font.Medium; text: I18n.t("路由路径") + I18n.tf("共 {0} 步", root.stepCount) + I18n.t("隐藏未开启的步骤") + I18n.t("新建规则集") + I18n.t("添加规则") }
+            readonly property bool tight: pathWords.width + 148 + 190 > width
             actions: [
-                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.tf("共 {0} 步", root.stepCount); color: Theme.text3; font.pixelSize: Theme.fsSmall },
+                NextboxSelect {
+                    anchors.verticalCenter: parent.verticalCenter
+                    small: true; width: 148
+                    Accessible.description: I18n.t("分流方案")
+                    value: Session.schemeNow.id
+                    options: root.schemeOptions
+                    onChosen: v => root.chooseScheme(v)
+                    NextboxTip { visible: parent.hovered && !parent.listOpen; text: I18n.t("分流方案") }
+                },
+                // (where the line is short on room, in a narrow window or a wordier language, the
+                // count goes and this button is its icon alone, its words in a tip)
+                NextboxText { visible: !pathCard.tight; anchors.verticalCenter: parent.verticalCenter; text: I18n.tf("共 {0} 步", root.stepCount); color: Theme.text3; font.pixelSize: Theme.fsSmall },
                 NextboxButton {
+                    id: hideButton
                     visible: root.offCount > 0
                     small: true; kind: "ghost"; icon: root.hideOff ? "eye" : "eye-off"
-                    text: root.hideOff ? I18n.tf("已隐藏 {0} 个", root.offCount) : I18n.t("隐藏未开启的步骤")
+                    readonly property string words: root.hideOff ? I18n.tf("已隐藏 {0} 个", root.offCount) : I18n.t("隐藏未开启的步骤")
+                    text: pathCard.tight ? "" : words
+                    Accessible.name: words
                     onClicked: Session.patch({ routeHideOff: !root.hideOff })
+                    NextboxTip { visible: pathCard.tight && hideButton.hovered; text: hideButton.words }
                 },
                 NextboxButton { small: true; icon: "layers"; text: I18n.t("新建规则集"); onClicked: root.editSet(-1) },
                 NextboxButton { kind: "primary"; small: true; icon: "plus"; text: I18n.t("添加规则"); onClicked: root.editRule(-1) }
@@ -464,8 +502,8 @@ Column {
                 Item {
                     width: parent.width; height: 38
                     Node { first: true; dot: Theme.text3 }
-                    NextboxText { x: 36; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("流量进入"); font.weight: Font.Bold }
-                    NextboxText { x: 100; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自上而下匹配，命中第一步后不再往下。按住左边的把手拖动可以调整顺序"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                    NextboxText { id: comesIn; x: 36; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("流量进入"); font.weight: Font.Bold }
+                    NextboxText { anchors { left: comesIn.right; leftMargin: 12; right: parent.right; verticalCenter: parent.verticalCenter } text: I18n.t("自上而下匹配，命中第一步后不再往下。按住左边的把手拖动可以调整顺序"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
                 }
 
                 // ---- what never reaches the rules: the ranges kept out of the TUN
@@ -791,6 +829,145 @@ Column {
                     NextboxTick { id: svcBox; x: 8; anchors.verticalCenter: parent.verticalCenter; checked: svc.on }
                     NextboxText { anchors { left: svcBox.right; leftMargin: 8; verticalCenter: parent.verticalCenter } text: Data.services[svc.modelData] || svc.modelData }
                 }
+            }
+        }
+    }
+    // 新建方案: a copy of a scheme, or an empty path
+    NextboxDialog {
+        id: schemeNew
+        property double from: 0
+        property string refused: ""
+        function ask(copyOf) { from = copyOf; refused = ""; schemeName.text = ""; schemeStart.value = "copy"; open(); schemeName.input.forceActiveFocus() }
+        title: I18n.t("新建方案")
+        width: 400
+        confirmText: I18n.t("新建并使用")
+        onConfirmed: {
+            if (AppInfo.mock) { close(); return }
+            busy = true
+            Api.addScheme(schemeName.text.trim(), schemeStart.value === "copy" ? from : -1).then(function () { schemeNew.busy = false; schemeNew.close() },
+                function (e) { schemeNew.busy = false; schemeNew.refused = String(e && e.message ? e.message : e).split("\n")[0] })
+        }
+        NextboxText { text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxTextField { id: schemeName; width: parent.width; placeholder: I18n.t("例如 只代理指定程序、公司内网") }
+        NextboxText { text: I18n.t("从哪里开始"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        NextboxSegmented {
+            id: schemeStart
+            width: parent.width
+            value: "copy"
+            options: [{ value: "copy", label: I18n.tf("复制「{0}」", (root.schemes.find(s => s.id === schemeNew.from) || Session.schemeNow).name) }, { value: "empty", label: I18n.t("空白") }]
+            onChosen: v => value = v
+        }
+        NextboxText { visible: schemeNew.refused !== ""; width: parent.width; wrapMode: Text.Wrap; text: schemeNew.refused; color: Theme.bad; font.pixelSize: Theme.fsSmall }
+    }
+    // 管理方案: use, rename, copy, delete; a subscription's scheme goes by its subscription
+    NextboxDialog {
+        id: schemeManage
+        property double renaming: -1
+        title: I18n.t("分流方案")
+        width: 480
+        confirmText: I18n.t("关闭")
+        cancelText: ""
+        // (while a name is typed, Enter is the name's)
+        confirmEnabled: renaming < 0
+        onConfirmed: close()
+        onClosed: renaming = -1
+        function rename(s, name) {
+            renaming = -1
+            name = String(name).trim()
+            if (!name || name === s.name || AppInfo.mock) return
+            Api.renameScheme(s.id, name).catch(Session.fail)
+        }
+        Column {
+            width: parent.width
+            Repeater {
+                model: root.schemes
+                Item {
+                    id: schemeRow
+                    required property var modelData
+                    required property int index
+                    readonly property bool sub: !!modelData.from
+                    readonly property bool editing: schemeManage.renaming === modelData.id
+                    width: parent.width; height: 48
+                    Rectangle { visible: schemeRow.index > 0; width: parent.width; height: 1; color: Theme.line }
+                    Item {
+                        id: schemeDot
+                        width: 30; height: parent.height
+                        Accessible.role: Accessible.RadioButton
+                        Accessible.name: schemeRow.modelData.name
+                        Accessible.checked: !!schemeRow.modelData.active
+                        HoverHandler { cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: Session.useScheme(schemeRow.modelData.id) }
+                        Rectangle {
+                            x: 4; anchors.verticalCenter: parent.verticalCenter
+                            width: 16; height: 16; radius: 8
+                            color: "transparent"
+                            border.width: 2
+                            border.color: schemeRow.modelData.active ? Theme.accent : Theme.text3
+                            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+                            Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Theme.accent; scale: schemeRow.modelData.active ? 1 : 0; Behavior on scale { NumberAnimation { duration: Motion.fast } } }
+                        }
+                    }
+                    Column {
+                        visible: !schemeRow.editing
+                        anchors { left: schemeDot.right; right: schemeTools.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        spacing: 1
+                        Row {
+                            spacing: 6
+                            NextboxText { text: schemeRow.modelData.name; font.weight: Theme.semiBold; elide: Text.ElideRight; width: Math.min(implicitWidth, schemeRow.width - 220) }
+                            NextboxBadge { visible: schemeRow.sub; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("订阅"); tone: "mid" }
+                        }
+                        NextboxText { text: (schemeRow.sub ? I18n.t("随订阅更新") + " · " : "") + root.schemeSaid(schemeRow.modelData); color: Theme.text3; font.pixelSize: Theme.fsFaint }
+                    }
+                    NextboxTextField {
+                        id: schemeEdit
+                        visible: schemeRow.editing
+                        anchors { left: schemeDot.right; right: schemeTools.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        onVisibleChanged: if (visible) { text = schemeRow.modelData.name; input.forceActiveFocus(); input.selectAll() }
+                        onCommitted: t => schemeManage.rename(schemeRow.modelData, t)
+                    }
+                    Row {
+                        id: schemeTools
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        spacing: 2
+                        NextboxButton {
+                            visible: !schemeRow.sub
+                            small: true; kind: "ghost"; icon: schemeRow.editing ? "check" : "edit"
+                            NextboxTip { visible: parent.hovered; text: schemeRow.editing ? I18n.t("保存") : I18n.t("改名") }
+                            onClicked: schemeRow.editing ? schemeManage.rename(schemeRow.modelData, schemeEdit.text) : schemeManage.renaming = schemeRow.modelData.id
+                        }
+                        NextboxButton {
+                            small: true; kind: "ghost"; icon: "copy"
+                            NextboxTip { visible: parent.hovered; text: schemeRow.sub ? I18n.t("复制成自己的方案") : I18n.t("复制一份") }
+                            onClicked: { schemeManage.close(); schemeNew.ask(schemeRow.modelData.id); schemeName.text = schemeRow.modelData.name }
+                        }
+                        NextboxButton {
+                            visible: !schemeRow.sub && schemeRow.modelData.id !== 0
+                            small: true; kind: "ghost"; icon: "trash"; textColor: Theme.bad
+                            NextboxTip { visible: parent.hovered; text: I18n.t("删除") }
+                            onClicked: ask.ask(I18n.tf("删除方案「{0}」？", schemeRow.modelData.name), I18n.t("它里面的规则会一起删除。"), I18n.t("删除"),
+                                function () { Api.deleteScheme(schemeRow.modelData.id).catch(Session.fail) })
+                        }
+                    }
+                }
+            }
+        }
+        // the rules of subscriptions an earlier version put into one path
+        Rectangle {
+            visible: Session.schemesMixed > 0
+            width: parent.width; height: mixedText.height + 20
+            radius: Theme.radiusSm; color: Theme.fill
+            NextboxText {
+                id: mixedText
+                anchors { left: parent.left; leftMargin: 12; right: mixedButton.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsSmall
+                text: I18n.tf("有 {0} 个订阅的规则混在别的方案里", Session.schemesMixed)
+            }
+            NextboxButton {
+                id: mixedButton
+                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                small: true; text: I18n.t("拆成各自的方案")
+                onClicked: ask.ask(I18n.t("把订阅的规则拆成各自的方案？"), I18n.t("每个订阅的规则会搬进它自己的方案，当前方案里不再有它们。想用哪个订阅的规则，就切到它的方案。"), I18n.t("拆分"),
+                    function () { Api.splitSchemes().then(function (m) { if (m) Session.notice(String(m), "success") }, Session.fail) })
             }
         }
     }

@@ -73,7 +73,7 @@ Rectangle {
                     NextboxText {
                         width: parent.width
                         text: Session.usedPolicy !== null ? (Session.hasNode ? "→ " + Session.node.name : Session.usedPolicy.nodes.length + I18n.t(" 个节点"))
-                            : Session.hasNode ? Session.node.server : I18n.t("点击这里去选择一个节点")
+                            : Session.hasNode ? (Session.settings.hideServer ? Session.node.type : Session.node.server) : I18n.t("点击这里去选择一个节点")
                         color: Theme.text3
                         font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
                     }
@@ -127,7 +127,7 @@ Rectangle {
                 Repeater {
                     model: [
                         { key: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
-                        { key: "allowLan", label: I18n.t("允许局域网连接"), icon: "nodes" },
+                        { key: "allowLan", label: I18n.t("允许局域网连接", "quick"), icon: "nodes" },
                         { key: "blockAds", label: I18n.t("屏蔽广告"), icon: "shield" },
                         { key: "autoStart", label: I18n.t("开机自启"), icon: "power" },
                         { key: "logToFile", label: I18n.t("记录日志到文件"), icon: "logs" }

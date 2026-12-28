@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(NextBoxUi VERSION 3.0.7 LANGUAGES C CXX RC)
+project(NextBoxUi VERSION 3.1.0 LANGUAGES C CXX RC)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -118,6 +118,9 @@ qt_add_qml_module(NextBoxUi
         qml/pages/NodeEditor.qml
         qml/pages/ChainEditor.qml
         qml/pages/SubscriptionDialog.qml
+        qml/pages/NodePickDialog.qml
+        qml/pages/ThroughRows.qml
+        qml/pages/UaField.qml
         qml/pages/DupDialog.qml
         qml/pages/settings/HotkeySection.qml
         qml/pages/settings/TraySection.qml
@@ -143,6 +146,7 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/RuleSetPicker.qml
         qml/pages/settings/RuleSetField.qml
         qml/pages/settings/DnsSection.qml
+        qml/pages/settings/DnsEditDialog.qml
         qml/pages/settings/TestSection.qml
         qml/pages/settings/BackupSection.qml
         qml/pages/settings/LogSection.qml

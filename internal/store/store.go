@@ -299,7 +299,7 @@ func (s *Store) Favorites() []Profile {
 	out := []Profile{}
 	for _, p := range s.data.Profiles {
 		if p.Favorite {
-			out = append(out, handOut(p))
+			out = append(out, s.handOut(p))
 		}
 	}
 	return out
@@ -401,7 +401,7 @@ func (s *Store) Profiles(groupID int64) []Profile {
 	out := []Profile{}
 	for _, p := range s.data.Profiles {
 		if groupID == 0 || p.GroupID == groupID {
-			out = append(out, handOut(p))
+			out = append(out, s.handOut(p))
 		}
 	}
 	return out
@@ -411,7 +411,7 @@ func (s *Store) Profile(id int64) (Profile, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if p := s.profileLocked(id); p != nil {
-		return handOut(p), true
+		return s.handOut(p), true
 	}
 	return Profile{}, false
 }
@@ -422,24 +422,54 @@ func (s *Store) ProfilesByIDs(ids []int64) []Profile {
 	out := []Profile{}
 	for _, id := range ids {
 		if p := s.profileLocked(id); p != nil {
-			out = append(out, handOut(p))
+			out = append(out, s.handOut(p))
 		}
 	}
 	return out
 }
 
-// handOut is the copy of a node the store gives out, with Info and Risk set.
-func handOut(p *Profile) Profile {
+// handOut is the copy of a node the store gives out, with Info, Risk, Front
+// and Landing set. The caller holds the lock.
+func (s *Store) handOut(p *Profile) Profile {
 	c := *p
 	c.Info = c.IsInfo()
 	c.Risk = c.Risks()
+	c.Front, c.Landing = s.throughLocked(p)
 	return c
+}
+
+// throughLocked gives the nodes p is dialed through and leaves through, as
+// its group says: not for a chain proxy or an information entry, not for the
+// front or landing node itself, and not a node that is gone or is a chain.
+func (s *Store) throughLocked(p *Profile) (front, landing int64) {
+	if p.IsChain() || len(p.Outbound) == 0 {
+		return 0, 0
+	}
+	g := s.groupLocked(p.GroupID)
+	if g == nil || (g.Front == 0 && g.Landing == 0) || p.IsInfo() {
+		return 0, 0
+	}
+	usable := func(id int64) int64 {
+		if id == 0 || id == p.ID {
+			return 0
+		}
+		if m := s.profileLocked(id); m == nil || m.IsChain() || len(m.Outbound) == 0 {
+			return 0
+		}
+		return id
+	}
+	front, landing = usable(g.Front), usable(g.Landing)
+	if landing == front {
+		landing = 0
+	}
+	return front, landing
 }
 
 // SaveProfile inserts the profile when ID is 0, otherwise replaces it.
 func (s *Store) SaveProfile(p Profile) (Profile, error) {
 	p.Info = false
 	p.Risk = nil
+	p.Front, p.Landing = 0, 0
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := s.groupLocked(p.GroupID)

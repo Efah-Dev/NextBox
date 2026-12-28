@@ -421,7 +421,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
             readonly property bool stacked: Math.max(newGroup.implicitWidth, addSub.implicitWidth) > (width - 8) / 2
             height: stacked ? newGroup.height + 8 + addSub.height : newGroup.height
-            NextboxButton { id: newGroup; width: sideButtons.stacked ? parent.width : (parent.width - 8) / 2; icon: "plus"; text: I18n.t("新建分组"); onClicked: { groupName.text = ""; groupUrl.text = ""; groupUA.text = ""; groupDialog.rename = null; groupDialog.open(); groupName.input.forceActiveFocus() } }
+            NextboxButton { id: newGroup; width: sideButtons.stacked ? parent.width : (parent.width - 8) / 2; icon: "plus"; text: I18n.t("新建分组"); onClicked: { groupName.text = ""; groupUrl.text = ""; groupUA.set(""); groupThrough.show(null); groupDialog.rename = null; groupDialog.open(); groupName.input.forceActiveFocus() } }
             NextboxButton { id: addSub; x: sideButtons.stacked ? 0 : newGroup.width + 8; y: sideButtons.stacked ? newGroup.height + 8 : 0; width: newGroup.width; kind: "primary"; icon: "rss"; text: I18n.t("添加订阅"); onClicked: { subName.text = ""; subUrl.text = ""; subDialog.open(); subUrl.input.forceActiveFocus() } }
         }
     }
@@ -431,7 +431,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         property var target: null
         readonly property bool sub: !!(target && target.url)
         items: (sub ? [{ label: I18n.t("更新订阅"), icon: "refresh", run: () => root.updateGroup(groupMenu.target) }] : []).concat([
-            { label: sub ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !target || !!target.default, run: () => root.editGroup(groupMenu.target) }
+            { label: sub ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !target, run: () => root.editGroup(groupMenu.target) }
         ]).concat(sub ? [{ label: I18n.t("复制订阅链接"), icon: "link", run: () => { AppInfo.setClipboardText(groupMenu.target.url); Session.notice(I18n.t("已复制"), "success") } }] : []).concat(sub && target.excluded && target.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", target.excluded.length), icon: "download", run: () => root.restoreExcluded(groupMenu.target) }] : []).concat([
             { label: I18n.t("上移"), icon: "up", run: () => root.moveGroup(groupMenu.target, -1) },
             { label: I18n.t("下移"), icon: "down", run: () => root.moveGroup(groupMenu.target, 1) },
@@ -446,9 +446,10 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         groupDialog.rename = g
         groupName.text = g.name
         groupUrl.text = g.url || ""
-        groupUA.text = g.userAgent || ""
+        groupUA.set(g.userAgent || "")
+        groupThrough.show(g)
         groupDialog.open()
-        groupName.input.forceActiveFocus()
+        if (!g.default) groupName.input.forceActiveFocus()
     }
     function moveGroup(g, by) {
         var ids = Session.groupList.map(x => x.id), i = ids.indexOf(g.id), j = i + by
@@ -854,7 +855,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         id: moreMenu
         items: [
             { label: I18n.t("多选节点"), icon: "check", disabled: nodes.count === 0, run: () => root.startPicking() },
-            { label: root.group && root.group.url ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !root.group || !!root.group.default, run: () => root.editGroup(root.group) },
+            { label: root.group && root.group.url ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !root.group, run: () => root.editGroup(root.group) },
             { label: I18n.t("从文件导入…"), icon: "upload", disabled: !root.group, run: () => root.pickFiles() },
             { label: I18n.t("复制全部节点的链接"), icon: "link", disabled: nodes.count === 0, run: () => root.copyLinks(Session.profiles.map(p => p.id)) }
         ].concat(root.group && root.group.url && root.group.excluded && root.group.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", root.group.excluded.length), icon: "download", run: () => root.restoreExcluded(root.group) }] : []).concat([
@@ -981,7 +982,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         anchors.fill: parent
         readonly property bool narrow: list.width < 700
         // a column that is not shown: put away by the user, or 传输 in a narrow window
-        function off(col) { return (col === "trans" && narrow) || root.hiddenCols.indexOf(col) >= 0 }
+        // (设置 → 隐藏服务器地址 takes the server column away whatever the columns chosen here)
+        function off(col) { return (col === "trans" && narrow) || root.hiddenCols.indexOf(col) >= 0 || (col === "server" && !!Session.settings.hideServer) }
         readonly property real nameX: 44
         // ---- the columns. Each is as wide as the user made it (root.colWidths) or
         // as usual: 协议 108, 传输 96 (none in a narrow window), 延迟 what its two
@@ -1766,7 +1768,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                             id: cellServer
                             anchors.verticalCenter: parent.verticalCenter
                             width: parent.width - (ctr.visible ? ctr.width + 6 : 0)
-                            text: cell.special === 1 || cell.special === 3 ? cell.route : cell.server
+                            text: cell.special === 1 || cell.special === 3 ? cell.route : Session.settings.hideServer ? "" : cell.server
                             color: cell.special === 3 ? Theme.bad : Theme.text3
                             font.family: Theme.monoFor(text); font.pixelSize: Theme.fsFaint
                             HoverHandler { onHoveredChanged: cardTip.rest(cellServer, hovered) }
@@ -1943,9 +1945,12 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         NextboxTextField { id: subUrl; width: parent.width; mono: true; placeholder: "https://…" }
         NextboxText { text: I18n.t("名称（可不填）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: subName; width: parent.width; placeholder: I18n.t("留空则使用订阅自带的名称") }
+        NextboxText { text: "User-Agent"; color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        UaField { id: subUA; width: parent.width }
+        onAboutToShow: subUA.set("")
         onConfirmed: {
             busy = true
-            Session.tracked(Api.addSubscriptionAuto(subUrl.text.trim(), subName.text.trim())).then(function (r) {
+            Session.tracked(Api.addSubscriptionUA(subUrl.text.trim(), subName.text.trim(), subUA.value.trim())).then(function (r) {
                 busy = false
                 close()
                 Session.notice(r.message || I18n.t("订阅已添加"), "success")
@@ -1957,17 +1962,20 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         id: groupDialog
         property var rename: null
         readonly property bool sub: !!(rename && rename.url)
-        title: sub ? I18n.t("订阅设置") : rename ? I18n.t("重命名分组") : I18n.t("新建分组")
-        confirmEnabled: groupName.text.trim() !== "" && (!sub || groupUrl.text.trim() !== "")
+        title: sub ? I18n.t("订阅设置") : rename ? I18n.t("分组设置") : I18n.t("新建分组")
+        confirmEnabled: (groupName.text.trim() !== "" || !!(rename && rename.default)) && (!sub || groupUrl.text.trim() !== "")
         NextboxText { visible: groupDialog.sub; text: I18n.t("名称"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxTextField { id: groupName; width: parent.width; placeholder: I18n.t("分组名称") }
+        // (the placeholder group keeps its name: only what its nodes are dialed through is set)
+        NextboxTextField { id: groupName; visible: !(groupDialog.rename && groupDialog.rename.default); width: parent.width; placeholder: I18n.t("分组名称") }
         NextboxText { visible: groupDialog.sub; text: I18n.t("订阅地址"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
         NextboxTextField { id: groupUrl; visible: groupDialog.sub; width: parent.width; mono: true }
-        NextboxText { visible: groupDialog.sub; text: I18n.t("User-Agent（留空使用设置里的）"); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-        NextboxTextField { id: groupUA; visible: groupDialog.sub; width: parent.width; mono: true }
+        NextboxText { visible: groupDialog.sub; text: "User-Agent"; color: Theme.text2; font.pixelSize: Theme.fsSmall }
+        UaField { id: groupUA; visible: groupDialog.sub; width: parent.width }
+        ThroughRows { id: groupThrough; visible: !!groupDialog.rename; width: parent.width; picker: groupThroughPicker }
+        NodePickDialog { id: groupThroughPicker }
         onConfirmed: {
             var done = () => close()
-            if (rename) Api.editGroup(Object.assign({}, rename, { name: groupName.text.trim() }, sub ? { url: groupUrl.text.trim(), userAgent: groupUA.text.trim() } : {})).then(done, Session.fail)
+            if (rename) Api.editGroup(Object.assign({}, rename, { name: rename.default ? rename.name : groupName.text.trim(), front: groupThrough.front, landing: groupThrough.landing }, sub ? { url: groupUrl.text.trim(), userAgent: groupUA.value.trim() } : {})).then(done, Session.fail)
             else Api.addGroup(groupName.text.trim()).then(done, Session.fail)
         }
     }

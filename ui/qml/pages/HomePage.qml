@@ -155,10 +155,10 @@ Item {
                 spacing: content.gap
                 Repeater {
                     model: [
-                        { icon: "clipboard", label: I18n.t("从剪贴板导入"), run: () => Session.importClipboard(AppInfo.clipboardText()) },
-                        { icon: "refresh", label: I18n.t("更新全部订阅"), run: () => Session.updateSubscriptions() },
-                        { icon: "zap", label: I18n.t("测试当前分组"), run: () => { Session.testGroup(); root.openPage("nodes") } },
-                        { icon: "folder", label: I18n.t("打开数据目录"), run: () => Session.openDataDir() }
+                        { icon: "clipboard", label: I18n.t("从剪贴板导入", "tile"), run: () => Session.importClipboard(AppInfo.clipboardText()) },
+                        { icon: "refresh", label: I18n.t("更新全部订阅", "tile"), run: () => Session.updateSubscriptions() },
+                        { icon: "zap", label: I18n.t("测试当前分组", "tile"), run: () => { Session.testGroup(); root.openPage("nodes") } },
+                        { icon: "folder", label: I18n.t("打开数据目录", "tile"), run: () => Session.openDataDir() }
                     ]
                     NextboxPressable {
                         id: action
@@ -183,11 +183,12 @@ Item {
                                 Rectangle { width: face.width; height: face.height; y: parent.height - height; radius: face.radius; color: "transparent"; border.width: 1; border.color: Theme.strokeBottom }
                             }
                         }
+                        NextboxTip { visible: action.hovered && actionLabel.truncated; text: action.modelData.label }
                         Row {
                             anchors.centerIn: parent
                             spacing: 8
                             NextboxIcon { name: action.modelData.icon; size: 17; color: action.hovered ? Theme.text : Theme.text2; anchors.verticalCenter: parent.verticalCenter; Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                            NextboxText { text: action.modelData.label; font.pixelSize: Theme.fsSmall; color: action.hovered ? Theme.accent : Theme.text; anchors.verticalCenter: parent.verticalCenter; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                            NextboxText { id: actionLabel; width: Math.min(implicitWidth, action.width - 17 - 8 - 20); elide: Text.ElideRight; text: action.modelData.label; font.pixelSize: Theme.fsSmall; color: action.hovered ? Theme.accent : Theme.text; anchors.verticalCenter: parent.verticalCenter; Behavior on color { ColorAnimation { duration: Motion.fast } } }
                         }
                     }
                 }

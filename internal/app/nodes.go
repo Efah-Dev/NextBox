@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"nextbox/internal/core"
@@ -51,11 +52,15 @@ func (a *App) AddGroup(name string) (store.Group, error) {
 // (store.Group.AutoName). A download that fails leaves the group, which can
 // then be updated again.
 func (a *App) AddSubscription(name, url string) (string, error) {
+	return a.addSubscription(name, url, "")
+}
+
+func (a *App) addSubscription(name, url, userAgent string) (string, error) {
 	url = strings.TrimSpace(url)
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		return "", errors.New(i18n.T("订阅地址必须以 http:// 或 https:// 开头"))
 	}
-	g := store.Group{Name: strings.TrimSpace(name), URL: url}
+	g := store.Group{Name: strings.TrimSpace(name), URL: url, UserAgent: strings.TrimSpace(userAgent)}
 	if g.Name == "" {
 		// the host for now: the update below renames it when the server sends a title
 		g.Name, g.AutoName = hostName(url), true
@@ -89,21 +94,28 @@ type SubscriptionAdd struct {
 // is asked. Without a name it is downloaded first, so that an address that
 // does not answer adds nothing.
 func (a *App) AddSubscriptionAuto(url, name string) (SubscriptionAdd, error) {
-	url = strings.TrimSpace(url)
+	return a.AddSubscriptionUA(url, name, "")
+}
+
+// AddSubscriptionUA is AddSubscriptionAuto for a subscription that is to be
+// downloaded with a User-Agent of its own from the start (3.1: some servers
+// only answer the client they expect); "" is the one of the settings.
+func (a *App) AddSubscriptionUA(url, name, userAgent string) (SubscriptionAdd, error) {
+	url, userAgent = strings.TrimSpace(url), strings.TrimSpace(userAgent)
 	if strings.TrimSpace(name) != "" {
-		msg, err := a.AddSubscription(name, url)
+		msg, err := a.addSubscription(name, url, userAgent)
 		return SubscriptionAdd{Message: msg}, err
 	}
 	if !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
 		return SubscriptionAdd{}, errors.New(i18n.T("订阅地址必须以 http:// 或 https:// 开头"))
 	}
 	a.log(i18n.T("正在读取订阅: ") + sub.MaskURL(url))
-	res, err := a.fetchSubscription(url, "")
+	res, err := a.fetchSubscription(url, userAgent)
 	if err != nil {
 		a.log(err.Error())
 		return SubscriptionAdd{}, err
 	}
-	g, err := a.store.AddGroup(store.Group{Name: hostName(url), AutoName: true, URL: url})
+	g, err := a.store.AddGroup(store.Group{Name: hostName(url), AutoName: true, URL: url, UserAgent: userAgent})
 	if err != nil {
 		return SubscriptionAdd{}, err
 	}
@@ -142,13 +154,45 @@ func (a *App) EditGroup(g store.Group) error {
 	}
 	old.KeepWorking = g.KeepWorking && old.URL != ""
 	old.UserAgent = strings.TrimSpace(g.UserAgent)
+	// the front and landing nodes of its nodes (前置代理, 落地代理): a node
+	// that is there and is no chain proxy, and not the same one twice
+	through := func(id int64) int64 {
+		if p, ok := a.store.Profile(id); !ok || p.IsChain() || p.Info {
+			return 0
+		}
+		return id
+	}
+	was := [2]int64{old.Front, old.Landing}
+	old.Front, old.Landing = through(g.Front), through(g.Landing)
+	if old.Landing == old.Front {
+		old.Landing = 0
+	}
 	err := a.store.UpdateGroup(old) // its DNS is set in Settings → DNS (SetGroupDNS)
 	a.emitState()
+	if err == nil && was != [2]int64{old.Front, old.Landing} {
+		a.emitProfiles(old.ID)
+		err = a.restartIfRunning()
+	}
 	return err
 }
 
 func (a *App) DeleteGroup(id int64) error {
+	g, had := a.store.Group(id)
 	err := a.store.DeleteGroup(id)
+	// What it brought goes with it: its rules leave the routing and its
+	// scheme goes, and so do the policy groups and DNS overrides its Clash
+	// config made (3.1: they stayed behind, the groups without a node and
+	// the overrides still in use).
+	if err == nil && had {
+		for _, p := range a.store.Policies() {
+			if p.From == id {
+				a.DeletePolicy(p.ID)
+			}
+		}
+		if kept := a.dropSubScheme(g); kept != "" {
+			a.notice(kept, "info")
+		}
+	}
 	a.emitState()
 	return err
 }
@@ -165,13 +209,31 @@ func (a *App) UpdateSubscription(groupID int64) (string, error) {
 	if g.URL == "" {
 		return "", errors.New(i18n.T("这个分组不是订阅"))
 	}
+	return a.finishUpdate(groupID, a.downloadSubscription(g))
+}
+
+// subDownload is a subscription as downloaded, before it is applied.
+type subDownload struct {
+	res *sub.Result
+	how []sub.LinkResult
+	err error
+}
+
+// downloadSubscription reads every link of a subscription into the one list;
+// a link that cannot be read keeps the nodes it had.
+func (a *App) downloadSubscription(g store.Group) subDownload {
 	a.log(i18n.T("正在更新订阅: ") + g.Name)
-	// every link of it, into the one list; a link that cannot be read keeps
-	// the nodes it had
-	res, how, err := sub.FetchLinks(g.Links(), func(u string) (*sub.Result, error) { return a.fetchSubscription(u, g.UserAgent) })
+	var d subDownload
+	d.res, d.how, d.err = sub.FetchLinks(g.Links(), func(u string) (*sub.Result, error) { return a.fetchSubscription(u, g.UserAgent) })
+	return d
+}
+
+// finishUpdate applies a downloaded subscription, or notes why it failed.
+func (a *App) finishUpdate(groupID int64, d subDownload) (string, error) {
+	err := d.err
 	if err == nil {
 		var msg string
-		if msg, err = a.applySubscription(groupID, res, how); err == nil {
+		if msg, err = a.applySubscription(groupID, d.res, d.how); err == nil {
 			return msg, nil
 		}
 	}
@@ -180,6 +242,48 @@ func (a *App) UpdateSubscription(groupID int64) (string, error) {
 	a.store.SetUpdateError(groupID, errtext.Short(err.Error()))
 	a.emitState()
 	return "", err
+}
+
+// subUpdateWorkers is how many subscriptions are downloaded at a time when
+// several are updated (3.1; one after another before, where one that did
+// not answer held up all the others for its whole timeout).
+const subUpdateWorkers = 8
+
+// updateSubscriptions updates the given subscriptions: downloaded several
+// at a time, applied one after another in their order, and the core, when
+// their rules changed the routing, restarted once at the end. It gives the
+// error of each (nil: updated), in the order of groups.
+func (a *App) updateSubscriptions(groups []store.Group) []error {
+	got := make([]subDownload, len(groups))
+	sem := make(chan struct{}, subUpdateWorkers)
+	var wg sync.WaitGroup
+	for i, g := range groups {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			got[i] = a.downloadSubscription(g)
+		}()
+	}
+	wg.Wait()
+	a.mu.Lock()
+	a.holdRestart, a.heldRestart = a.holdRestart+1, false
+	a.mu.Unlock()
+	errs := make([]error, len(groups))
+	for i, g := range groups {
+		_, errs[i] = a.finishUpdate(g.ID, got[i])
+	}
+	a.mu.Lock()
+	a.holdRestart--
+	restart := a.heldRestart && a.holdRestart == 0
+	a.mu.Unlock()
+	if restart {
+		if err := a.restartIfRunning(); err != nil {
+			a.log(err.Error())
+		}
+	}
+	return errs
 }
 
 // subNodeWait is how long a download through the node may take while a
@@ -363,7 +467,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 	if res.Clash != nil {
 		a.setClashExtras(groupID, res.Clash)
 		if g.Clash != nil {
-			if sum, err := a.applyClash(g, res.Clash, *g.Clash); err != nil {
+			if sum, err := a.applyClash(g, res.Clash, *g.Clash, false); err != nil {
 				a.log(err.Error())
 			} else {
 				msg += "；" + sum.String()
@@ -379,12 +483,15 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 func (a *App) UpdateAllSubscriptions() (string, error) {
 	var ok int
 	var failed []string
+	var groups []store.Group
 	for _, g := range a.store.Groups() {
-		if g.URL == "" {
-			continue
+		if g.URL != "" {
+			groups = append(groups, g)
 		}
-		if _, err := a.UpdateSubscription(g.ID); err != nil {
-			failed = append(failed, g.Name)
+	}
+	for i, err := range a.updateSubscriptions(groups) {
+		if err != nil {
+			failed = append(failed, groups[i].Name)
 		} else {
 			ok++
 		}

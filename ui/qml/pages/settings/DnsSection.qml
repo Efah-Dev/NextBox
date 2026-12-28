@@ -19,6 +19,44 @@ Column {
     }
     function loadPath() { if (!AppInfo.mock) Api.dnsPath(Session.settings).then(function (p) { path = p || []; pathError = "" }, function (e) { path = []; pathError = e.message }) }
     Component.onCompleted: loadPath()
+    // a DNS address is edited by its parts (the protocol, the server, the common ones)
+    DnsEditDialog { id: dnsEditor }
+    component DnsBox: NextboxPressable {
+        id: box
+        property string key
+        property string title
+        property string placeholder
+        property bool mayBeEmpty: false
+        readonly property string value: Session.settings[key] || ""
+        width: 300; height: Theme.control
+        pressScale: 1
+        Accessible.role: Accessible.Button
+        Accessible.name: title + " " + value
+        onClicked: dnsEditor.ask(title, value, placeholder, mayBeEmpty, function (a) { var c = {}; c[box.key] = a; Session.patch(c) })
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusSm
+            color: Theme.inputBg
+            border.width: 1
+            border.color: box.hovered ? Theme.mix(Theme.accent, Theme.inputBorder, 0.35) : Theme.inputBorder
+            Behavior on border.color { ColorAnimation { duration: Motion.fast } }
+        }
+        NextboxText {
+            anchors { left: parent.left; leftMargin: 10; right: pen.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            text: box.value || box.placeholder
+            color: box.value ? Theme.text : Theme.text3
+            font.family: Theme.mono; font.pixelSize: Theme.fsSmall
+        }
+        NextboxIcon { id: pen; anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } name: "edit"; size: 13; color: box.hovered ? Theme.accent : Theme.text3 }
+    }
+    // an override a subscription brought, asked directly at a public server: left out
+    // while FakeIP is on and the switch below says so (config.SubOverrideUnderFake)
+    function underFake(o) {
+        if (!Session.settings.fakeOverSubDns || !Session.settings.tunEnabled || !Session.settings.tunFakeIp) return false
+        if (!o.from || o.disabled || o.viaProxy || (o.ips && o.ips.length) || !o.server || /^rcode:/i.test(o.server)) return false
+        var host = String(o.server).replace(/^[a-z0-9]+:\/\//i, "").replace(/[\/?#].*$/, "").replace(/:\d+$/, "")
+        return !/^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?f[cd][0-9a-f]{2}:|\[?fe80:|\[?::1\]?$)/i.test(host)
+    }
     Connections { target: Session; function onSettingsChanged() { dnsRoot.loadPath() } }
     function stepText(s) {
         var who = ({ direct: I18n.t("直连 DNS"), remote: I18n.t("远程 DNS"), fakeip: "FakeIP", block: I18n.t("拦截"), hosts: I18n.t("固定地址"), override: I18n.t("指定的 DNS"), smart: I18n.t("先问直连 DNS，是大陆地址就用它，否则继续") })[s.server] || s.server
@@ -31,10 +69,10 @@ Column {
         width: parent.width; height: implicitHeight
         Column {
             width: parent.width
-            NextboxSettingRow { label: I18n.t("远程 DNS"); hint: I18n.t("解析经过代理访问的域名，查询本身也走代理"); KeyField { key: "remoteDns"; width: 300; mono: true } }
+            NextboxSettingRow { label: I18n.t("远程 DNS"); hint: I18n.t("解析经过代理访问的域名，查询本身也走代理"); DnsBox { key: "remoteDns"; title: I18n.t("远程 DNS") } }
             // asked when the remote DNS gives no answer (a node whose server does not get to it);
             // empty: NextBox picks one, the placeholder shows which (config.AutoBackupDNS)
-            NextboxSettingRow { label: I18n.t("备用远程 DNS"); hint: I18n.t("远程 DNS 没有回答时改问它，查询同样走代理。留空自动选择"); KeyField { key: "remoteDnsBackup"; width: 300; mono: true; placeholder: dnsRoot.autoBackup } }
+            NextboxSettingRow { label: I18n.t("备用远程 DNS"); hint: I18n.t("远程 DNS 没有回答时改问它，查询同样走代理。留空自动选择"); DnsBox { key: "remoteDnsBackup"; title: I18n.t("备用远程 DNS"); mayBeEmpty: true; placeholder: dnsRoot.autoBackup } }
             NextboxSettingRow {
                 label: I18n.t("直连 DNS")
                 hint: dnsRoot.directMode === "doh" ? I18n.t("解析直连的域名和节点的服务器地址。加密 DNS（阿里 DNS）：有的宽带会拦截普通 DNS 查询")
@@ -42,7 +80,7 @@ Column {
                 NextboxSegmented {
                     width: Theme.controlWidth
                     value: dnsRoot.directMode
-                    options: [{ value: "doh", label: I18n.t("加密 DNS") }, { value: "local", label: I18n.t("系统 DNS") }, { value: "custom", label: I18n.t("自定义") }]
+                    options: [{ value: "doh", label: I18n.t("加密 DNS", "seg") }, { value: "local", label: I18n.t("系统 DNS", "seg") }, { value: "custom", label: I18n.t("自定义") }]
                     onChosen: m => {
                         dnsRoot.customDns = m === "custom"
                         if (m === "doh") Session.patch({ directDns: dnsRoot.defaultDirect })
@@ -54,7 +92,7 @@ Column {
                 shown: dnsRoot.directMode === "custom"
                 label: I18n.t("自定义直连 DNS")
                 hint: I18n.t("支持 223.5.5.5、tcp://、tls://、quic://、https://、h3:// 地址") + (/^[a-z0-9]+:\/\/[^\/\d]*[a-z][^\/]*/i.test(Session.settings.directDns || "") ? "\n" + I18n.t("写成域名的 DNS 会先用 DNS 复写里给它写的 IP；没写时用 223.5.5.5 查它自己的地址") : "")
-                KeyField { key: "directDns"; width: 300; mono: true; placeholder: dnsRoot.defaultDirect }
+                DnsBox { key: "directDns"; title: I18n.t("自定义直连 DNS"); placeholder: dnsRoot.defaultDirect }
             }
             NextboxSettingRow { label: "IPv6"; hint: I18n.t("同时解析并使用 IPv6 地址"); KeySwitch { key: "enableIpv6" } }
             NextboxSettingRow { label: I18n.t("嗅探域名"); hint: I18n.t("从连接内容识别域名，按域名规则分流只有 IP 的连接"); KeySwitch { key: "sniff" } }
@@ -96,13 +134,21 @@ Column {
                     required property var modelData
                     required property int index
                     label: (modelData.domains || []).join(", ")
-                    hint: (modelData.ips && modelData.ips.length ? I18n.t("固定地址 ") + modelData.ips.join(", ") : "DNS " + modelData.server + (modelData.viaProxy ? I18n.t("（经代理查询）") : "")) + (modelData.from ? I18n.t(" · 来自订阅") : "")
+                    hint: (dnsRoot.underFake(modelData) ? I18n.t("FakeIP 开着时不使用") + " · " : "") + (modelData.ips && modelData.ips.length ? I18n.t("固定地址 ") + modelData.ips.join(", ") : "DNS " + modelData.server + (modelData.viaProxy ? I18n.t("（经代理查询）") : "")) + (modelData.from ? I18n.t(" · 来自订阅") : "")
                           + (overrides.hits[index] && overrides.hits[index].count ? " · " + I18n.tf("含 {0} 个节点", overrides.hits[index].count) + "（" + I18n.t("也用来解析这些节点的服务器地址：") + " " + (overrides.hits[index].names || []).join("、") + (overrides.hits[index].count > (overrides.hits[index].names || []).length ? I18n.t(" 等") : "") + "）" : "")
-                    last: index === overrides.list.length - 1
+                    last: index === overrides.list.length - 1 && !fakeRow.shown
                     NextboxButton { kind: "ghost"; small: true; icon: "edit"; anchors.verticalCenter: parent.verticalCenter; Accessible.name: I18n.t("编辑"); onClicked: overrides.edit(ov.index) }
                     NextboxSwitch { checked: !ov.modelData.disabled; anchors.verticalCenter: parent.verticalCenter; onToggled: on => { var l = overrides.copy(); l[ov.index].disabled = !on; overrides.save(l) } }
                     NextboxButton { kind: "ghost"; small: true; icon: "trash"; anchors.verticalCenter: parent.verticalCenter; Accessible.name: I18n.t("删除"); onClicked: { var l = overrides.copy(); l.splice(ov.index, 1); overrides.save(l) } }
                 }
+            }
+            NextboxSettingRow {
+                id: fakeRow
+                shown: overrides.list.some(o => !!o.from)
+                label: I18n.t("订阅的复写不拦 FakeIP")
+                hint: I18n.t("开着 FakeIP 时，订阅带来、直连查询的复写不使用，域名交给节点解析")
+                last: true
+                KeySwitch { key: "fakeOverSubDns" }
             }
         }
         NextboxDialog {
@@ -120,7 +166,12 @@ Column {
                 options: [{ value: "server", label: I18n.t("指定 DNS 服务器") }, { value: "ips", label: I18n.t("固定 IP") }]
                 onChosen: v => value = v
             }
-            NextboxTextField { id: ovServer; visible: ovKind.value === "server"; width: parent.width; mono: true; placeholder: I18n.t("10.0.0.53 或 https://dns.example.com/dns-query") }
+            Row {
+                visible: ovKind.value === "server"
+                width: parent.width; spacing: 8
+                NextboxTextField { id: ovServer; width: parent.width - ovPick.width - 8; mono: true; placeholder: I18n.t("10.0.0.53 或 https://dns.example.com/dns-query") }
+                NextboxButton { id: ovPick; icon: "edit"; text: I18n.t("选协议"); onClicked: dnsEditor.ask(I18n.t("DNS 服务器"), ovServer.text, "", false, function (a) { ovServer.text = a }) }
+            }
             NextboxText { visible: ovKind.value === "server"; width: parent.width; wrapMode: Text.Wrap; text: I18n.t("填 rcode://success 表示这些域名不解析（等于拦截）"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
             Row {
                 visible: ovKind.value === "server"

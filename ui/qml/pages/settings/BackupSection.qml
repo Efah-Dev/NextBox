@@ -662,7 +662,7 @@ Column {
                 NextboxSegmented { width: 270; value: importDialog.replace ? "replace" : "merge"; options: [{ value: "merge", label: I18n.t("合并到现有节点") }, { value: "replace", label: I18n.t("替换现有节点") }]; onChosen: v => importDialog.replace = v === "replace" }
                 NextboxText { text: importDialog.replace ? I18n.t("现有的分组和节点会被替换。") : I18n.t("已有的订阅不会重复添加。"); color: importDialog.replace ? Theme.mid : Theme.text3; font.pixelSize: Theme.fsFaint }
             }
-            Tick { visible: !!importDialog.info && importDialog.info.hasRules; label: I18n.t("分流规则"); detail: importDialog.info ? I18n.tf("{0} 条，会替换现有规则", importDialog.info.rules) : ""; checked: importDialog.rules; onToggled: on => importDialog.rules = on }
+            Tick { visible: !!importDialog.info && importDialog.info.hasRules; label: I18n.t("分流规则"); detail: !importDialog.info ? "" : importDialog.info.schemes > 1 ? I18n.tf("{0} 个方案，{1} 条，会替换现有规则", importDialog.info.schemes, importDialog.info.rules) : I18n.tf("{0} 条，会替换现有规则", importDialog.info.rules); checked: importDialog.rules; onToggled: on => importDialog.rules = on }
             Tick { visible: !!importDialog.info && importDialog.info.hasAppearance; label: I18n.t("外观"); detail: I18n.t("主题、主题色、语言"); checked: importDialog.appearance; onToggled: on => importDialog.appearance = on }
             Tick {
                 visible: !!importDialog.info && importDialog.info.hasSettings

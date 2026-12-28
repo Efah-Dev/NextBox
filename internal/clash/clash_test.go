@@ -109,7 +109,7 @@ func TestApply(t *testing.T) {
 		t.Errorf("preview %+v", p)
 	}
 	all := store.ClashImport{Groups: true, Rules: true, DNS: true}
-	sum, err := Apply(st, ex, g, all)
+	sum, err := Apply(st, ex, g, all, true)
 	if err != nil || sum.Policies != 3 || sum.Sets != 5 || sum.DNS != 3 {
 		t.Fatalf("%+v %v", sum, err)
 	}
@@ -145,7 +145,7 @@ func TestApply(t *testing.T) {
 	s.Rules = append([]store.Rule{user}, s.Rules...)
 	st.SaveSettings(s)
 	before := pols[policyAt(pols, "HK")].ID
-	if _, err := Apply(st, ex, g, store.ClashImport{Groups: true, Rules: true}); err != nil {
+	if _, err := Apply(st, ex, g, store.ClashImport{Groups: true, Rules: true}, false); err != nil {
 		t.Fatal(err)
 	}
 	pols = st.Policies()
@@ -161,7 +161,7 @@ func TestApply(t *testing.T) {
 		t.Errorf("DNS kept although not chosen: %+v", s.DNSOverrides)
 	}
 	// taking nothing removes it all
-	if _, err := Apply(st, ex, g, store.ClashImport{}); err != nil {
+	if _, err := Apply(st, ex, g, store.ClashImport{}, false); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range st.Settings().Rules {

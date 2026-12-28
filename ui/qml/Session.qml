@@ -131,6 +131,16 @@ QtObject {
 
     // ---- settings the home page and the tray switch
     property var settings: ({})
+    // the routing schemes (分流方案) with their names, and how many subscriptions
+    // still have their rules in a table that is not their own scheme
+    property var schemes: []
+    property int schemesMixed: 0
+    readonly property var schemeNow: schemes.find(s => s.active) || { id: 0, name: I18n.t("默认"), from: 0, active: true }
+    function useScheme(id) {
+        if (mock || id === schemeNow.id) return
+        var to = schemes.find(s => s.id === id)
+        Api.useScheme(id).then(function () { notice(I18n.tf("已切换到方案「{0}」", to ? to.name : ""), "success") }, fail)
+    }
     property var quick: ({ tun: false, allowLan: false, blockAds: false, autoStart: false, logToFile: false })
     property bool systemProxy: false
     property bool trayFolded: false
@@ -672,6 +682,8 @@ QtObject {
     function applyState(st) {
         var wasRunning = running, wasGroup = currentGroupId, wasSelected = selectedNode
         settings = st.settings
+        schemes = st.schemes || []
+        schemesMixed = st.schemesMixed || 0
         running = st.running
         if (running) connectError = null
         applyAutoFailed(st.autoConnectFailed || null)
@@ -946,6 +958,7 @@ QtObject {
     function syncMock() {
         running = Mock.running; busy = Mock.busy; proxyMode = Mock.proxyMode; routeMode = Mock.routeMode
         startedAt = Mock.startedAt; quick = Mock.quick; systemProxy = Mock.systemProxy; trayFolded = Mock.trayFolded
+        schemes = Mock.schemes
         listen = Mock.listen; hasNode = true; node = Object.assign({ id: Mock.selectedNode }, Mock.node); selectedNode = Mock.selectedNode
         groups = Mock.groups; policyCount = Mock.policyCount
         down = Mock.down; up = Mock.up; history = Mock.history

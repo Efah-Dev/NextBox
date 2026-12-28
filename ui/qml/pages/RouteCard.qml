@@ -9,7 +9,7 @@ import "../Format.js" as Format
 NextboxCard {
     id: root
     glass: true
-    title: I18n.t("分流去向")
+    title: I18n.t("分流去向", "title")
     signal openRules()
     actions: NextboxText { text: I18n.t("本次连接"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
 

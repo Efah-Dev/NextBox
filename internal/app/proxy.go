@@ -43,6 +43,13 @@ func (a *App) outboundKey(p store.Profile) string {
 			hops = append(hops, m.Outbound)
 		}
 		v = hops
+	} else if p.Front != 0 || p.Landing != 0 {
+		// with the nodes its group dials it through and out of
+		hops := []any{p.Outbound}
+		for _, m := range a.store.ProfilesByIDs([]int64{p.Front, p.Landing}) {
+			hops = append(hops, m.ID, m.Outbound)
+		}
+		v = hops
 	}
 	b, _ := json.Marshal(v) // map keys are sorted, so this is stable
 	return string(b)

@@ -27,7 +27,10 @@ type Extras struct {
 	Skipped []string
 	// RuleTotal counts the rules of the file, without MATCH.
 	RuleTotal int
-	DNS       []store.DNSOverride
+	// Final is where the config sends what no rule matched (the target of
+	// its MATCH rule); "" when it has none.
+	Final string
+	DNS   []store.DNSOverride
 	// SubDNS is the subscription's own DNS (订阅专属 DNS), see subdns.go.
 	SubDNS *store.GroupDNS
 	// Hosts are the fixed addresses of full names in its hosts (lower case);
@@ -108,8 +111,15 @@ func (ex *Extras) addRule(line string, providers map[string]map[string]any) {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 	typ := strings.ToUpper(parts[0])
-	if typ == "MATCH" || typ == "FINAL" || typ == "" {
-		return // the rest of the traffic: NextBox's own last step
+	if typ == "MATCH" || typ == "FINAL" {
+		// the rest of the traffic: the last step of the subscription's scheme
+		if len(parts) > 1 && ex.Final == "" {
+			ex.Final = parts[1]
+		}
+		return
+	}
+	if typ == "" {
+		return
 	}
 	ex.RuleTotal++
 	if len(parts) < 3 {
@@ -446,6 +456,13 @@ type Summary struct {
 	Sets     int  `json:"sets"`
 	DNS      int  `json:"dns"`
 	SubDNS   bool `json:"subDns"` // the subscription's own DNS was set
+	// Scheme is the routing scheme made for the subscription's rules ("" when
+	// none was made now); Switched: it is the one in use from now on. Kept:
+	// the subscription's scheme stayed as the user's own, for the rules they
+	// had added to it.
+	Scheme   string `json:"scheme,omitempty"`
+	Switched bool   `json:"switched,omitempty"`
+	Kept     string `json:"kept,omitempty"`
 }
 
 func (s Summary) String() string {
@@ -453,11 +470,20 @@ func (s Summary) String() string {
 		if s.SubDNS {
 			return i18n.T("已使用订阅专属 DNS")
 		}
+		if s.Kept != "" {
+			return fmt.Sprintf(i18n.T("方案「%s」里有你自己加的规则，已保留"), s.Kept)
+		}
 		return ""
 	}
 	msg := fmt.Sprintf(i18n.T("Clash 订阅：%d 个分组代理、%d 个规则集、%d 条 DNS 复写"), s.Policies, s.Sets, s.DNS)
 	if s.SubDNS {
 		msg += i18n.T("，已使用订阅专属 DNS")
+	}
+	switch {
+	case s.Switched:
+		msg += fmt.Sprintf(i18n.T("，已切换到方案「%s」"), s.Scheme)
+	case s.Scheme != "":
+		msg += fmt.Sprintf(i18n.T("，规则在方案「%s」里"), s.Scheme)
 	}
 	return msg
 }
@@ -467,7 +493,13 @@ func (s Summary) String() string {
 // keep their IDs by name, so rules pointing to them stay valid; rule sets
 // keep the place of the earlier ones (new ones go before the mainland China
 // bypass, after the user's own rules).
-func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport) (Summary, error) {
+//
+// The rule sets live in the subscription's own routing scheme (3.1), made
+// here the first time; use makes that new scheme the one in use (the user
+// just chose to take the rules over; an update in the background does not
+// switch). Rule sets that a version before 3.1 put into another table stay
+// there and are replaced in place, so an upgrade changes no routing.
+func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport, use bool) (Summary, error) {
 	var sum Summary
 	nodes := nodeNames(st.Profiles(g.ID))
 	old := map[string]store.Policy{}
@@ -524,20 +556,8 @@ func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport) (S
 	}
 
 	set := st.Settings()
-	// rule sets: the earlier ones go, the new ones take their place
-	at := -1
-	rules := set.Rules[:0:0]
-	for _, r := range set.Rules {
-		if r.From == g.ID {
-			if at < 0 {
-				at = len(rules)
-			}
-			continue
-		}
-		rules = append(rules, r)
-	}
+	var made []store.Rule
 	if opt.Rules && len(ex.Rules) > 0 {
-		var made []store.Rule
 		byTarget := map[string]int{}
 		for _, r := range ex.Rules {
 			target, ok := targets[r.Target]
@@ -552,16 +572,76 @@ func Apply(st *store.Store, ex *Extras, g store.Group, opt store.ClashImport) (S
 			}
 			addItem(&made[i], r.Kind, r.Value)
 		}
-		if at < 0 {
-			at = slices.IndexFunc(rules, func(r store.Rule) bool { return r.Kind == store.KindScene && len(r.Values) > 0 && r.Values[0] == "cn" })
-			if at < 0 {
-				at = len(rules)
-			}
-		}
-		rules = slices.Insert(rules, at, made...)
 		sum.Sets = len(made)
 	}
-	set.Rules = rules
+	// rule sets: the earlier ones go, the new ones take their place
+	replace := func(rules []store.Rule) []store.Rule {
+		at := -1
+		out := rules[:0:0]
+		for _, r := range rules {
+			if r.From == g.ID {
+				if at < 0 {
+					at = len(out)
+				}
+				continue
+			}
+			out = append(out, r)
+		}
+		if at < 0 {
+			return store.InsertSubRules(out, made)
+		}
+		return slices.Insert(out, at, made...)
+	}
+	own := set.SubScheme(g.ID)
+	mixed := slices.Contains(set.MixedSubRules(), g.ID)
+	switch {
+	case len(made) == 0:
+		// it brings no rules (any more): they leave every table, and its
+		// scheme goes with them unless the user's own rules are in it
+		name := set.SchemeName(own, map[int64]string{g.ID: g.Name})
+		if set.DropSubScheme(g.ID, g.Name) {
+			sum.Kept = name
+		}
+	case own < 0 && mixed:
+		// put into other tables by a version before 3.1: replaced where they are
+		for _, c := range set.SchemeList(nil) {
+			has := false
+			set.SchemeRules(c.ID, func(rules []store.Rule) []store.Rule {
+				has = slices.ContainsFunc(rules, func(r store.Rule) bool { return r.From == g.ID })
+				if has {
+					return replace(rules)
+				}
+				return rules
+			})
+		}
+	default:
+		if own < 0 {
+			final := targets[ex.Final]
+			if final == store.TargetBlock || final == store.TargetProxy {
+				final = ""
+			}
+			if own = set.AddSubScheme(g.ID, g.Name, final); own >= 0 {
+				sum.Scheme = g.Name
+			}
+		}
+		if own < 0 {
+			// no room for another scheme: into the table in use, as before 3.1
+			set.Rules = replace(set.Rules)
+			break
+		}
+		// rule sets of it that are still in another table move to its own
+		for _, c := range set.SchemeList(nil) {
+			if c.ID != own {
+				set.SchemeRules(c.ID, func(rules []store.Rule) []store.Rule {
+					return slices.DeleteFunc(rules, func(r store.Rule) bool { return r.From == g.ID })
+				})
+			}
+		}
+		set.SchemeRules(own, replace)
+		if sum.Scheme != "" && use {
+			sum.Switched = set.UseScheme(own)
+		}
+	}
 
 	dns := set.DNSOverrides[:0:0]
 	for _, o := range set.DNSOverrides {

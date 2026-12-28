@@ -400,6 +400,21 @@ func clashTransport(p cmap) (map[string]any, error) {
 
 func clashProxy(raw map[string]any) (*Node, error) {
 	p := cmap(raw)
+	// the tunnels: an OpenVPN profile written into the YAML, and WireGuard,
+	// whose servers may be under peers (clash_vpn.go)
+	switch p.s("type") {
+	case "openvpn", "wireguard":
+		make := clashOpenVPN
+		if p.s("type") == "wireguard" {
+			make = clashWireGuard
+		}
+		n, err := make(p)
+		if err != nil {
+			return nil, err
+		}
+		n.Name, n.Outbound = p.s("name"), ForCore(n.Outbound)
+		return n, nil
+	}
 	server := p.s("server")
 	port := p.i("port")
 	// a mieru proxy may name a range of ports and no single one

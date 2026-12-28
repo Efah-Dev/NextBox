@@ -97,6 +97,14 @@ type Profile struct {
 	// Risk is what the node's own parameters make risky (Risks: RiskPlain,
 	// RiskInsecure, RiskWeak); set on the copies the store hands out, never saved.
 	Risk []string `json:"risk,omitempty"`
+	// Front and Landing are the nodes this one is dialed through and leaves
+	// through, as its group says (Group.Front, Group.Landing); 0 for a chain
+	// proxy, for the front or landing node itself and when that node is gone.
+	// Set on the copies the store hands out, never saved. A node dialed as a
+	// hop (of a chain proxy, or as another node's front or landing) is dialed
+	// plainly, whatever these say.
+	Front   int64 `json:"front,omitempty"`
+	Landing int64 `json:"landing,omitempty"`
 	// The last unlock check (package unlock): one result per service, and when.
 	Unlock   []UnlockResult `json:"unlock,omitempty"`
 	UnlockAt int64          `json:"unlockAt,omitempty"`
@@ -231,6 +239,12 @@ type Group struct {
 	// NodeHosts are the fixed addresses the subscription gives the server
 	// names of its own nodes (Clash hosts), as of its last update.
 	NodeHosts map[string][]string `json:"nodeHosts,omitempty"`
+	// Front and Landing (前置代理, 落地代理, 3.1) are nodes, by ID, that every
+	// node of the group is used with: the connection goes to Front first,
+	// from there to the node, and leaves through Landing. 0 = none. See
+	// Profile.Front for what a node ends up with.
+	Front   int64 `json:"front,omitempty"`
+	Landing int64 `json:"landing,omitempty"`
 }
 
 // GroupDNS is the DNS of one subscription, used only for its own nodes: other
@@ -356,6 +370,11 @@ type Settings struct {
 	// (the last step, "everything else"): "" for the selected node,
 	// TargetDirect or a policy group (PolicyTarget). See Final.
 	FinalTarget string `json:"finalTarget,omitempty"`
+	// Schemes are the routing schemes (3.1, schemes.go) and SchemeID the one
+	// in use, whose table is Rules, Scenes and FinalTarget above. No list: one
+	// scheme, the first (ID 0).
+	Schemes  []Scheme `json:"schemes,omitempty"`
+	SchemeID int64    `json:"schemeId,omitempty"`
 	// The rule lists of v1.2 and of NextBox for Android (one rule per line);
 	// converted into Rules when found, see migrateRules.
 	DirectRules   string `json:"directRules,omitempty"`
@@ -397,8 +416,13 @@ type Settings struct {
 	// DNSOverrides (DNS 复写) decide the addresses of some domains before
 	// the DNS servers above.
 	DNSOverrides []DNSOverride `json:"dnsOverrides,omitempty"`
-	EnableIPv6   bool          `json:"enableIpv6"`
-	Sniff        bool          `json:"sniff"`
+	// FakeOverSubDNS (订阅的复写不拦 FakeIP, 3.1): with FakeIP on, the overrides
+	// a subscription brought whose server is asked directly are not used, so
+	// their domains get FakeIP addresses like any other and the node resolves
+	// them. Off unless the user turns it on: see config.subOverridesForFake.
+	FakeOverSubDNS bool `json:"fakeOverSubDns,omitempty"`
+	EnableIPv6     bool `json:"enableIpv6"`
+	Sniff          bool `json:"sniff"`
 
 	TestURL string `json:"testUrl"`
 	// TestURLScheme is the version of the default test URL the settings
@@ -417,6 +441,15 @@ type Settings struct {
 	// HideRisk switches off the marks on nodes whose own parameters make them
 	// risky (Profile.Risk); shown unless set (3.0.5).
 	HideRisk bool `json:"hideRisk,omitempty"`
+	// HideServer keeps the server addresses out of the node lists and the
+	// home page (3.1); the editor of a node still shows its address.
+	HideServer bool `json:"hideServer,omitempty"`
+	// NextBox for Android (3.1): the connections through the node are closed
+	// when the network changes and when the phone wakes from sleep, unless
+	// these are set. (A connection that died while the phone slept otherwise
+	// stays until it times out.)
+	NoResetOnNetwork bool `json:"noResetOnNetwork,omitempty"`
+	NoResetOnWake    bool `json:"noResetOnWake,omitempty"`
 	// The download speed test: the file downloaded through each node, and
 	// how long (seconds) and how much (MB) at most per node; 0 = defaults.
 	SpeedTestURL     string `json:"speedTestUrl,omitempty"`
@@ -646,6 +679,7 @@ func (s *Settings) fillDefaults() {
 	s.migrateRules()
 	s.Scenes = mergeScenes(s.Scenes)
 	s.Rules = placeSteps(cleanRules(splitSteam(s.Rules)), s.Scenes)
+	s.tidySchemes()
 	if s.RuleSetMirror == "" {
 		s.RuleSetMirror = d.RuleSetMirror
 	}

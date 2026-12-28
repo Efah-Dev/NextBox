@@ -41,12 +41,17 @@ Column {
             NextboxSettingRow {
                 label: I18n.t("测延迟后的排序")
                 hint: { var v = Session.settings.sortAfterTest; return (v === "default" ? I18n.t("恢复订阅中的原始顺序") : v === "latency" ? I18n.t("按延迟从低到高排列") : v === "none" ? I18n.t("保持当前顺序") : I18n.t("尚未选择，首次测试时询问")) + I18n.t("；已排序的分组保持原排序") }
-                NextboxSegmented { noneOk: true; value: Session.settings.sortAfterTest || ""; options: [{ value: "default", label: I18n.t("默认顺序") }, { value: "latency", label: I18n.t("按延迟") }, { value: "none", label: I18n.t("当前顺序") }]; onChosen: v => Session.patch({ sortAfterTest: v }) }
+                NextboxSegmented { noneOk: true; value: Session.settings.sortAfterTest || ""; options: [{ value: "default", label: I18n.t("默认顺序", "seg") }, { value: "latency", label: I18n.t("按延迟") }, { value: "none", label: I18n.t("当前顺序", "seg") }]; onChosen: v => Session.patch({ sortAfterTest: v }) }
             }
             NextboxSettingRow {
                 label: I18n.t("节点安全提示")
                 hint: I18n.t("标记未加密、跳过证书验证的节点")
                 NextboxSwitch { checked: !Session.settings.hideRisk; onToggled: on => Session.patch({ hideRisk: !on }) }
+            }
+            NextboxSettingRow {
+                label: I18n.t("隐藏服务器地址")
+                hint: I18n.t("节点列表和首页不显示地址，编辑节点时照常显示")
+                KeySwitch { key: "hideServer" }
             }
             // what few people change is folded away; a search for one of these opens it (unfold)
             NextboxSettingRow {

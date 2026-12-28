@@ -45,13 +45,16 @@ func (a *App) androidPrefsPath() string { return filepath.Join(a.dataDir(), "and
 var appearanceSettings = []string{
 	"theme", "accentColor", "themeStyle", "accentColor2", "language", "lightLevel", "darkLevel", "themeScale", "recentColors",
 	"nodeView", "trayItems", "trayScheme", "mica", "solidUI", // Windows only
+	"glassLevel", "background", "backgroundOpacity", "backgroundBlur", // Windows only
+	"hideServer", "hideRisk",
 }
 
 // Other settings that mean the same on every platform: everything else
 // (ports, TUN, system proxy, autostart, window behaviour, logs) stays local
 // when a backup comes from another system.
 var portableSettings = []string{
-	"remoteDns", "directDns", "dnsOverrides", "enableIpv6", "sniff",
+	"remoteDns", "remoteDnsBackup", "directDns", "dnsOverrides", "fakeOverSubDns", "enableIpv6", "sniff",
+	"stallMonitorOff", "stallQuiet",
 	"testUrl", "testTimeout", "testConcurrency", "testMode",
 	"subUserAgent", "subUpdateByProxy", "subFetch", "subAutoUpdate", "subUpdateHours", "keepDuplicates",
 	"countrySource", "autoCheckUpdate", "updateMode", "sortAfterTest",
@@ -60,7 +63,7 @@ var portableSettings = []string{
 
 // Settings that make up the routing rules (分流规则).
 var ruleSettings = []string{
-	"routeMode", "blockAds", "adBlockSource", "rules", "scenes", "finalTarget", "ruleSetMirror", "bypassResolve", "bypassDns",
+	"routeMode", "blockAds", "adBlockSource", "rules", "scenes", "finalTarget", "schemes", "schemeId", "ruleSetMirror", "bypassResolve", "bypassDns",
 	"routeView", "routeHideOff", // how the page looks
 	"directRules", "proxyRules", "blockRules", // v1.2 and Android
 }
@@ -126,7 +129,8 @@ type BackupInfo struct {
 	// it was a part of its own have it with the other settings).
 	HasAppearance bool              `json:"hasAppearance"`
 	Summary       store.DataSummary `json:"summary"`
-	Rules         int               `json:"rules"`
+	Rules         int               `json:"rules"` // of every scheme
+	Schemes       int               `json:"schemes"`
 	// AndroidRules counts the rules by app, which only NextBox for Android
 	// can use; they are kept anyway.
 	AndroidRules int `json:"androidRules"`
@@ -211,7 +215,8 @@ func (a *App) InspectBackup(path, password string) (BackupInfo, error) {
 		s.Rules = nil
 		if json.Unmarshal(doc.Settings, &s) == nil {
 			s.Normalize()
-			for _, r := range s.Rules {
+			info.Schemes = s.SchemeCount()
+			for _, r := range s.AllRules() {
 				switch {
 				case r.IsStep():
 				case r.Kind == "package":
@@ -257,9 +262,18 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 			return "", err
 		}
 		store.RemapImported(&next, a.backupIDs(doc, ids, imported), ids,
-			o.Rules && hasAny(keys, "rules", "scenes", "finalTarget"), slices.Contains(keys, "trayHiddenGroups"))
+			o.Rules && hasAny(keys, "rules", "scenes", "finalTarget", "schemes"), slices.Contains(keys, "trayHiddenGroups"), slices.Contains(keys, "dnsOverrides"))
 		if o.Settings {
 			legacyTestMode(&next, doc)
+		}
+		// A backup names the background picture and does not hold it: one
+		// from another computer names a file that is not here. The picture
+		// that is here stays then (none: no background), the rest of the
+		// look is taken.
+		if next.Background != "" {
+			if _, err := os.Stat(filepath.Join(a.dataDir(), next.Background)); err != nil {
+				next.Background = a.store.Settings().Background
+			}
 		}
 		if err := a.saveSettings(next); err != nil {
 			return "", err
@@ -276,7 +290,7 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	} else if imported {
 		// only the node list: the routing here stays, and has to find its
 		// policy groups and nodes again when the list under it was replaced
-		if s := a.store.Settings(); store.RemapImported(&s, ids, ids, false, false) {
+		if s := a.store.Settings(); store.RemapImported(&s, ids, ids, false, false, false) {
 			if err := a.store.SaveSettings(s); err != nil {
 				return "", err
 			}
@@ -359,6 +373,11 @@ func mergeSettings(cur store.Settings, imported json.RawMessage, keys []string, 
 		// so does its last step (a backup without one: the selected node)
 		if _, ok := in["finalTarget"]; !ok {
 			out["finalTarget"] = json.RawMessage(`""`)
+		}
+		// and its schemes (a backup made before there were any has one)
+		if _, ok := in["schemes"]; !ok {
+			delete(out, "schemes")
+			delete(out, "schemeId")
 		}
 	}
 	b, _ = json.Marshal(out)
