@@ -118,8 +118,12 @@ func (a *App) UseSubscriptionDNS(id int64, on bool) error {
 
 // applyClash applies and restarts the core when the routing changed.
 func (a *App) applyClash(g store.Group, ex *clash.Extras, opt store.ClashImport, use bool) (clash.Summary, error) {
+	// (it reads the settings, changes them and saves them whole: under the
+	// lock of the settings, like every other change of them, see changeSettings)
+	a.settingsMu.Lock()
 	before := a.routingState()
 	sum, err := clash.Apply(a.store, ex, g, opt, use)
+	a.settingsMu.Unlock()
 	if err != nil {
 		return sum, err
 	}

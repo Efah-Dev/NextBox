@@ -41,9 +41,10 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const
     case GoneRole: return n.gone;
     case TagRole: return n.tag;
     case PortRole: return n.port;
-    case ExitRole: return n.exit;
-    case ExitCountryRole: return n.exitCountry;
-    case ExitNoteRole: return n.exitNote;
+    // (of a lookup for the kind of address that is asked for now, see exitFamily)
+    case ExitRole: return n.exitFamily == m_exitFamily ? n.exit : QString();
+    case ExitCountryRole: return n.exitFamily == m_exitFamily ? n.exitCountry : QString();
+    case ExitNoteRole: return n.exitFamily == m_exitFamily ? n.exitNote : QString();
     }
     return {};
 }
@@ -195,14 +196,13 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
         if (!host.isEmpty())
             node.server = (host.contains(u':') ? u'[' + host + u']' : host) + (port.isEmpty() ? QString() : u':' + port);
         node.port = port.toInt();
-        // where its traffic leaves: what a lookup found, or what a URL test found for the country
+        // Where its traffic leaves: what 查出口 IP found, with the kind of address it asked
+        // for. (Until 3.1.1 the address a URL test saw for the country stood in when no
+        // lookup had been made: that one is of whatever kind the node happened to use.)
         node.exit = p.value("exitIp").toString();
         node.exitCountry = p.value("exitCountry").toString();
         node.exitNote = p.value("exitError").toString();
-        if (node.exit.isEmpty() && node.exitNote.isEmpty() && p.value("countrySource").toString() == u"exit") {
-            node.exit = p.value("countryIp").toString();
-            node.exitCountry = p.value("country").toString();
-        }
+        node.exitFamily = p.value("exitFamily").toString();
         if (node.id == qint64(selectedId))
             selected = int(next.size());
         if (ticked.contains(node.id)) {
@@ -311,7 +311,19 @@ void NodeModel::setExit(double id, const QString &ip, const QString &country, co
     m_nodes[i].exit = ip;
     m_nodes[i].exitCountry = country;
     m_nodes[i].exitNote = note;
+    // (a lookup asks for the kind that is set)
+    m_nodes[i].exitFamily = m_exitFamily;
     emit dataChanged(index(i), index(i), {ExitRole, ExitCountryRole, ExitNoteRole});
+}
+
+void NodeModel::setExitFamily(const QString &family)
+{
+    if (family == m_exitFamily)
+        return;
+    m_exitFamily = family;
+    if (!m_nodes.isEmpty())
+        emit dataChanged(index(0), index(int(m_nodes.size()) - 1), {ExitRole, ExitCountryRole, ExitNoteRole});
+    emit exitFamilyChanged();
 }
 
 void NodeModel::setBusy(double id, int busy)
@@ -398,6 +410,12 @@ void NodeModel::checkRange(int row)
     }
     emit dataChanged(index(from), index(to), {CheckedRole});
     emit checkedChanged();
+}
+
+void NodeModel::setAnchor(int row)
+{
+    if (row >= 0 && row < m_nodes.size())
+        m_anchor = row;
 }
 
 void NodeModel::checkAll()

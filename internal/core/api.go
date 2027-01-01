@@ -183,11 +183,20 @@ func (a *API) CloseConnection(ctx context.Context, id string) error {
 	if id != "" {
 		path += "/" + url.PathEscape(id)
 	}
+	return a.delete(ctx, path)
+}
+
+// delete sends a DELETE. An answer that is an error is one: a reset the core
+// refused has not been done.
+func (a *API) delete(ctx context.Context, path string) error {
 	resp, err := a.request(ctx, http.MethodDelete, path)
 	if err != nil {
 		return err
 	}
-	resp.Body.Close()
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return apiError(resp)
+	}
 	return nil
 }
 
@@ -195,12 +204,16 @@ func (a *API) CloseConnection(ctx context.Context, id string) error {
 // drop the connections its nodes keep open to their servers; the direct
 // connections stay (NextBox-core's DELETE /connections?scope=proxy).
 func (a *API) ResetProxied(ctx context.Context) error {
-	resp, err := a.request(ctx, http.MethodDelete, "/connections?scope=proxy")
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	return nil
+	return a.delete(ctx, "/connections?scope=proxy")
+}
+
+// ResetOutbound is ResetProxied for one node: only the connections that go
+// through the outbound tag are closed, and only that outbound drops what it
+// keeps open to its server (NextBox-core's DELETE
+// /connections?scope=proxy&outbound=<tag>). A core that does not know the
+// parameter yet (1.0.6 and older) takes it for ResetProxied.
+func (a *API) ResetOutbound(ctx context.Context, tag string) error {
+	return a.delete(ctx, "/connections?scope=proxy&outbound="+url.QueryEscape(tag))
 }
 
 // StreamTraffic calls fn every second with the current up/down speed (bytes/s)

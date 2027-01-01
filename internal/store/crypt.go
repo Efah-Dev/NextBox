@@ -53,22 +53,25 @@ func (s *Store) loadProfiles() error {
 	}
 }
 
-// encodeData returns profiles.json as it is written to disk.
-func (s *Store) encodeDataLocked() ([]byte, error) {
-	plain, err := json.MarshalIndent(&s.data, "", "  ")
+// encodeDataLocked returns profiles.json as it is written to disk (sealed),
+// and the plain list it was made of.
+func (s *Store) encodeDataLocked() (plain, sealed []byte, err error) {
+	plain, err = json.MarshalIndent(&s.data, "", "  ")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	switch s.encryption {
 	case EncryptWindows:
-		return vault.SealWindows(plain)
+		sealed, err = vault.SealWindows(plain)
 	case EncryptPassword:
 		if s.key == nil {
-			return nil, errors.New(i18n.T("配置已锁定"))
+			return nil, nil, errors.New(i18n.T("配置已锁定"))
 		}
-		return s.key.Seal(plain)
+		sealed, err = s.key.Seal(plain)
+	default:
+		sealed = plain
 	}
-	return plain, nil
+	return plain, sealed, err
 }
 
 // writeFileAtomic replaces path with b: the new content is written beside it
@@ -135,6 +138,7 @@ func (s *Store) Unlock(password string) error {
 	d.upgrade()
 	s.data, s.key, s.locked, s.sealed = d, key, false, vault.Envelope{}
 	s.ensureGroupLocked()
+	s.rememberLocked()
 	return nil
 }
 
@@ -146,6 +150,7 @@ func (s *Store) SetEncryption(mode, password string) error {
 	if s.locked {
 		return errors.New(i18n.T("配置已锁定"))
 	}
+	old, oldKey := s.encryption, s.key
 	switch mode {
 	case EncryptNone, EncryptWindows:
 		s.key = nil
@@ -161,10 +166,12 @@ func (s *Store) SetEncryption(mode, password string) error {
 	default:
 		return errors.New(i18n.T("未知的加密方式"))
 	}
-	old := s.encryption
 	s.encryption = mode
-	if err := s.saveDataLocked(); err != nil {
-		s.encryption = old
+	// (the list itself does not change here: there is nothing of it to undo)
+	if err := s.writeDataLocked(); err != nil {
+		// the file is still kept the old way, with the old key: so is memory,
+		// or the next save would bring the new password in after all
+		s.encryption, s.key = old, oldKey
 		return err
 	}
 	return nil

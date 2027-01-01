@@ -50,7 +50,7 @@ type run struct {
 func (s *server) Execute(args []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
 	s.st = loadState(s.dir)
-	s.coreHash = FileHash(filepath.Join(s.dir, CoreName))
+	s.coreHash = FilesHash(s.dir)
 	s.launched = map[uint64]bool{}
 	logf("service %s started", s.version)
 

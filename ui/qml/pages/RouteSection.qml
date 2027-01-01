@@ -1,13 +1,14 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import NextBox
-import "../../Labels.js" as Labels
-import "../../Data.js" as Data
+import "../Labels.js" as Labels
+import "../Data.js" as Data
 
 // 分流规则 as a path: traffic comes in at the top and meets the steps in
 // order; the first one that matches decides where it goes, and what matches
 // none takes the last step. Each step can be switched off, moved, sent
-// somewhere else or removed.
+// somewhere else or removed. What the 分流 page shows (RoutePage.qml); before
+// 3.1.1 it was a section of the settings.
 Column {
     id: root
     spacing: 14
@@ -205,6 +206,7 @@ Column {
     function editRule(index) {
         var r = index >= 0 ? rules[index] : null
         addDialog.index = index
+        addDialog.scheme = Session.settings.schemeId || 0
         addDialog.refused = ""
         addKind.value = r ? r.kind : "suffix"
         addValues.text = r ? (r.values || []).join("\n") : ""
@@ -217,6 +219,7 @@ Column {
     function editSet(index) {
         var r = index >= 0 ? rules[index] : null
         setDialog.index = index
+        setDialog.scheme = Session.settings.schemeId || 0
         setDialog.refused = ""
         setDialog.badKinds = ({})
         setDialog.shown = []
@@ -273,6 +276,33 @@ Column {
         case "final": return I18n.tf("前面都没有命中，走最后一步「其余流量」 → {0}", where)
         }
         return I18n.tf("没有命中任何规则 → {0}", where)
+    }
+    // ---- (3.1.1) Steps the test went past that a real connection might have matched: they also
+    // match by something an address alone does not tell (a port, TCP or UDP, where it comes
+    // from, the program). The core names them (match.unsure: their places in the rules) and
+    // writes a line for each at the end of its note, numbered as with every step shown; here
+    // the lines are written with the numbers this page shows (steps that are off may be hidden).
+    readonly property var unsure: match && match.unsure ? match.unsure : []
+    // (the core writes three lines at most, and one more that says how many others there are)
+    readonly property int unsureTold: unsure.length > 3 ? 4 : unsure.length
+    readonly property string matchNote: {
+        var lines = match && match.note ? String(match.note).split("\n") : []
+        return lines.slice(0, Math.max(0, lines.length - unsureTold)).join("\n")
+    }
+    function unjudged(r) {
+        var has = {}
+        ;(r.kind === "set" ? (r.items || []).map(it => it.kind) : [r.kind]).forEach(k => has[k] = true)
+        return ["port", "network", "srcip", "process", "package"].filter(k => has[k]).map(k => Labels.kind(k))
+    }
+    readonly property string unsureNote: {
+        var out = []
+        unsure.slice(0, 3).forEach(function (i) {
+            var r = rules[i]
+            if (!r) return
+            out.push(I18n.tf("第 {0} 步「{1}」里有按{2}的条件，这里判断不了。实际可能在那一步就命中了", stepNo(i), describe(r, i).title, unjudged(r).join(" / ")))
+        })
+        if (unsure.length > 3) out.push(I18n.tf("另有 {0} 步也是这样", unsure.length - 3))
+        return out.join("\n")
     }
     // ---- the lists ads are blocked by, and where rule-sets are downloaded from
     property var adSources: [{ id: "", name: "", note: "" }]
@@ -354,6 +384,12 @@ Column {
         else if (what === "missing") { probeLater.run(function () { root.probeShow(setRow, 260) }, 300); setStatus = { needed: 12, present: 9, updatedAt: Date.now() / 1000 - 3600 * 6, missing: [{ name: "telegram", tag: "geosite-telegram", reason: "还没有下载到" }, { name: "流媒体", tag: "set-3", reason: "这个地址返回的是网页，不是规则文件。请找到文件的直接下载地址" }, { name: "zz", tag: "geoip-zz", reason: "没有这个 IP 归属地" }] } }
         else if (what === "proc") procPicker.ask(["steam.exe"])
         else if (what === "try") { tryField.text = "chat.openai.com"; tryRoute(tryField.text) }
+        // (3.1.1) an answer with two steps gone past that match by a port and by a program; one step is off and hidden, so the numbers differ from the core's
+        else if (what === "unsure") {
+            Session.patch({ routeMode: "rule", blockAds: true, routeHideOff: true, rules: Mock.unsureRules, scenes: [{ id: "cn", enabled: true, target: "direct" }] })
+            tryField.text = "www.example.com"
+            probeLater.run(function () { root.match = Mock.unsureMatch }, 300)
+        }
         else if (what === "reset") ask.ask(I18n.t("恢复默认分流规则"), I18n.t("会删除你添加的所有规则，常用场景和步骤顺序恢复成刚安装时的样子（只开启「绕过中国大陆」）。路由模式、屏蔽广告开关和分组代理不受影响。"), I18n.t("恢复默认"), root.resetRules)
     }
     // ---- the path as 2.7 shows it: numbered steps, the fixed first one, steps that are off hidden on request
@@ -425,7 +461,9 @@ Column {
                     x: 14; y: 10; width: parent.width - 28; spacing: 4
                     NextboxText { width: parent.width; wrapMode: Text.Wrap; text: answer.kept; color: Theme.accent; font.weight: Theme.semiBold }
                     NextboxText { visible: !!root.match && !!root.match.resolved; width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match && root.match.resolved ? I18n.tf("按 IP 判断的步骤用直连 DNS 解析出的 {0}", root.match.resolved) : "" }
-                    NextboxText { visible: !!root.match && !!root.match.note; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.match ? root.match.note || "" : "" }
+                    NextboxText { visible: root.matchNote !== ""; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.25; color: Theme.text2; font.pixelSize: Theme.fsFaint; text: root.matchNote }
+                    // (amber: the answer above may not be what a real connection gets)
+                    NextboxText { visible: root.unsureNote !== ""; width: parent.width; wrapMode: Text.Wrap; lineHeight: 1.3; color: Theme.mid; font.pixelSize: Theme.fsSmall; text: root.unsureNote }
                 }
             }
             }
@@ -986,9 +1024,9 @@ Column {
     // and says what the core says when it has not (a name there is no rule set of).
     function saveRulesIn(dialog, list) {
         dialog.refused = ""
-        if (AppInfo.mock) { saveRules(list); dialog.close(); return }
         dialog.busy = true
-        Api.saveSettings(Object.assign({}, Session.settings, { rules: list })).then(function () { dialog.busy = false; dialog.close() },
+        // (only the rules, with the scheme they were read from when the dialog opened: see Session.patchThen)
+        Session.patchThen({ rules: list, schemeId: dialog.scheme }).then(function () { dialog.busy = false; dialog.close() },
             function (e) { dialog.busy = false; dialog.refused = String(e && e.message ? e.message : e).split("\n")[0] })
     }
     function names(text) { return String(text || "").split(/[,\n]/).map(s => s.trim()).filter(s => s) }
@@ -998,6 +1036,7 @@ Column {
     NextboxDialog {
         id: addDialog
         property int index: -1
+        property double scheme: 0       // the routing scheme whose rules it was opened on
         property string refused: ""
         // 网站分类 and IP 归属地 name rule sets: chosen from the list of all there are
         readonly property bool sets: addKind.value === "geosite" || addKind.value === "geoip"
@@ -1064,6 +1103,7 @@ Column {
     NextboxDialog {
         id: setDialog
         property int index: -1
+        property double scheme: 0
         property var texts: ({})
         property var shown: []
         property string refused: ""

@@ -72,6 +72,10 @@ type Progress struct {
 	Locate func(id int64) bool
 	// GroupDNS are the subscriptions' own DNS servers (URL test only).
 	GroupDNS map[int64]store.GroupDNS
+	// Fallback: a node also counts as working when only the fallback of the
+	// test URL answers (geo.MeasureEither; URL test only). For the stall
+	// monitor, which asks whether the node works, not how fast the address is.
+	Fallback bool
 }
 
 // TestURL measures real latency (HTTP request through the proxy) for nodes
@@ -129,7 +133,11 @@ func testBatch(ctx context.Context, bin, workDir string, s store.Settings, nodes
 			prog.Start(n.ID)
 			proxy := &url.URL{Scheme: "http", User: url.UserPassword(config.TestUser(n.ID), api.Secret), Host: proxyAddr}
 			timeout := time.Duration(s.TestTimeout) * time.Millisecond
-			rtt, err := geo.Measure(ctx, proxy, s.TestURL, timeout)
+			measure := geo.Measure
+			if prog.Fallback {
+				measure = geo.MeasureEither
+			}
+			rtt, err := measure(ctx, proxy, s.TestURL, timeout)
 			r := LatencyResult{ID: n.ID, Latency: rtt.MS, First: int(rtt.First.Milliseconds())}
 			if err != nil {
 				r.Latency, r.Error = -1, err.Error()

@@ -279,6 +279,11 @@ func exportTLS(t map[string]any, q url.Values) {
 		q.Set("allowInsecure", "1")
 		q.Set("insecure", "1")
 	}
+	// (read back by buildTLS: without it a node that hides the server name
+	// sent it again once it was shared)
+	if boolean(t, "disable_sni") {
+		q.Set("disable_sni", "1")
+	}
 	if alpn := strList(t, "alpn"); len(alpn) > 0 {
 		q.Set("alpn", strings.Join(alpn, ","))
 	}

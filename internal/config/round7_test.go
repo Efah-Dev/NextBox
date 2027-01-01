@@ -100,17 +100,17 @@ func TestTelegramAddressesEverywhere(t *testing.T) {
 
 func TestSceneOnlySomeServices(t *testing.T) {
 	ai, _ := sceneDef("ai")
-	if got := ai.sets([]string{"claude"}); !slices.Equal(got, []string{"geosite-anthropic"}) {
+	if got := ai.SetsFor([]string{"claude"}); !slices.Equal(got, []string{"geosite-anthropic"}) {
 		t.Fatalf("claude only = %v", got)
 	}
-	if got := ai.sets(nil); !slices.Equal(got, ai.Sets) {
+	if got := ai.SetsFor(nil); !slices.Equal(got, ai.Sets) {
 		t.Fatalf("none picked = %v", got)
 	}
 	all := []string{}
 	for _, sv := range ai.Services {
 		all = append(all, sv.ID)
 	}
-	if got := ai.sets(all); !slices.Equal(got, ai.Sets) {
+	if got := ai.SetsFor(all); !slices.Equal(got, ai.Sets) {
 		t.Fatalf("all picked = %v", got)
 	}
 	s := store.DefaultSettings()

@@ -133,14 +133,17 @@ func (s *Store) MergeDuplicatePolicies() (removed int, rerouted bool, err error)
 	if len(to) == 0 {
 		return 0, false, nil
 	}
-	rerouted = s.settings.MapTargets(func(t string) string {
+	before := s.settings.Clone()
+	repointed := s.settings.MapTargets(func(t string) string {
 		if k, ok := to[TargetPolicy(t)]; ok {
 			return PolicyTarget(k)
 		}
 		return t
 	})
-	if rerouted {
+	rerouted = repointed
+	if repointed {
 		if err := s.saveSettingsLocked(); err != nil {
+			s.settings = before // nothing was merged then
 			return 0, false, err
 		}
 	}
@@ -154,5 +157,13 @@ func (s *Store) MergeDuplicatePolicies() (removed int, rerouted bool, err error)
 		}
 	}
 	s.data.Policies = kept
-	return len(to), rerouted, s.saveDataLocked()
+	if err := s.saveDataLocked(); err != nil {
+		if repointed {
+			// the copies are still there: the rules go to them again
+			s.settings = before
+			s.saveSettingsLocked()
+		}
+		return 0, false, err
+	}
+	return len(to), rerouted, nil
 }

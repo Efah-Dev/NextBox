@@ -45,7 +45,7 @@ func TestMeasureSecondRequestFails(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the first request was answered, so the node works: %v", err)
 	}
-	if r.MS < 1 || r.First <= 0 {
+	if r.MS < 1 || r.First < 0 { // a request on loopback can take less than one tick of the Windows clock
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -135,5 +135,110 @@ func TestLocateFamily(t *testing.T) {
 	TraceV6URLs = []string{srv.URL + "/down", srv.URL + "/down"}
 	if _, err := LocateFamily(context.Background(), nil, 2*time.Second, "6"); err == nil {
 		t.Error("no IPv6 way out, and no error")
+	}
+}
+
+// A test address can fail where the way works. MeasureEither asks its
+// fallback beside it: either one answering is an answer, a first address
+// that answers at once is the only one asked, and when neither answers the
+// error is the first one's.
+func TestMeasureEither(t *testing.T) {
+	var alt, slow atomic.Int64
+	proxy := proxyServer(t, func(n int64, w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Host {
+		case "fine.example":
+			w.WriteHeader(http.StatusNoContent)
+		case "alt.example":
+			alt.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		case "slow.example":
+			slow.Add(1)
+			select {
+			case <-r.Context().Done():
+			case <-time.After(3 * time.Second):
+			}
+		default:
+			http.Error(w, "down", http.StatusServiceUnavailable)
+		}
+	})
+	ctx := context.Background()
+	if _, err := measureEither(ctx, proxy, "http://fine.example/generate_204", "http://alt.example/generate_204", 2*time.Second); err != nil || alt.Load() != 0 {
+		t.Fatalf("the first address answers: %v, the fallback was asked %d times", err, alt.Load())
+	}
+	start := time.Now()
+	r, err := measureEither(ctx, proxy, "http://down.example/generate_204", "http://alt.example/generate_204", 2*time.Second)
+	if err != nil || r.MS < 1 || alt.Load() == 0 {
+		t.Fatalf("the first address answers 503, its fallback 204: %+v, %v", r, err)
+	}
+	if took := time.Since(start); took > time.Second {
+		t.Errorf("a first address that fails at once held the fallback up for %v", took)
+	}
+	// a first address that keeps silent: the fallback is asked beside it, within the same time
+	start = time.Now()
+	if _, err := measureEither(ctx, proxy, "http://slow.example/generate_204", "http://alt.example/generate_204", 1500*time.Millisecond); err != nil {
+		t.Fatalf("the first address is silent, its fallback answers: %v", err)
+	}
+	if took := time.Since(start); took < 400*time.Millisecond || took > 1400*time.Millisecond {
+		t.Errorf("answered after %v, want after a third of the timeout and within it", took)
+	}
+	if _, err := measureEither(ctx, proxy, "http://down.example/generate_204", "http://gone.example/generate_204", time.Second); err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("neither answers: %v", err)
+	}
+	// the one the world knows: the first address fails, the fallback (HTTPS, refused by this proxy) too
+	if _, err := MeasureEither(ctx, proxy, "http://down.example/generate_204", time.Second); err == nil {
+		t.Fatal("no error though nothing answered")
+	}
+}
+
+// MeasureEither is over within its timeout, makes one request to an address,
+// and reports the time of the request that answered by itself.
+func TestMeasureEitherStaysInsideItsTimeout(t *testing.T) {
+	const limit = 1500 * time.Millisecond
+	var hits atomic.Int64
+	// the first request is answered after d, every later one never
+	onceThenHang := func(d time.Duration) string {
+		var n atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			if n.Add(1) == 1 {
+				time.Sleep(d)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			<-r.Context().Done()
+		}))
+		t.Cleanup(srv.Close)
+		return srv.URL
+	}
+	a, b := onceThenHang(limit*8/10), onceThenHang(limit*4/10)
+	start := time.Now()
+	r, err := measureEither(context.Background(), nil, a, b, limit)
+	if took := time.Since(start); err != nil || took > limit+200*time.Millisecond {
+		t.Errorf("both answer their first request: %v after %v, the timeout is %v", err, took, limit)
+	}
+	if r.MS < 1 || hits.Load() != 2 {
+		t.Errorf("result %+v after %d requests, want one to each address", r, hits.Load())
+	}
+	// the first address silent, the fallback quick: its own time, not counted from the start
+	silent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
+	t.Cleanup(silent.Close)
+	quick := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(100 * time.Millisecond)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(quick.Close)
+	start = time.Now()
+	r, err = measureEither(context.Background(), nil, silent.URL, quick.URL, limit)
+	took := time.Since(start)
+	if err != nil || took < limit/3 || took > limit {
+		t.Fatalf("a silent first address: %v after %v", err, took)
+	}
+	if r.First < 80*time.Millisecond || r.First > limit/3 || r.MS != int(r.First.Milliseconds()) {
+		t.Errorf("reported %+v for a request that took 100 ms, begun after %v", r, limit/3)
+	}
+	// neither: the end comes with the timeout, not later
+	start = time.Now()
+	if _, err := measureEither(context.Background(), nil, silent.URL, silent.URL, limit); err == nil || time.Since(start) > limit+300*time.Millisecond {
+		t.Errorf("neither answers: %v after %v", err, time.Since(start))
 	}
 }

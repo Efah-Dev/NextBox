@@ -120,7 +120,7 @@ QtObject {
     // ClearResults(ids: []int64, latency: bool, speed: bool) → int
     function clearResults(ids, latency, speed) { return call("ClearResults", [ids, latency, speed]) }
 
-    // ClearStalls removes every record.
+    // ClearStalls removes every record; the one of a stall that is going on stays (stall.Monitor.Clear).
     // ClearStalls()
     function clearStalls() { return call("ClearStalls", []) }
 
@@ -318,6 +318,10 @@ QtObject {
     // LocalBackups() → []backups.Local
     function localBackups() { return call("LocalBackups", []) }
 
+    // LookupExits asks through the given nodes where their traffic leaves (see core.LookupExits; Settings.ExitFamily says which kind of address).
+    // LookupExits(ids: []int64)
+    function lookupExits(ids) { return call("LookupExits", [ids]) }
+
     // MergeDuplicatePolicies removes those copies and returns how many went; what used a copy (rules, the last step, the connection) uses the one that stays.
     // MergeDuplicatePolicies() → int
     function mergeDuplicatePolicies() { return call("MergeDuplicatePolicies", []) }
@@ -361,6 +365,10 @@ QtObject {
     // Opened is called when the user starts NextBox while it is running already (a second start of NextBox.exe, see cmd/nextbox-core).
     // Opened()
     function opened() { return call("Opened", []) }
+
+    // PatchSettings changes the settings named in changes (by their JSON names, each with its new value) and leaves every other one as it is stored now.
+    // PatchSettings(changes: map[string]jsontext.Value)
+    function patchSettings(changes) { return call("PatchSettings", [changes]) }
 
     // PinPolicyNode fixes a member of an automatic policy group (node 0 lets go): the group keeps it, its tests go on.
     // PinPolicyNode(id: int64, node: int64)
@@ -547,9 +555,6 @@ QtObject {
     // TestSpeed downloads through the given nodes one after another (see core.TestSpeed).
     // TestSpeed(ids: []int64)
     function testSpeed(ids) { return call("TestSpeed", [ids]) }
-    // LookupExits asks through the nodes where their traffic leaves (events "exitlookup-begin", "exitlookup", "exitlookup-done").
-    // LookupExits(ids: number[]) → void
-    function lookupExits(ids) { return call("LookupExits", [ids]) }
 
     // TestWebDAV checks a server (and makes the folder).
     // TestWebDAV(c: webdav.Config)
@@ -608,4 +613,8 @@ QtObject {
     // WebDAVRestore downloads a backup for the import dialog.
     // WebDAVRestore(name: string) → map[string]string
     function webDAVRestore(name) { return call("WebDAVRestore", [name]) }
+
+    // WindowUp reports whether the interface has said, since NextBox started, that its page is drawn (UIReady).
+    // WindowUp() → bool
+    function windowUp() { return call("WindowUp", []) }
 }

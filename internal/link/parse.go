@@ -232,6 +232,9 @@ func buildTLS(q url.Values, server string) map[string]any {
 	if truthy(query(q, "allowInsecure", "insecure", "allow_insecure", "skip-cert-verify")) {
 		t["insecure"] = true
 	}
+	if truthy(query(q, "disable_sni", "disable-sni")) {
+		t["disable_sni"] = true
+	}
 	if alpn := splitList(q.Get("alpn")); len(alpn) > 0 {
 		t["alpn"] = alpn
 	}
@@ -861,9 +864,6 @@ func parseTUIC(raw string) (*Node, error) {
 	if _, ok := tls["alpn"]; !ok {
 		tls["alpn"] = []string{"h3"}
 	}
-	if truthy(q.Get("disable_sni")) {
-		tls["disable_sni"] = true
-	}
 	ob := map[string]any{
 		"type":               "tuic",
 		"server":             host,
@@ -888,11 +888,17 @@ func parseAnyTLS(raw string) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	// a password with ":" in it is one password, as in a Trojan link (the
+	// link has no user name; exported and read back, it lost what followed)
+	password := u.User.Username()
+	if pw, ok := u.User.Password(); ok {
+		password += ":" + pw
+	}
 	ob := map[string]any{
 		"type":        "anytls",
 		"server":      host,
 		"server_port": port,
-		"password":    u.User.Username(),
+		"password":    password,
 		"tls":         buildTLS(u.Query(), host),
 	}
 	return &Node{Name: name, Outbound: ob}, nil

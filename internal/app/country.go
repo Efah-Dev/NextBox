@@ -74,7 +74,8 @@ func (a *App) locateServers(ids []int64, force bool) {
 				target = m
 			}
 		}
-		if host, _ := target.Outbound["server"].(string); host != "" {
+		// (Host: a WireGuard node's server is its peer's address)
+		if host := target.Host(); host != "" {
 			jobs = append(jobs, job{p.ID, host})
 		}
 	}

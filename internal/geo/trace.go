@@ -81,6 +81,23 @@ func ParseTrace(body string) Location {
 	return loc
 }
 
+// wrongFamily is the error of an answer that does not say what LocateFamily
+// asked: it names no address, or one of the other kind (family "4" or "6").
+// Such an answer says nothing about the node's way out of that kind, and the
+// next address is asked. (The addresses asked are IPv4 or IPv6 ones, so only
+// a source that is not what it should be answers like that; up to 3.1.1 its
+// IPv4 address was then shown as the node's IPv6 exit.)
+func wrongFamily(loc Location, family string) error {
+	ip := net.ParseIP(loc.IP)
+	if ip == nil {
+		return errors.New("no address in the answer")
+	}
+	if v4 := ip.To4() != nil; v4 != (family == "4") {
+		return fmt.Errorf("the answer names %s, which is not an IPv%s address", loc.IP, family)
+	}
+	return nil
+}
+
 // Code normalises a country code: two letters, upper case, or "" when it is
 // not a real country.
 func Code(s string) string {

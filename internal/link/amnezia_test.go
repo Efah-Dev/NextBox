@@ -95,7 +95,7 @@ func TestParseWGConf(t *testing.T) {
 	}
 	n := nodes[0]
 	want := `{"address":["10.8.1.2/32","fd00::2/128"],"amnezia":{"h1":"1322135693","h2":"1791025011","h3":"373265610","h4":"2146943811","i1":"\u003cb 0x0d0a\u003e\u003cr 10\u003e","jc":4,"jmax":50,"jmin":10,"s1":39,"s2":96},` +
-		`"mtu":1376,"peers":[{"address":"awg.example.com","persistent_keepalive_interval":25,"port":51820,"pre_shared_key":"jNPJVoKHxNhqyc1lPDVzUvU2uMdPFd7KuSf70d8MZ20=","public_key":"bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="}],"private_key":"eCtXsJZ27+4PbhDkHnB923tkUn2Gj59wZw5wFA75MnU=","type":"wireguard"}`
+		`"mtu":1376,"peers":[{"address":"awg.example.com","allowed_ips":["0.0.0.0/0","::/0"],"persistent_keepalive_interval":25,"port":51820,"pre_shared_key":"jNPJVoKHxNhqyc1lPDVzUvU2uMdPFd7KuSf70d8MZ20=","public_key":"bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="}],"private_key":"eCtXsJZ27+4PbhDkHnB923tkUn2Gj59wZw5wFA75MnU=","type":"wireguard"}`
 	if n.Name != "AmneziaWG awg.example.com" || mustJSON(n.Outbound) != want {
 		t.Errorf("%q\ngot  %s\nwant %s", n.Name, mustJSON(n.Outbound), want)
 	}

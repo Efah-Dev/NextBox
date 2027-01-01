@@ -38,13 +38,9 @@ func (a *App) Schemes() SchemesInfo {
 }
 
 // changeSchemes saves what fn did to the settings; a running core follows
-// when the table in use changed (saveSettings sees to that).
+// when the table in use changed (saveSettingsLocked sees to that).
 func (a *App) changeSchemes(fn func(s *store.Settings) error) error {
-	s := a.store.Settings()
-	if err := fn(&s); err != nil {
-		return err
-	}
-	return a.saveSettings(s)
+	return a.changeSettings(fn)
 }
 
 // UseScheme makes a scheme the one in use; a running core follows at once.

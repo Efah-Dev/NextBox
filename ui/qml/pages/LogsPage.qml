@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import NextBox
+import "../LogLines.js" as LogLines
 
 // 日志: what NextBox and the core report, newest at the bottom. The view
-// follows new lines while it is scrolled to the end.
+// follows new lines while it is scrolled to the end and no line is selected.
 Item {
     id: root
     property bool entrance: true
@@ -11,10 +12,21 @@ Item {
     property string level: "all"         // all, warn (warnings and errors) or error
     property string way: "all"           // all, or where the connection of a line went: proxy, direct, block
 
-    // A line's level is the one the core wrote. NextBox's own lines have none:
-    // they count as errors when they report a failure.
-    function isError(l) { return /\b(FATAL|ERROR|PANIC)\b/.test(l) || (l.indexOf("[GUI]") >= 0 && /失败|错误|意外退出/.test(l)) }
-    function isWarn(l) { return isError(l) || /\bWARN(ING)?\b/.test(l) }
+    // A line's level (LogLines.js: the test the home page counts its warnings with)
+    function isError(l) { return LogLines.isError(l) }
+    function isWarn(l) { return LogLines.isWarn(l) }
+    // Opened by the home page's link (日志 · N 条警告): that level alone, nothing else
+    // filtered, at the newest line. Opened any other way, it is as it was left.
+    function take() {
+        if (!Session.logsLevel) return
+        level = Session.logsLevel
+        Session.logsLevel = ""
+        way = "all"; query = ""; searchField.text = ""
+        clearSel()
+        follow = true
+        Qt.callLater(root.toEnd)
+    }
+    Connections { target: Session; function onLogsLevelChanged() { root.take() } }
     // Where the connection a line is about went, from the outbound the core names
     // ("outbound/vless[Tokyo 01]: …"); "" for lines that are not about a connection.
     function wayOf(l) {
@@ -53,6 +65,44 @@ Item {
         return list
     }
     property bool follow: true
+    // (lines that are selected stay where they are: nothing scrolls under the hand)
+    readonly property bool following: follow && selCount === 0
+    // (a line taken while the list is on its way to the end stops it there)
+    onFollowingChanged: { if (following) Qt.callLater(root.toEndIfFollowing); else glide.stop() }
+    // (asked again when the call comes: a click that takes other lines lets the old ones go first,
+    // and for that moment nothing is selected)
+    function toEndIfFollowing() { if (following) toEnd() }
+
+    // ---- Selected lines: a click takes one, Ctrl + click adds or removes one, Shift +
+    // click takes the lines from the one clicked before. Kept in the model (sel), so it
+    // stays with its lines while others come and go.
+    property int selCount: 0
+    property int anchor: -1          // the line clicked last, where a Shift + click starts
+    function setSel(i, on) { if (shown.get(i).sel !== on) { shown.setProperty(i, "sel", on); selCount += on ? 1 : -1 } }
+    function clearSel() {
+        if (selCount > 0) for (var i = 0; i < shown.count; i++) if (shown.get(i).sel) shown.setProperty(i, "sel", false)
+        selCount = 0; anchor = -1
+    }
+    function selectAll() { for (var i = 0; i < shown.count; i++) setSel(i, true); if (anchor < 0) anchor = shown.count - 1 }
+    function click(i, mods) {
+        if (i < 0 || i >= shown.count) return
+        if (mods & Qt.ShiftModifier) {
+            var from = anchor >= 0 && anchor < shown.count ? anchor : i
+            if (!(mods & Qt.ControlModifier)) clearSel()
+            for (var j = Math.min(from, i); j <= Math.max(from, i); j++) setSel(j, true)
+            anchor = from
+        }
+        else if (mods & Qt.ControlModifier) { setSel(i, !shown.get(i).sel); anchor = i }
+        else { clearSel(); setSel(i, true); anchor = i }
+    }
+    function selected() { var out = []; for (var i = 0; i < shown.count; i++) if (shown.get(i).sel) out.push(shown.get(i).entry); return out }
+    function copyLines(lines) { AppInfo.setClipboardText(lines.join("\n")); Session.notice(I18n.t("已复制 ") + lines.length + I18n.t(" 行日志"), "success") }
+    // the button and Ctrl+C: the selected lines, or all that are shown
+    function copy() { if (selCount > 0) copyLines(selected()); else if (rows.length) copyLines(rows) }
+    // (a text field keeps these keys for itself while it is typed in)
+    Shortcut { sequences: [StandardKey.Copy]; enabled: root.visible && root.selCount > 0; onActivated: root.copy() }
+    Shortcut { sequences: [StandardKey.SelectAll]; enabled: root.visible && shown.count > 0; onActivated: root.selectAll() }
+    Shortcut { sequence: "Esc"; enabled: root.visible && root.selCount > 0; onActivated: root.clearSel() }
 
     // ---- The view keeps its lines. rows is a new list whenever a line arrives;
     // shown as it is, every line on screen was made anew each time. The usual
@@ -63,14 +113,14 @@ Item {
     ListModel { id: shown }
     NextboxListMotion { id: lineMotion }
     property var had: []             // the lines in shown
-    onRowsChanged: { sync(); if (follow) Qt.callLater(root.toEnd) }
-    Component.onCompleted: { sync(); if (follow) Qt.callLater(root.toEnd) }
+    onRowsChanged: { sync(); if (following) Qt.callLater(root.toEndIfFollowing) }
+    Component.onCompleted: { sync(); take(); if (following) Qt.callLater(root.toEndIfFollowing) }
     // Out of sight (another page in front, the window minimised or in the tray)
     // the view is left as it is, and given the list anew when it is back: lines
     // that come in with a movement nobody draws stayed see-through (see ConnectionsPage).
     readonly property bool inFront: visible && Session.windowVisible && !Session.windowMinimized
     property bool stale: false
-    onInFrontChanged: if (inFront && stale) { sync(); if (follow) Qt.callLater(root.toEnd) }
+    onInFrontChanged: if (inFront && stale) { sync(); if (following) Qt.callLater(root.toEndIfFollowing) }
     function sync() {
         if (!inFront) { stale = true; return }
         var list = rows, n = list.length, old = had, m = old.length, cut = -1, i
@@ -87,17 +137,26 @@ Item {
         var fresh = cut < 0 ? n : n - (m - cut)
         if (stale || cut < 0 || fresh > 300) {
             stale = false
+            // the selected lines that are still there (the same list, some gone from its start) stay selected
+            var keep = {}, kept = 0
+            if (cut >= 0 && selCount > 0) for (i = cut; i < m && i < shown.count; i++) if (shown.get(i).sel) { keep[i - cut] = true; kept++ }
+            anchor = cut >= 0 && anchor >= cut ? anchor - cut : -1
+            selCount = kept
             // (the lines the view keeps to use again go first: used again after the list was
             // given anew, one could keep the text it showed before, see ConnectionsPage)
             view.reuseItems = false
             view.model = null
             shown.clear()
-            if (n) shown.append(list.map(function (l) { return { entry: l } }))
+            if (n) shown.append(list.map(function (l, at) { return { entry: l, sel: keep[at] === true } }))
             view.model = shown
             view.reuseItems = true
         } else {
-            if (cut > 0) shown.remove(0, cut)
-            if (fresh > 0) shown.append(list.slice(n - fresh).map(function (l) { return { entry: l } }))
+            if (cut > 0) {
+                for (i = 0; i < cut && selCount > 0; i++) if (shown.get(i).sel) selCount--
+                anchor = anchor >= cut ? anchor - cut : -1
+                shown.remove(0, cut)
+            }
+            if (fresh > 0) shown.append(list.slice(n - fresh).map(function (l) { return { entry: l, sel: false } }))
         }
         had = list
         // (for the probes) the model must say what the list says
@@ -105,6 +164,9 @@ Item {
             var ok = shown.count === n
             for (i = 0; ok && i < n; i++) ok = shown.get(i).entry === list[i]
             if (!ok) console.warn("logs: the model does not match the list")
+            var sels = 0
+            for (i = 0; i < shown.count; i++) if (shown.get(i).sel) sels++
+            if (sels !== selCount) console.warn("logs: " + sels + " lines are selected, counted " + selCount)
         }
     }
     // To the newest line. A few new lines are scrolled to, a long way is not.
@@ -117,7 +179,7 @@ Item {
         glide.from = from; glide.to = to
         glide.restart()
     }
-    NumberAnimation { id: glide; target: view; property: "contentY"; duration: Motion.base; easing.type: Easing.OutCubic; onFinished: if (root.follow) view.positionViewAtEnd() }
+    NumberAnimation { id: glide; target: view; property: "contentY"; duration: Motion.base; easing.type: Easing.OutCubic; onFinished: if (root.following) view.positionViewAtEnd() }
     // for the probes: lines keep arriving
     property int fed: 0
     Timer {
@@ -125,7 +187,47 @@ Item {
         interval: 700; repeat: true
         onTriggered: { root.fed += 1; var t = Qt.formatTime(new Date(), "HH:mm:ss"); Session.appendLogs({ next: Session.logNext + 2, lines: [t + " INFO outbound/vless[Tokyo 01]: outbound connection to example.com:443 #" + root.fed, t + (root.fed % 3 ? " INFO router: found process path: C:\\Program Files\\Example\\example.exe" : " WARN dns: lookup failed for example.org, retrying with the next server; this line is long enough to take two lines in the window as it is")] }) }
     }
-    function probe(what) { if (what === "feed" && AppInfo.mock) feeder.start() }
+    // ---- for the probes: clicks and keys handed to the window as Windows would hand them
+    // (AppInfo.probeClick / probeKey: a click with Ctrl held goes the whole way a real one
+    // does from Qt's own door on), one step after another, each saying what it left.
+    Timer { id: stepper; property var steps: []; interval: 180; repeat: true; onTriggered: { if (!steps.length) { stop(); return } steps.shift()() } }
+    function probeSteps(list) { stepper.steps = list; stepper.start() }
+    function probeLine(i, mods, button) {
+        var it = view.itemAtIndex(i)
+        if (!it) { console.log("probe logs: no line " + i); return }
+        var p = it.mapToItem(null, 120, it.height / 2)
+        AppInfo.probeClick(p.x, p.y, mods || 0, button || 0)
+    }
+    function probeSay(what) {
+        var at = []
+        for (var i = 0; i < shown.count; i++) if (shown.get(i).sel) at.push(i)
+        console.log("probe logs: " + what + " -> lines " + JSON.stringify(at) + ", selCount " + selCount + ", following " + following + ", of " + shown.count)
+    }
+    function probe(what) {
+        var ctrl = Qt.ControlModifier, shift = Qt.ShiftModifier
+        if (what === "feed" && AppInfo.mock) feeder.start()
+        // a click, Ctrl + clicks (one added, one removed), a Shift + click, one more added; then Ctrl+C
+        else if (what === "select") probeSteps([
+            () => probeLine(1, 0), () => probeSay("click line 1"),
+            () => probeLine(3, ctrl), () => probeSay("Ctrl+click line 3"),
+            () => probeLine(1, ctrl), () => probeSay("Ctrl+click line 1 again"),
+            () => probeLine(6, shift), () => probeSay("Shift+click line 6"),
+            () => probeLine(8, ctrl), () => probeSay("Ctrl+click line 8"),
+            () => AppInfo.probeKey(Qt.Key_C, ctrl), () => console.log("probe logs: Ctrl+C -> clipboard has " + (AppInfo.clipboardText() ? AppInfo.clipboardText().split("\n").length : 0) + " lines, the first: " + AppInfo.clipboardText().split("\n")[0])])
+        else if (what === "selectall") probeSteps([() => probeLine(2, 0), () => AppInfo.probeKey(Qt.Key_A, ctrl), () => probeSay("click line 2, Ctrl+A")])
+        else if (what === "selesc") probeSteps([() => probeLine(2, 0), () => probeLine(4, ctrl), () => probeSay("two lines"), () => AppInfo.probeKey(Qt.Key_Escape, 0), () => probeSay("Esc")])
+        // a click on the room under the last line
+        else if (what === "selempty") probeSteps([() => probeLine(2, 0), () => probeSay("click line 2"), () => { var p = view.mapToItem(null, 120, view.height - 12); AppInfo.probeClick(p.x, p.y, 0, 0) }, () => probeSay("click under the last line")])
+        // the button at the top, with lines selected
+        else if (what === "selcopy") probeSteps([() => probeLine(2, 0), () => probeLine(4, shift), () => root.copy(), () => console.log("probe logs: the copy button with 3 selected -> clipboard has " + AppInfo.clipboardText().split("\n").length + " lines")])
+        // lines keep arriving while some are selected: the list stays where it is
+        else if (what === "selfeed") { for (var n = 0; n < 40; n++) Session.appendLogs({ next: Session.logNext + 1, lines: ["12:00:" + (n < 10 ? "0" : "") + n + " INFO outbound/vless[Tokyo 01]: outbound connection to example.com:443 #" + n] }); probeSteps([() => {}, () => {}, () => {}, () => view.positionViewAtBeginning(), () => probeLine(2, 0), () => probeLine(5, shift), () => feeder.start(), () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => probeSay("lines arriving; at the end of the list: " + view.atYEnd)]) }
+        // a click while the list is on its way to new lines: it stops there
+        else if (what === "selglide") { for (var g = 0; g < 14; g++) Session.appendLogs({ next: Session.logNext + 1, lines: ["12:00:" + (g < 10 ? "0" : "") + g + " INFO outbound/vless[Tokyo 01]: outbound connection to example.com:443 #" + g] }); Motion.scale = 5; probeSteps([() => { for (var k = 0; k < 6; k++) Session.appendLogs({ next: Session.logNext + 1, lines: ["12:01:0" + k + " INFO dns: exchanged example.org #" + k] }) }, () => { console.log("probe logs: gliding " + glide.running + " at " + Math.round(view.contentY)); probeLine(view.indexAt(100, view.contentY + 60), 0) }, () => { probeSay("a click on the way; gliding " + glide.running + " at " + Math.round(view.contentY)) }, () => {}, () => {}, () => {}, () => console.log("probe logs: later at " + Math.round(view.contentY) + ", at the end: " + view.atYEnd)]) }
+        // the menu of a line (a right click): with lines selected and one host in the line; with three hosts
+        else if (what === "linemenu") probeSteps([() => probeLine(1, 0), () => probeLine(3, ctrl), () => probeLine(8, 0, Qt.RightButton), () => probeSay("right click on line 8")])
+        else if (what === "linemenu3") { Session.appendLogs({ next: Session.logNext + 1, lines: ["12:00:00 INFO dns: lookup succeed for example.com: 198.51.100.7 2001:db8::7"] }); probeSteps([() => {}, () => probeLine(shown.count - 1, 0, Qt.RightButton)]) }
+    }
 
     Item {
         anchors { fill: parent; leftMargin: 24; rightMargin: 24; topMargin: 20; bottomMargin: 20 }
@@ -153,10 +255,36 @@ Item {
                     onChosen: v => root.way = v
                 }
             }
+            // how many lines are selected, and the way out of it
+            NextboxReveal {
+                along: ""
+                shown: root.selCount > 0
+                anchors.right: parent.right
+                y: Theme.control + 10
+                width: selRow.width; height: Theme.control
+                Row {
+                    id: selRow
+                    height: Theme.control
+                    spacing: 4
+                    property int said: 0
+                    readonly property int now: root.selCount
+                    onNowChanged: if (now > 0) said = now
+                    NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.tf("已选 {0} 行", selRow.said); color: Theme.accent; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
+                    NextboxPressable {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 22; height: 22
+                        Accessible.name: I18n.t("取消选择")
+                        onClicked: root.clearSel()
+                        NextboxTint { radius: 6; color: Theme.hover; shown: parent.hovered }
+                        NextboxIcon { anchors.centerIn: parent; name: "close"; size: 12; color: parent.hovered ? Theme.text : Theme.text3; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                        NextboxTip { visible: parent.hovered; text: I18n.t("取消选择") + "（Esc）" }
+                    }
+                }
+            }
             Row {
                 height: Theme.control
                 spacing: 8
-                NextboxTextField { width: 200; placeholder: I18n.t("搜索日志"); onEdited: t => root.query = t }
+                NextboxTextField { id: searchField; width: 200; placeholder: I18n.t("搜索日志"); onEdited: t => root.query = t }
                 NextboxText { anchors.verticalCenter: parent.verticalCenter; text: root.rows.length + I18n.t(" 行"); color: Theme.text3; font.pixelSize: Theme.fsSmall; leftPadding: 2 }
             }
             Row {
@@ -174,10 +302,11 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 6
                     NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("自动滚动"); color: Theme.text2 }
-                    NextboxSwitch { checked: root.follow; Accessible.name: I18n.t("自动滚动"); onToggled: on => { root.follow = on; if (on) view.positionViewAtEnd() } }
+                    // (switched on while lines are selected, it lets them go: they are what holds the list)
+                    NextboxSwitch { checked: root.following; Accessible.name: I18n.t("自动滚动"); onToggled: on => { if (on) root.clearSel(); root.follow = on; if (on) view.positionViewAtEnd() } }
                 }
                 Rectangle { width: 1; height: 20; anchors.verticalCenter: parent.verticalCenter; color: Theme.line }
-                NextboxButton { text: I18n.t("复制"); icon: "copy"; enabled: root.rows.length > 0; onClicked: { AppInfo.setClipboardText(root.rows.join("\n")); Session.notice(I18n.t("已复制 ") + root.rows.length + I18n.t(" 行日志"), "success") } }
+                NextboxButton { text: root.selCount > 0 ? I18n.tf("复制 {0} 行", root.selCount) : I18n.t("复制"); icon: "copy"; enabled: root.rows.length > 0; onClicked: root.copy() }
                 NextboxButton { text: I18n.t("清空"); icon: "eraser"; onClicked: Session.clearLogs() }
                 NextboxButton { text: I18n.t("日志文件"); icon: "folder"; onClicked: Api.openLogDir().catch(Session.fail) }
             }
@@ -191,8 +320,13 @@ Item {
             ListView {
                 acceptedButtons: Qt.NoButton     // the wheel, the touchpad and the bar scroll; a press and drag with the mouse does not
                 id: view
-                anchors { fill: parent; margins: 10; rightMargin: 4 }
+                anchors { fill: parent; margins: 10; leftMargin: 4; rightMargin: 4 }
                 clip: true
+                // (the keys of the list, Ctrl+C and Ctrl+A, are the page's shortcuts: a click here takes the focus from the search field)
+                activeFocusOnTab: false
+                keyNavigationEnabled: false      // (the arrow keys would walk the view's own current line, from the first one)
+                // a click on the room under the last line lets the selection go
+                TapHandler { id: viewTap; onTapped: { view.forceActiveFocus(); if (view.indexAt(viewTap.point.position.x + view.contentX, viewTap.point.position.y + view.contentY) < 0) root.clearSel() } }
                 model: shown
                 add: lineMotion.add
                 remove: lineMotion.remove
@@ -209,15 +343,26 @@ Item {
                 delegate: Item {
                     id: line
                     required property string entry
+                    required property bool sel
+                    required property int index
                     readonly property string modelData: entry
                     readonly property var kind: root.kinds[root.kindOf(modelData)]
-                    width: view.width - 12
+                    width: view.width - 6
                     height: lineText.height
+                    // (the keys held are the handler's to tell: the point handed to onTapped knows none)
+                    TapHandler { id: lineTap; onTapped: { view.forceActiveFocus(); root.click(line.index, lineTap.point.modifiers) } }
                     TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => { lineMenu.text = line.modelData; lineMenu.openAt(line, ev.position.x, ev.position.y) } }
                     // (a line that left faded out: it does not come back see-through for another line)
                     ListView.onReused: line.opacity = 1
+                    // selected: tinted, a bar of the accent colour at its left
                     Rectangle {
-                        y: 2; width: 34; height: 16; radius: 5
+                        visible: line.sel
+                        anchors.fill: parent
+                        color: Theme.accentSoft
+                        Rectangle { width: 2; height: parent.height; color: Theme.accent }
+                    }
+                    Rectangle {
+                        x: 6; y: 2; width: 34; height: 16; radius: 5
                         color: Theme.fade(line.kind.tone, 0.14)
                         NextboxText {
                             anchors.centerIn: parent
@@ -227,8 +372,8 @@ Item {
                     }
                     Text {
                         id: lineText
-                        x: 42
-                        width: parent.width - 42
+                        x: 48
+                        width: parent.width - 54
                         text: root.shortLine(line.modelData)
                         textFormat: Text.PlainText
                         wrapMode: Text.WrapAnywhere
@@ -248,10 +393,17 @@ Item {
                 NextboxMenu {
                     id: lineMenu
                     property string text
-                    items: [
-                        { label: I18n.t("复制这一行"), icon: "copy", run: () => { AppInfo.setClipboardText(lineMenu.text); Session.notice(I18n.t("已复制这一行"), "success") } },
-                        { label: I18n.t("复制显示的全部日志"), icon: "copy", disabled: root.rows.length === 0, run: () => { AppInfo.setClipboardText(root.rows.join("\n")); Session.notice(I18n.t("日志已复制"), "success") } }
-                    ]
+                    // the domain names and addresses of the line (three at most): one is offered as such, several each by its name
+                    readonly property var hosts: LogLines.hosts(text, 3)
+                    function copyHost(h) { AppInfo.setClipboardText(h); Session.notice(I18n.tf("已复制 {0}", h), "success") }
+                    items: (root.selCount > 0 ? [{ label: I18n.tf("复制选中的 {0} 行", root.selCount), icon: "copy", run: () => root.copyLines(root.selected()) }] : []).concat([
+                        { label: I18n.t("复制这一行"), icon: "copy", run: () => { AppInfo.setClipboardText(lineMenu.text); Session.notice(I18n.t("已复制这一行"), "success") } }
+                    ]).concat(hosts.length === 1 ? [{ label: I18n.t("复制这一行里的域名 / 地址"), hint: hosts[0], icon: "link", run: () => lineMenu.copyHost(lineMenu.hosts[0]) }]
+                              : hosts.map(h => ({ label: I18n.tf("复制 {0}", h), icon: "link", run: () => lineMenu.copyHost(h) }))).concat([
+                        { label: I18n.t("复制显示的全部日志"), icon: "copy", disabled: root.rows.length === 0, run: () => { AppInfo.setClipboardText(root.rows.join("\n")); Session.notice(I18n.t("日志已复制"), "success") } },
+                        { separator: true },
+                        { label: I18n.t("全选"), icon: "check", disabled: shown.count === 0, run: () => root.selectAll() }
+                    ])
                 }
             }
         }

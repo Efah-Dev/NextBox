@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -20,80 +19,83 @@ import (
 
 const internetSettings = `Software\Microsoft\Windows\CurrentVersion\Internet Settings`
 
-var defaultBypass = strings.Join([]string{
-	"localhost", "127.*", "10.*", "172.16.*", "172.17.*", "172.18.*", "172.19.*",
-	"172.20.*", "172.21.*", "172.22.*", "172.23.*", "172.24.*", "172.25.*",
-	"172.26.*", "172.27.*", "172.28.*", "172.29.*", "172.30.*", "172.31.*",
-	"192.168.*", "<local>",
-}, ";")
+// SetSystemProxy points the WinINet (IE / Edge / Chrome) proxy at addr
+// ("host:port"). keep is the file the proxy the user had before is written
+// to (see proxykeep.go); "" keeps nothing.
+func SetSystemProxy(addr, keep string) error { return setProxy(winINet{}, addr, keep) }
 
-// SetSystemProxy points the WinINet (IE / Edge / Chrome) proxy at addr ("host:port").
-func SetSystemProxy(addr string) error {
-	// Dial-up (PPPoE) and VPN connections each have proxy settings of their
-	// own, which replace the LAN ones while such a connection is up. The LAN
-	// connection goes last, see resyncDefault.
+// ClearSystemProxy takes the system proxy away again, but only if it still
+// points to addr, so a proxy configured by another program is left alone.
+// What keep holds is put back (the user's own proxy and exceptions); without
+// it the proxy is switched off and its address removed.
+func ClearSystemProxy(addr, keep string) error { return clearProxy(winINet{}, addr, keep) }
+
+// winINet is the proxy settings of Windows (proxyConns).
+type winINet struct{}
+
+func (winINet) entries() []string {
+	var out []string
 	for _, conn := range rasConnections() {
-		setConnProxy(conn, true, addr, defaultBypass)
+		out = append(out, windows.UTF16PtrToString(conn))
 	}
-	if err := setConnProxy(nil, true, addr, defaultBypass); err != nil {
-		// WinINet refused: write the legacy values ourselves.
-		k, _, err := registry.CreateKey(registry.CURRENT_USER, internetSettings, registry.SET_VALUE)
-		if err != nil {
-			return err
-		}
-		defer k.Close()
-		if err := k.SetStringValue("ProxyServer", addr); err != nil {
-			return err
-		}
-		if err := k.SetStringValue("ProxyOverride", defaultBypass); err != nil {
-			return err
-		}
-		if err := k.SetDWordValue("ProxyEnable", 1); err != nil {
-			return err
-		}
-	}
-	notifyProxyChanged()
-	return nil
+	return out
 }
 
-// ClearSystemProxy disables the system proxy, but only if it still points to
-// addr, so a proxy configured by another program is left alone.
-//
-// The address is removed as well, not just switched off: programs that read
-// the settings on their own (download managers such as IDM) otherwise keep
-// using the stale "ProxyServer" and fail on a port nobody listens on.
-func ClearSystemProxy(addr string) error {
-	rasChanged := false
-	for _, conn := range rasConnections() {
-		if addr == "" || connServer(conn) == addr {
-			rasChanged = setConnProxy(conn, false, "", "") == nil || rasChanged
-		}
+// connName is a connection as WinINet names it: nil for the LAN connection.
+// (An entry's name that cannot be passed on must not end up as nil: that
+// would write the LAN connection.)
+func connName(name string) (*uint16, bool) {
+	if name == "" {
+		return nil, true
 	}
-	defer notifyProxyChanged()
-	if addr != "" && connServer(nil) != addr {
-		// someone else's proxy: keep it, but see resyncDefault
-		if rasChanged {
-			resyncDefault()
-		}
-		return nil
+	p, err := windows.UTF16PtrFromString(name)
+	return p, err == nil
+}
+
+func (winINet) get(name string) ConnProxy {
+	conn, ok := connName(name)
+	if !ok {
+		return ConnProxy{Name: name, Flags: proxyTypeDirect}
 	}
-	k, err := registry.OpenKey(registry.CURRENT_USER, internetSettings, registry.QUERY_VALUE|registry.SET_VALUE)
+	return ConnProxy{Name: name, Flags: connFlags(conn), Server: connString(conn, perConnProxyServer), Bypass: connString(conn, perConnProxyBypass)}
+}
+
+func (winINet) set(p ConnProxy) error {
+	conn, ok := connName(p.Name)
+	if !ok {
+		return errors.New("connection name: " + p.Name)
+	}
+	err := procSetOption.Find()
+	if err == nil {
+		err = setConnOptions(conn, p.Flags, p.Server, p.Bypass)
+	}
+	if err == nil || p.Name != "" {
+		return err
+	}
+	// WinINet refused: write the legacy values ourselves.
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, internetSettings, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}
 	defer k.Close()
-	if err := setConnProxy(nil, false, "", ""); err != nil {
-		if err := k.SetDWordValue("ProxyEnable", 0); err != nil {
+	for name, value := range map[string]string{"ProxyServer": p.Server, "ProxyOverride": p.Bypass} {
+		if value != "" {
+			err = k.SetStringValue(name, value)
+		} else if err = k.DeleteValue(name); err == registry.ErrNotExist {
+			err = nil
+		}
+		if err != nil {
 			return err
 		}
-		for _, name := range []string{"ProxyServer", "ProxyOverride"} {
-			if err := k.DeleteValue(name); err != nil && err != registry.ErrNotExist {
-				return err
-			}
-		}
 	}
-	return nil
+	enable := uint32(0)
+	if p.Flags&proxyTypeProxy != 0 {
+		enable = 1
+	}
+	return k.SetDWordValue("ProxyEnable", enable)
 }
+
+func (winINet) notify() { notifyProxyChanged() }
 
 const (
 	optionRefresh         = 37
@@ -104,9 +106,6 @@ const (
 	perConnProxyServer = 2
 	perConnProxyBypass = 3
 	perConnFlagsUI     = 10
-
-	proxyTypeDirect = 1
-	proxyTypeProxy  = 2
 )
 
 var (

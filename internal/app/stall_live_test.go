@@ -82,15 +82,61 @@ func (h *holdable) drop() {
 	h.mu.Unlock()
 }
 
+// liveCore is the core the live tests run: the one that was built here, or
+// the one NEXTBOX_CORE names (a worktree has none of its own).
+func liveCore(t *testing.T) string {
+	bin := os.Getenv("NEXTBOX_CORE")
+	if bin == "" {
+		bin, _ = filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", "NextBoxCore.exe"))
+	}
+	if _, err := os.Stat(bin); err != nil {
+		t.Skip("the core is not built: " + bin)
+	}
+	return bin
+}
+
+// startLive connects an App on base with a quick stall monitor of its own.
+// The monitor reads what this sets for the test (stallOwnPort, stallTuning,
+// stall.DirectURLs) until its last tick and its last check: at the end of the
+// test it is stopped and waited for before they are put back.
+func startLive(t *testing.T, base string, st *store.Store, directURL string) (*App, context.Context) {
+	t.Helper()
+	old, oldURLs := stallTuning, stall.DirectURLs
+	// (the traffic of these tests goes in through the probe's port: see stallOwnPort)
+	stallOwnPort = false
+	stallTuning = stall.Defaults()
+	stallTuning.Grace, stallTuning.SampleEvery, stallTuning.PendingAge = 2*time.Second, 2*time.Second, 3*time.Second
+	stallTuning.ProbeEvery, stallTuning.Tail, stallTuning.TailEvery = 2*time.Second, 4*time.Second, 2*time.Second
+	stall.DirectURLs = []string{directURL}
+	ctx, cancel := context.WithCancel(context.Background())
+	a := &App{ctx: ctx, baseDir: base, store: st, logs: newLogBuffer(500)}
+	a.newStallMonitor(st.Settings())
+	ran := make(chan struct{})
+	go func() {
+		a.stall.Run(ctx)
+		close(ran)
+	}()
+	a.logs.sink = a.stall.Log
+	t.Cleanup(func() {
+		a.Disconnect()
+		cancel()
+		<-ran
+		a.stall.Wait()
+		stallOwnPort = true
+		stallTuning, stall.DirectURLs = old, oldURLs
+	})
+	if err := a.Connect(); err != nil {
+		t.Fatal(err)
+	}
+	return a, ctx
+}
+
 // TestStallLive runs the monitor against real cores: a node (a core that
 // takes SOCKS) behind a forwarder the test can silence, the App connected to
 // it. Silencing the forwarder must be found as a stall of the node; letting
 // it pass again ends the stall, and the record tells what happened.
 func TestStallLive(t *testing.T) {
-	bin, _ := filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", "NextBoxCore.exe"))
-	if _, err := os.Stat(bin); err != nil {
-		t.Skip("the core is not built: " + bin)
-	}
+	bin := liveCore(t)
 	if testing.Short() {
 		t.Skip("takes about a minute")
 	}
@@ -166,25 +212,7 @@ func TestStallLive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	old, oldURLs := stallTuning, stall.DirectURLs
-	// (the traffic of this test goes in through the probe's port: see stallOwnPort)
-	stallOwnPort = false
-	defer func() { stallOwnPort = true }()
-	stallTuning = stall.Defaults()
-	stallTuning.Grace, stallTuning.SampleEvery, stallTuning.PendingAge = 2*time.Second, 2*time.Second, 3*time.Second
-	stallTuning.ProbeEvery, stallTuning.Tail, stallTuning.TailEvery = 2*time.Second, 4*time.Second, 2*time.Second
-	stall.DirectURLs = []string{target.URL}
-	defer func() { stallTuning, stall.DirectURLs = old, oldURLs }()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a := &App{ctx: ctx, baseDir: base, store: st, logs: newLogBuffer(500)}
-	a.startStallMonitor(st.Settings())
-	a.logs.sink = a.stall.Log
-	if err := a.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	defer a.Disconnect()
+	a, ctx := startLive(t, base, st, target.URL)
 	a.mu.Lock()
 	probe, debugAddr := a.probe, a.debugAddr
 	a.mu.Unlock()
@@ -193,7 +221,7 @@ func TestStallLive(t *testing.T) {
 	}
 
 	// what the core's tasks are doing can be read
-	snap, err := stallEnv{a}.Snapshot(ctx)
+	snap, err := stallEnv{a: a}.Snapshot(ctx)
 	if err != nil || !strings.Contains(snap, "goroutine ") {
 		t.Fatalf("the core's tasks: %v\n%.200s", err, snap)
 	}

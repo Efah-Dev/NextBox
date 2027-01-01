@@ -106,7 +106,7 @@ Rectangle {
                     }
                     NextboxIcon { visible: Session.routeMode === "rule"; name: "chevron"; size: 11; color: hint.color; anchors.verticalCenter: parent.verticalCenter }
                     HoverHandler { id: hintHover }
-                    TapHandler { enabled: Session.routeMode === "rule"; onTapped: { Session.settingsSection = "route"; root.openPage("settings") } }
+                    TapHandler { enabled: Session.routeMode === "rule"; onTapped: root.openPage("route") }
                 }
             }
         }
@@ -115,7 +115,7 @@ Rectangle {
             id: quickSection
             width: parent.width
             // (3.1.1) six rows since 系统代理 came: in a window too low for them above the
-            // connect button, 记录日志到文件 gives way (it stays in 设置 → 日志与诊断)
+            // connect button, 记录日志到文件 gives way (it stays in 设置 → 日志)
             readonly property bool roomy: col.y + y + quickCard.y + 6 * 36 + 2 + 12 <= launch.y
             SectionTitle { text: I18n.t("快捷设置") }
             Rectangle {
@@ -130,6 +130,7 @@ Rectangle {
                 x: 1; y: 1
                 width: parent.width - 2
                 Repeater {
+                    id: quickRep
                     model: [
                         { key: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
                         // (3.1.1) the switch of 设置 → 端口与系统代理, here as well
@@ -145,16 +146,27 @@ Rectangle {
                         required property int index
                         readonly property bool on: modelData.key === "systemProxy" ? Session.systemProxy : !!Session.quick[modelData.key]
                         function set(v) { if (modelData.key === "systemProxy") Session.setSystemProxy(v); else Session.setQuick(modelData.key, v) }
+                        // With the TUN on, the system proxy is not used: its row is dimmed and says so.
+                        // What was chosen stays as it is, and shows again as usual when the TUN is off.
+                        readonly property bool idle: modelData.key === "systemProxy" && !!Session.quick.tun
+                        readonly property Item toggle: sw
                         width: parent.width
                         height: 36
                         HoverHandler { id: rowHover }
                         Rectangle { visible: row.index > 0; x: 12; width: parent.width - 24; height: 1; color: Theme.line }
-                        TapHandler { onTapped: row.set(!row.on) }
-                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: rowHover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                        NextboxIcon { id: rowIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.icon; size: 16; color: Theme.text2 }
-                        NextboxText {
+                        TapHandler { enabled: !row.idle; onTapped: row.set(!row.on) }
+                        Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: rowHover.hovered && !row.idle ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                        NextboxIcon { id: rowIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.icon; size: 16; color: Theme.text2; opacity: row.idle ? 0.5 : 1; Behavior on opacity { NumberAnimation { duration: Motion.fast } } }
+                        // (the hint under the name: beside it there is no room for both)
+                        Column {
                             anchors { left: rowIcon.right; leftMargin: 8; right: sw.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                            text: row.modelData.label
+                            NextboxText {
+                                width: parent.width
+                                text: row.modelData.label
+                                opacity: row.idle ? 0.5 : 1
+                                Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+                            }
+                            NextboxText { visible: row.idle; width: parent.width; text: I18n.t("TUN 模式下不用"); color: Theme.text3; font.pixelSize: 10 }
                         }
                         // the TUN cannot start without the service or administrator rights: said here, with the way out
                         NextboxIcon {
@@ -170,7 +182,9 @@ Rectangle {
                             id: sw
                             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
                             checked: row.on
+                            enabled: !row.idle
                             Accessible.name: row.modelData.label
+                            Accessible.description: row.idle ? I18n.t("TUN 模式下不用") : ""
                             onToggled: on => row.set(on)
                         }
                     }
@@ -178,6 +192,15 @@ Rectangle {
             }
             }
         }
+    }
+
+    // for the probes: where in the window the switch of a quick setting is, and whether it is on
+    function probeSwitch(key) {
+        for (var i = 0; i < quickRep.count; i++) {
+            var r = quickRep.itemAt(i)
+            if (r && r.modelData.key === key) { var p = r.toggle.mapToItem(null, r.toggle.width / 2, r.toggle.height / 2); return { x: p.x, y: p.y, on: r.toggle.checked } }
+        }
+        return null
     }
 
     // the connect button
@@ -291,7 +314,7 @@ Rectangle {
                 anchors.right: parent.right
                 spacing: 6
                 NextboxButton { kind: "ghost"; small: true; text: I18n.t("知道了"); onClicked: Session.ruleTip = false }
-                NextboxButton { kind: "primary"; small: true; text: I18n.t("添加规则"); onClicked: { Session.ruleTip = false; Session.settingsSection = "route"; root.openPage("settings") } }
+                NextboxButton { kind: "primary"; small: true; text: I18n.t("添加规则"); onClicked: { Session.ruleTip = false; root.openPage("route") } }
             }
         }
     }

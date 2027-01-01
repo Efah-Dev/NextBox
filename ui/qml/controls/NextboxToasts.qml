@@ -46,7 +46,13 @@ Item {
         // "what failed：why" in one text
         if (o.kind === "error") {
             var i = o.title.indexOf("：")
-            if (i > 0 && i <= 24 && i < o.title.length - 1) { o.detail = o.title.slice(i + 1).trim(); o.title = o.title.slice(0, i) }
+            // (3.1.1) "what failed。which one：why" (an import that found nothing usable): the first
+            // sentence is what failed, and the rest, however long the name in it, is read under it
+            // (a long text only: a short one of two sentences stays as it was)
+            var dot = o.title.indexOf("。"), stop = 1
+            if (dot < 0) { dot = o.title.indexOf(". "); stop = 2 }
+            if (o.title.length > 48 && dot > 0 && dot <= 40 && dot + stop < o.title.length && (i < 0 || dot < i)) { o.detail = o.title.slice(dot + stop).trim(); o.title = o.title.slice(0, dot) }
+            else if (i > 0 && i <= 24 && i < o.title.length - 1) { o.detail = o.title.slice(i + 1).trim(); o.title = o.title.slice(0, i) }
         }
         push(o)
     }
@@ -160,7 +166,8 @@ Item {
                     text: toast.title
                     font.weight: Font.Bold
                     wrapMode: Text.Wrap
-                    maximumLineCount: 3
+                    // (3.1.1: an import that found nothing says which node and why; that is read whole)
+                    maximumLineCount: 6
                     elide: Text.ElideRight
                 }
                 NextboxText {
@@ -171,7 +178,7 @@ Item {
                     color: Theme.text2
                     font.pixelSize: Theme.fsSmall
                     wrapMode: Text.Wrap
-                    maximumLineCount: 4
+                    maximumLineCount: 10
                     elide: Text.ElideRight
                 }
                 Item { visible: actions.visible; width: 1; height: 7 }

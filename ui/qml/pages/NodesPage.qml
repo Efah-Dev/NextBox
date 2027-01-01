@@ -61,6 +61,8 @@ Item {
                 Qt.callLater(function () { many[104] = Object.assign({}, many[104], { latency: 999 }); nodes.setProfiles(many, 2) })
             })
         }
+        // the menu of a group in the side list (a right click on it)
+        else if (what === "groupmenu") { groupMenu.target = root.shownGroups ? root.shownGroups[0] : (AppInfo.mock ? sampleGroups[0] : Session.groups[0]); groupMenu.openAt(root, 120, 130) }
         else if (what === "grid") Session.patch({ nodeView: "grid" })
         else if (what === "list") Session.patch({ nodeView: "list" })
         else if (what === "menu") moreMenu.openAt(root, 820, 70)
@@ -68,6 +70,41 @@ Item {
         else if (what === "add") addMenu.openAt(root, 560, 70)
         else if (what === "sort") sortMenu.openAt(root, 760, 70)
         else if (what === "picking") { root.picking = true; nodes.toggleChecked(1); nodes.toggleChecked(3) }
+        // (3.1.1) clicks and keys handed to the window as Windows would hand them (AppInfo.probeClick /
+        // probeKey), each saying what it left: Ctrl + clicks and a Shift + click; a click and a Shift +
+        // click; Ctrl+A; Esc. grid:<act>: the same on the cards.
+        else if (what.indexOf("grid:") === 0) { Session.patch({ nodeView: "grid" }); probeSteps([() => {}, () => {}, () => probe(what.slice(5))]) }
+        else if (what === "ctrlclick") probeSteps([() => probeRow(1, Qt.ControlModifier), () => probeSay("Ctrl+click row 1"), () => probeRow(3, Qt.ControlModifier), () => probeSay("Ctrl+click row 3"), () => probeRow(6, Qt.ShiftModifier), () => probeSay("Shift+click row 6"), () => probeRow(1, Qt.ControlModifier), () => probeSay("Ctrl+click row 1 again")])
+        else if (what === "shiftclick") probeSteps([() => probeRow(2, 0), () => probeSay("click row 2"), () => probeRow(5, Qt.ShiftModifier), () => probeSay("Shift+click row 5")])
+        else if (what === "ctrla") probeSteps([() => probeRow(1, Qt.ControlModifier), () => probeSay("Ctrl+click row 1"), () => AppInfo.probeKey(Qt.Key_A, Qt.ControlModifier), () => probeSay("Ctrl+A")])
+        else if (what === "ctrla-idle") probeSteps([() => AppInfo.probeKey(Qt.Key_A, Qt.ControlModifier), () => probeSay("Ctrl+A with nothing being chosen")])
+        else if (what === "pickesc") probeSteps([() => probeRow(1, Qt.ControlModifier), () => probeRow(2, Qt.ControlModifier), () => probeSay("two rows"), () => AppInfo.probeKey(Qt.Key_Escape, 0), () => probeSay("Esc")])
+        // (3.1.1) a subscription read in part: the line under its heading and the mark in the side list;
+        // partial-retry: its 重试 clicked; partial-edit: the dialog of its links, one of them read in part
+        else if (what === "partial" || what === "partial-retry" || what === "partial-edit") {
+            var part = { id: 1, name: "示例订阅", url: "https://example.com/sub", moreUrls: ["https://example.org/sub2", "https://example.net/sub3"], partial: { sources: 5, failed: 2 },
+                         linkState: [{ nodes: 38 }, { nodes: 12, partial: { sources: 5, failed: 2 } }, { error: "HTTP 502" }] }
+            sampleGroups = [Object.assign({}, sampleGroups[0], { partial: part.partial })].concat(sampleGroups.slice(1))
+            Session.groupList = [part]; Session.currentGroupId = 1
+            if (what === "partial-edit") subSettings.edit(part)
+            if (what === "partial-retry") probeSteps([() => {}, () => {}, () => { var p = partRetry.mapToItem(null, partRetry.width / 2, partRetry.height / 2); AppInfo.probeClick(p.x, p.y, 0, 0) }, () => console.log("probe nodes: the retry button clicked")])
+        }
+        // the 出口 IP column with 只查 IPv6: an IPv6 exit; none found by a node that works (无 IPv6), by one whose test failed and
+        // by one never tested (查不到); an exit that was found while another kind was asked for (not shown)
+        else if (what === "exit6") {
+            Session.patch({ exitFamily: "6" })
+            extraCols = extras.slice()
+            nodes.setProfiles([
+                { id: 1, name: "Tokyo 01", type: "vless", flag: "JP", latency: 88, latencyKind: "url", outbound: { server: "node1.example.net", server_port: 443 }, exitIp: "2001:db8:12::7334", exitCountry: "JP", exitFamily: "6" },
+                { id: 2, name: "Singapore 02", type: "shadowsocks", flag: "SG", latency: 31, latencyKind: "url", outbound: { server: "node2.example.net", server_port: 8443 }, exitError: "no address", exitFamily: "6" },
+                { id: 3, name: "Seoul 01", type: "vmess", flag: "KR", latency: -1, latencyKind: "url", outbound: { server: "node3.example.net", server_port: 443 }, exitError: "timeout", exitFamily: "6" },
+                { id: 4, name: "Frankfurt 01", type: "trojan", flag: "DE", latency: 0, outbound: { server: "node4.example.net", server_port: 443 }, exitError: "timeout", exitFamily: "6" },
+                { id: 5, name: "Los Angeles 01", type: "hysteria2", flag: "US", latency: 150, latencyKind: "url", outbound: { server: "node5.example.net", server_port: 8443 }, exitIp: "198.51.100.77", exitCountry: "US", exitFamily: "" },
+                { id: 6, name: "Hong Kong 01", type: "tuic", flag: "HK", latency: 62, latencyKind: "url", outbound: { server: "node6.example.net", server_port: 443 }, country: "HK", countrySource: "exit", countryIp: "203.0.113.9" }], 1)
+            console.log("probe nodes: IPv6 only, the model asks for \"" + nodes.exitFamily + "\"")
+        }
+        // 复制订阅链接 of a subscription with three links
+        else if (what === "sublinks") { copySubLinks({ id: 1, name: "示例订阅", url: "https://example.com/sub?a=1", moreUrls: ["https://example.org/sub2", "https://example.net/sub3"] }); console.log("probe nodes: the links copied -> " + JSON.stringify(AppInfo.clipboardText())) }
         else if (what === "nodemenu") { nodeMenu.id = 2; nodeMenu.name = "Hong Kong 01"; nodeMenu.host = "node2.example.net"; nodeMenu.openAt(root, 520, 200) }
         else if (what === "task") { Session.testKind = "url"; Session.testTotal = 1000; Session.testDone = 372; Session.testNames = ({ 5: "Taipei 01" }); Session.testCurrent = 5; Session.testActive = 16; Session.testGroup = ""; Session.testing = true; nodes.setBusy(5, 1); nodes.setBusy(6, 3); nodes.setBusy(7, 3) }
         else if (what === "newnode") nodeEditor.create()
@@ -92,6 +129,15 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         else if (what === "confirm") confirm.ask(I18n.t("删除节点「Tokyo 01」？"), I18n.t("删除后无法恢复。"), I18n.t("删除"), function () {})
     }
 
+    Timer { id: stepper; property var steps: []; interval: 180; repeat: true; onTriggered: { if (!steps.length) { stop(); return } steps.shift()() } }
+    function probeSteps(l) { stepper.steps = l; stepper.start() }
+    function probeRow(i, mods) {
+        var it = root.grid ? cards.itemAtIndex(i) : list.itemAtIndex(i)
+        if (!it) { console.log("probe nodes: no row " + i); return }
+        var p = it.mapToItem(null, root.grid ? it.width / 2 : 260, it.height / 2)
+        AppInfo.probeClick(p.x, p.y, mods, 0)
+    }
+    function probeSay(what) { console.log("probe nodes: " + what + " -> ticked " + nodes.checkedCount + " of " + nodes.count + " " + JSON.stringify(nodes.checkedIds().slice(0, 12)) + ", picking " + picking + ", in use row " + nodes.selected) }
     // (the groups of the sample interface)
     property var sampleGroups: [{ id: 1, name: I18n.t("示例订阅"), url: "x", updatedAt: 0 }, { id: 2, name: I18n.t("手动添加"), url: "" }]
     readonly property bool grid: Session.settings.nodeView === "grid"
@@ -234,6 +280,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
 
     NodeModel {
         id: nodes
+        // (an exit found for another kind of address than the one asked for now is not shown)
+        exitFamily: Session.settings.exitFamily || ""
         Component.onCompleted: { if (AppInfo.mock) fill(1000); else { root.reload(); Session.loadSpeeds() } }
     }
     Connections {
@@ -378,6 +426,15 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         NextboxTip { visible: failedHover.hovered && failed.visible; text: I18n.t("上次更新失败：") + failed.why }
                     }
                     NextboxBadge {
+                        id: partBadge
+                        visible: !!group.modelData.partial && !failed.visible
+                        tone: "mid"
+                        text: I18n.t("不完整")
+                        Accessible.name: root.partialText(group.modelData.partial)
+                        HoverHandler { id: partHover }
+                        NextboxTip { visible: partHover.hovered && partBadge.visible; text: root.partialText(group.modelData.partial) }
+                    }
+                    NextboxBadge {
                         visible: !!group.modelData.skipped
                         tone: "mid"
                         text: group.modelData.skipped ? I18n.tf("{0} 个未导入", group.modelData.skipped.count) : ""
@@ -459,13 +516,19 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         }
     }
 
+    // 复制订阅链接: every link of the subscription, one to a line
+    function copySubLinks(g) {
+        var links = [g.url].concat(g.moreUrls || []).filter(u => !!u)
+        AppInfo.setClipboardText(links.join("\n"))
+        Session.notice(links.length > 1 ? I18n.tf("已复制 {0} 个链接", links.length) : I18n.t("已复制"), "success")
+    }
     NextboxMenu {
         id: groupMenu
         property var target: null
         readonly property bool sub: !!(target && target.url)
         items: (sub ? [{ label: I18n.t("更新订阅"), icon: "refresh", run: () => root.updateGroup(groupMenu.target) }] : []).concat([
             { label: sub ? I18n.t("编辑订阅") : I18n.t("编辑分组"), icon: "edit", disabled: !target, run: () => root.editGroup(groupMenu.target) }
-        ]).concat(sub ? [{ label: I18n.t("复制订阅链接"), icon: "link", run: () => { AppInfo.setClipboardText(groupMenu.target.url); Session.notice(I18n.t("已复制"), "success") } }] : []).concat(sub && target.excluded && target.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", target.excluded.length), icon: "download", run: () => root.restoreExcluded(groupMenu.target) }] : []).concat([
+        ]).concat(sub ? [{ label: I18n.t("复制订阅链接"), icon: "link", run: () => root.copySubLinks(groupMenu.target) }] : []).concat(sub && target.excluded && target.excluded.length ? [{ label: I18n.tf("恢复已排除的节点（{0}）", target.excluded.length), icon: "download", run: () => root.restoreExcluded(groupMenu.target) }] : []).concat([
             { label: I18n.t("上移"), icon: "up", run: () => root.moveGroup(groupMenu.target, -1) },
             { label: I18n.t("下移"), icon: "down", run: () => root.moveGroup(groupMenu.target, 1) },
             { separator: true },
@@ -672,9 +735,14 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     }
     function updateGroup(g) {
         Session.notice(I18n.t("正在更新订阅「") + Session.groupName(g) + "」…", "info")
-        // (not a tick when one of its links could not be read: its row says so)
-        Session.tracked(Api.updateSubscription(g.id)).then(m => Session.notice(m, (Session.groupList.find(x => x.id === g.id) || {}).updateError ? "info" : "success"), Session.fail)
+        // (the sample interface has no core to ask: it says what it would have asked)
+        if (AppInfo.mock) { console.log("probe nodes: update of subscription " + g.id + " asked for"); return }
+        // (not a tick when one of its links could not be read, or was read in part: its row says so)
+        Session.tracked(Api.updateSubscription(g.id)).then(m => { var now = Session.groupList.find(x => x.id === g.id) || {}; Session.notice(m, now.updateError || now.partial ? "info" : "success") }, Session.fail)
     }
+    // (3.1.1) a subscription of which the last update got only a part ({ sources, failed }): its
+    // other nodes are the ones it had before
+    function partialText(p) { return p ? I18n.tf("只读到一部分：{0} 个来源里有 {1} 个没下载到，它原来的节点先留着", p.sources, p.failed) : "" }
 
     // (the nodes and the policy groups give way to each other: the one goes, then the other comes)
     NextboxReveal {
@@ -858,7 +926,21 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         askDelete(ids, I18n.t("删除节点"), I18n.tf("要删除选中的 {0} 个节点吗？", ids.length), () => { root.stopPicking(); return Api.deleteProfiles(ids) })
     }
     function startPicking() { picking = true }
+    // A click on a row or a card with Ctrl or Shift held, or while nodes are being chosen:
+    // it ticks (true), and does not choose the node. Ctrl: this one, ticked or not, and
+    // choosing begins; Shift: the rows from the one ticked or clicked last up to this one.
+    // (mods are the handler's, rowTap.point.modifiers. The point onTapped hands over
+    // carries no keys: read there, Ctrl and Shift never did anything.)
+    function pickClick(index, mods) {
+        if (mods & Qt.ShiftModifier) { picking = true; nodes.checkRange(index); return true }
+        if (mods & Qt.ControlModifier) { picking = true; nodes.toggleChecked(index); return true }
+        if (!picked) return false
+        nodes.toggleChecked(index)
+        return true
+    }
     Shortcut { sequence: "Esc"; enabled: root.visible && root.picked && root.view === "nodes"; onActivated: root.stopPicking() }
+    // every row shown, while nodes are being chosen (a text field keeps the key for its own text)
+    Shortcut { sequences: [StandardKey.SelectAll]; enabled: root.visible && root.picked && root.view === "nodes"; onActivated: nodes.checkAll() }
 
     NextboxMenu {
         id: addMenu
@@ -1297,6 +1379,38 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                     }
                 }
             }
+            // (3.1.1) the open subscription was read in part: said under its heading, with the way to try again
+            NextboxReveal {
+                id: partLine
+                readonly property var part: !root.picked && root.group && root.group.url && root.group.partial ? root.group.partial : null
+                // (what it said, while it closes)
+                property string said: ""
+                onPartChanged: if (part) said = root.partialText(part)
+                Component.onCompleted: if (part) said = root.partialText(part)
+                shown: !!part
+                width: parent.width
+                pad: 8
+                // (two lines where one is not enough: a narrow window, a wordier language)
+                contentHeight: Math.max(38, partText.implicitHeight + 16)
+                Rectangle {
+                    width: parent.width; height: partLine.contentHeight
+                    radius: Theme.radiusSm + 2
+                    color: Theme.mix(Theme.mid, Theme.cardSolid, 0.12)
+                    border.width: 1
+                    border.color: Theme.mix(Theme.mid, Theme.cardSolid, 0.45)
+                    NextboxIcon { id: partIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: "warn"; size: 15; color: Theme.mid }
+                    NextboxText {
+                        id: partText
+                        anchors { left: partIcon.right; leftMargin: 8; right: partRetry.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        text: partLine.said
+                        font.pixelSize: Theme.fsSmall
+                        wrapMode: Text.Wrap; maximumLineCount: 2; lineHeight: 1.2
+                        HoverHandler { id: partTextHover }
+                        NextboxTip { visible: partTextHover.hovered && partText.truncated; text: partLine.said }
+                    }
+                    NextboxButton { id: partRetry; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } small: true; icon: "refresh"; text: I18n.t("重试"); onClicked: if (root.group) root.updateGroup(root.group) }
+                }
+            }
             NextboxTaskStrip {
                 pad: 8
                 shown: Session.testing
@@ -1520,12 +1634,9 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 TapHandler {
                     id: rowTap
                     // Ctrl ticks a row, Shift the rows up to it; while rows are being chosen, a plain click ticks too
-                    onTapped: (ev) => {
+                    onTapped: {
                         if (root.justLifted) { root.justLifted = false; return }
-                        if (ev.modifiers & Qt.ShiftModifier) nodes.checkRange(row.index)
-                        else if ((ev.modifiers & Qt.ControlModifier) || root.picked) nodes.toggleChecked(row.index)
-                        else if (AppInfo.mock) nodes.selected = row.index
-                        else root.selectRow(row.nodeId, row.special, row.name)
+                        if (!root.pickClick(row.index, rowTap.point.modifiers)) { nodes.setAnchor(row.index); if (AppInfo.mock) nodes.selected = row.index; else root.selectRow(row.nodeId, row.special, row.name) }
                     }
                     onDoubleTapped: if (!AppInfo.mock) root.selectAndConnect(row.nodeId, row.special, row.name)
                 }
@@ -1688,9 +1799,14 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                             anchors.verticalCenter: parent.verticalCenter
                             width: Math.max(20, parent.width - (exitFlag.visible ? exitFlag.width + 6 : 0))
                             elide: Text.ElideMiddle
-                            // (looked up and nothing found: with only IPv6 asked for that is the usual answer of a node without one)
-                            text: row.busy === 5 ? I18n.t("查询中") : row.exit !== "" ? row.exit : row.exitNote !== "" ? (Session.settings.exitFamily === "6" ? I18n.t("无 IPv6") : I18n.t("查不到")) : "—"
-                            color: row.exit !== "" && row.busy !== 5 ? Theme.text2 : Theme.text3
+                            // Looked up and nothing found. With only IPv6 asked for, that is the usual answer
+                            // of a node without one — when the node itself works (its latency test went
+                            // through); of a node that does not answer at all nothing is known, as in the
+                            // other cases, and that is said in amber.
+                            readonly property bool none: row.exitNote !== "" && Session.settings.exitFamily === "6" && row.latency > 0
+                            readonly property bool failed: row.busy !== 5 && row.exit === "" && row.exitNote !== "" && !none
+                            text: row.busy === 5 ? I18n.t("查询中") : row.exit !== "" ? row.exit : row.exitNote !== "" ? (none ? I18n.t("无 IPv6") : I18n.t("查不到")) : "—"
+                            color: row.exit !== "" && row.busy !== 5 ? Theme.text2 : failed ? Theme.mid : Theme.text3
                             font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall
                             HoverHandler { onHoveredChanged: listTip.rest(rowExit, hovered) }
                         }
@@ -1829,12 +1945,10 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 opacity: lifted ? 0 : 1
                 HoverHandler { id: cellHover }
                 TapHandler {
-                    onTapped: (ev) => {
+                    id: cellTap
+                    onTapped: {
                         if (root.justLifted) { root.justLifted = false; return }
-                        if (ev.modifiers & Qt.ShiftModifier) nodes.checkRange(cell.index)
-                        else if ((ev.modifiers & Qt.ControlModifier) || root.picked) nodes.toggleChecked(cell.index)
-                        else if (AppInfo.mock) nodes.selected = cell.index
-                        else root.selectRow(cell.nodeId, cell.special, cell.name)
+                        if (!root.pickClick(cell.index, cellTap.point.modifiers)) { nodes.setAnchor(cell.index); if (AppInfo.mock) nodes.selected = cell.index; else root.selectRow(cell.nodeId, cell.special, cell.name) }
                     }
                     onDoubleTapped: if (!AppInfo.mock) root.selectAndConnect(cell.nodeId, cell.special, cell.name)
                 }

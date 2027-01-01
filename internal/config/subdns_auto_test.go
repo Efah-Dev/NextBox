@@ -60,7 +60,7 @@ proxy-groups:
 			resolver[ob["server"].(string)] = r
 		}
 	}
-	if resolver["a.node.example"] != TagNodeHosts || resolver["b.node.example"] != subResolverTag(7) {
+	if resolver["a.node.example"] != subHostsTag(7) || resolver["b.node.example"] != subResolverTag(7) {
 		t.Fatalf("resolvers: %v", resolver)
 	}
 	text, _ := json.Marshal(cfg["dns"])

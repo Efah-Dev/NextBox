@@ -1,7 +1,7 @@
 {
   "version": "2026-12-23",
   "bundled": [
-    "geosite-cn", "geosite-geolocation-!cn", "geoip-cn"
+    "geosite-cn", "geosite-geolocation-!cn", "geoip-cn", "geosite-category-ads-all"
   ],
   "common": [
     "geolocation-!cn", "cn", "category-ads-all", "openai", "anthropic", "google-gemini", "category-ai-!cn",

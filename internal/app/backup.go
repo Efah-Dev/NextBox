@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strings"
 
+	"nextbox/internal/backups"
+	"nextbox/internal/config"
 	"nextbox/internal/i18n"
 	"nextbox/internal/store"
 	"nextbox/internal/vault"
@@ -54,7 +56,7 @@ var appearanceSettings = []string{
 // when a backup comes from another system.
 var portableSettings = []string{
 	"remoteDns", "remoteDnsBackup", "directDns", "dnsOverrides", "fakeOverSubDns", "enableIpv6", "sniff",
-	"stallMonitorOff", "stallQuiet",
+	"stallMonitorOff", "stallQuiet", "stallNoRecover",
 	"testUrl", "testTimeout", "testConcurrency", "testMode",
 	"subUserAgent", "subUpdateByProxy", "subFetch", "subAutoUpdate", "subUpdateHours", "keepDuplicates",
 	"countrySource", "autoCheckUpdate", "updateMode", "sortAfterTest",
@@ -239,28 +241,68 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	if encrypted && o.Password == "" {
 		return "", errors.New(i18n.T("请输入备份密码"))
 	}
+	takeNodes := o.Nodes && len(doc.Profiles) > 0
+	takeSettings := (o.Rules || o.Appearance || o.Settings) && len(doc.Settings) > 0
+	if !takeNodes && !takeSettings {
+		return "", errors.New(i18n.T("备份里没有选中的内容"))
+	}
+	// Everything that can be wrong with the backup is found before anything
+	// of it is taken (3.1.1). Before, the node list went in first: a backup
+	// whose settings could not be read answered "the settings are damaged"
+	// with the list already replaced by the backup's, and the rules here
+	// pointing at nodes that were gone.
+	var sum store.DataSummary
+	if takeNodes {
+		if sum, err = store.SummarizeData(doc.Profiles); err != nil {
+			return "", unchanged(errors.New(i18n.T("备份里的节点数据已损坏")))
+		}
+	}
+	// The settings are read here and saved much further down, whole: nothing
+	// else may save settings in between (it would be undone), so the lock of
+	// the settings is held from the reading to the saving.
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
+	var keys []string
+	var next store.Settings
+	if takeSettings {
+		cur := a.store.Settings()
+		keys = importKeys(doc, o)
+		if next, err = mergeSettings(cur, doc.Settings, keys, o.Rules); err != nil {
+			return "", unchanged(err)
+		}
+		if next.RemoteDNSBackup != cur.RemoteDNSBackup {
+			if err := config.CheckBackupDNS(next.RemoteDNSBackup); err != nil {
+				return "", unchanged(err)
+			}
+		}
+	}
+	// And what is here is kept until all of it is in: a step that fails
+	// after the first (a file that cannot be written) puts it back.
+	snap, err := a.store.Snapshot()
+	if err != nil {
+		return "", unchanged(err)
+	}
+	undo := func(err error) (string, error) {
+		if rerr := a.store.Restore(snap); rerr != nil {
+			a.log(rerr.Error())
+		}
+		a.emitState()
+		a.emitProfiles(a.store.CurrentGroupID())
+		return "", unchanged(err)
+	}
 	var done []string // the parts taken besides the node list
 	nodes := ""       // what happened to the node list
 	var ids store.IDMap
 	imported := false
-	if o.Nodes && len(doc.Profiles) > 0 {
+	if takeNodes {
 		m, err := a.store.ImportData(doc.Profiles, o.Replace)
 		if err != nil {
-			return "", fmt.Errorf(i18n.T("导入节点失败: %w"), err)
+			return undo(fmt.Errorf(i18n.T("导入节点失败: %w"), err))
 		}
 		ids, imported = m, true
-		sum, _ := store.SummarizeData(doc.Profiles)
 		nodes = ids.Stats.Told(sum.Nodes + sum.Chains)
 	}
-	if (o.Rules || o.Appearance || o.Settings) && len(doc.Settings) > 0 {
-		keys := importKeys(doc, o)
-		if (o.Appearance || o.Settings) && len(doc.Android) > 0 && json.Valid(doc.Android) {
-			os.WriteFile(a.androidPrefsPath(), doc.Android, 0o600)
-		}
-		next, err := mergeSettings(a.store.Settings(), doc.Settings, keys, o.Rules)
-		if err != nil {
-			return "", err
-		}
+	if takeSettings {
 		store.RemapImported(&next, a.backupIDs(doc, ids, imported), ids,
 			o.Rules && hasAny(keys, "rules", "scenes", "finalTarget", "schemes"), slices.Contains(keys, "trayHiddenGroups"), slices.Contains(keys, "dnsOverrides"))
 		if o.Settings {
@@ -275,8 +317,17 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 				next.Background = a.store.Settings().Background
 			}
 		}
-		if err := a.saveSettings(next); err != nil {
-			return "", err
+		before := a.store.Settings()
+		if err := a.saveSettingsLocked(next); err != nil {
+			if sameJSON(before, a.store.Settings()) {
+				return undo(err) // they were not taken
+			}
+			// taken and saved; what failed is bringing the running core to
+			// them, which is no reason to take the backup out again
+			a.log(err.Error())
+		}
+		if (o.Appearance || o.Settings) && len(doc.Android) > 0 && json.Valid(doc.Android) {
+			os.WriteFile(a.androidPrefsPath(), doc.Android, 0o600)
 		}
 		if o.Rules {
 			done = append(done, i18n.T("分流规则"))
@@ -292,12 +343,9 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 		// policy groups and nodes again when the list under it was replaced
 		if s := a.store.Settings(); store.RemapImported(&s, ids, ids, false, false, false) {
 			if err := a.store.SaveSettings(s); err != nil {
-				return "", err
+				return undo(err)
 			}
 		}
-	}
-	if nodes == "" && len(done) == 0 {
-		return "", errors.New(i18n.T("备份里没有选中的内容"))
 	}
 	a.store.Flush()
 	a.emitState()
@@ -307,6 +355,12 @@ func (a *App) ImportBackup(path string, o BackupOptions) (string, error) {
 	msg := store.ImportMessage(nodes, done, ids.Stats)
 	a.log(msg)
 	return msg, nil
+}
+
+// unchanged is the error of an import that took nothing: it says so, since
+// "failed" alone leaves the user wondering what of the backup is in now.
+func unchanged(err error) error {
+	return fmt.Errorf(i18n.T("没有导入，原来的节点和设置都没有改动: %w"), err)
 }
 
 // backupIDs says what the IDs of a backup mean here, for the rules taken
@@ -409,8 +463,14 @@ func legacyTestMode(s *store.Settings, doc backupDoc) {
 // SetEncryption changes how the node list is kept on disk: "" (plain),
 // "windows" (bound to this Windows account) or "password".
 func (a *App) SetEncryption(mode, password string) error {
+	// the WebDAV settings and the daily backups are kept the way the node
+	// list is: they follow it to the new way
+	kept := backups.ReadAtRest(a.store, a.dataDir())
 	if err := a.store.SetEncryption(mode, password); err != nil {
 		return err
+	}
+	if err := kept.Write(a.store); err != nil {
+		a.log(i18n.T("备份没能按新的方式保存: ") + err.Error())
 	}
 	switch mode {
 	case store.EncryptWindows:

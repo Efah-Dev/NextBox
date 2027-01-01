@@ -2,6 +2,7 @@ package stall
 
 import (
 	"fmt"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -12,10 +13,28 @@ import (
 // IssueURL is where a report goes.
 const IssueURL = "https://github.com/Efah-Dev/NextBox/issues/new"
 
+// HideHosts hides the sites and addresses the record names: in its log lines
+// and in what its checks failed with. (Once only the log lines were gone
+// through: the test address and the server's address stayed in the errors.)
+func (r *Record) HideHosts() {
+	for i, l := range r.Logs {
+		r.Logs[i] = MaskHosts(l)
+	}
+	for i := range r.Checks {
+		r.Checks[i].Err = MaskHosts(r.Checks[i].Err)
+	}
+}
+
 // Report words a record for an issue: the title and the text (Markdown).
-// The node's name never goes in; the sites of the log lines only when
-// keepHosts is set.
+// The node's name never goes in; the sites and addresses of the log lines and
+// of the checks' errors only when keepHosts is set.
 func Report(r *Record, keepHosts bool) (title, body string) {
+	if !keepHosts {
+		c := *r
+		c.Logs, c.Checks = append([]string(nil), r.Logs...), append([]Check(nil), r.Checks...)
+		c.HideHosts()
+		r = &c
+	}
 	title = "[" + i18n.T("断流") + "] " + r.Label + " · " + r.Dur
 	if r.Info.NodeType != "" {
 		title += " · " + r.Info.NodeType
@@ -99,12 +118,6 @@ func Report(r *Record, keepHosts bool) (title, body string) {
 	}
 
 	logs := r.Logs
-	if !keepHosts {
-		logs = make([]string, len(r.Logs))
-		for i, l := range r.Logs {
-			logs[i] = MaskHosts(l)
-		}
-	}
 	fmt.Fprintf(&b, "\n#### %s\n<details>\n\n```\n%s\n```\n\n</details>\n", fmt.Sprintf(i18n.T("日志（%d 行，已脱敏）"), len(logs)), strings.Join(logs, "\n"))
 	return title, b.String()
 }
@@ -127,28 +140,175 @@ func NodeKind(kind string, outbound map[string]any) string {
 	return kind
 }
 
+// NodeUDP reports whether a node of this kind reaches its server over UDP
+// only (Info.UDP): Hysteria, TUIC, WireGuard, MASQUE over HTTP/3, and what
+// runs on QUIC. (An app that knows of more such kinds adds them.)
+func NodeUDP(kind string, outbound map[string]any) bool {
+	switch kind {
+	case "hysteria", "hysteria2", "tuic", "wireguard":
+		return true
+	case "masque-client":
+		v, _ := outbound["version"].(float64)
+		n, _ := outbound["version"].(int)
+		return v != 2 && n != 2 // (2: over HTTP/2, which is TCP)
+	case "naive":
+		quic, _ := outbound["quic"].(bool)
+		return quic
+	}
+	tr, _ := outbound["transport"].(map[string]any)
+	return tr != nil && tr["type"] == "quic"
+}
+
 var (
-	hostForm = regexp.MustCompile(`\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+([a-zA-Z]{2,24})\b`)
+	// a site's name: labels with dots between, the last one letters (or the
+	// ASCII form of a name in another script)
+	hostForm = regexp.MustCompile(`\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+([a-zA-Z]{2,24}|[xX][nN]--[a-zA-Z0-9-]{1,59})\b`)
+	// a name in another script, as it is written there (例子.测试)
+	nameForm = regexp.MustCompile(`[\p{L}\p{N}][\p{L}\p{N}-]*(?:\.[\p{L}\p{N}][\p{L}\p{N}-]*)*\.(\p{L}{2,24})`)
 	ip4Form  = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
-	// endings that are files and code, not sites
-	notHosts = map[string]bool{"go": true, "exe": true, "dll": true, "json": true, "log": true, "txt": true, "srs": true, "db": true, "zip": true, "yaml": true, "yml": true, "kt": true, "so": true}
+	// a link, up to where it ends
+	linkForm = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"'<>]+`)
+	// "?key=value…" wherever it stands, also written %3F: tokens and keys live there
+	queryForm = regexp.MustCompile(`(?:\?|%3[Ff])[\w.%~-]+=[^\s"'<>#]*`)
+	// endings that are files, not sites
+	notHosts = map[string]bool{"exe": true, "dll": true, "json": true, "log": true, "txt": true, "srs": true, "db": true, "yaml": true, "yml": true, "kt": true}
 )
 
 // MaskHosts hides the sites and addresses a line names: a.example.com
-// becomes ●●●.com, an address ●●●. The loopback address stays.
+// becomes ●●●.com, an address (IPv4 or IPv6) ●●●. The loopback address stays.
+// Of a link only how and where it goes is left: not the name and password
+// before its host, not its path and what follows (a subscription's token is
+// in one or the other).
 func MaskHosts(line string) string {
-	line = hostForm.ReplaceAllStringFunc(line, func(h string) string {
-		tld := h[strings.LastIndexByte(h, '.')+1:]
-		// a Go identifier like net.OpError, a file, a package path
-		if notHosts[strings.ToLower(tld)] || tld != strings.ToLower(tld) {
-			return h
-		}
-		return "●●●." + tld
-	})
+	line = linkForm.ReplaceAllStringFunc(line, maskLink)
+	line = queryForm.ReplaceAllString(line, "")
+	line = maskIP6(line)
+	line = maskNames(line)
 	return ip4Form.ReplaceAllStringFunc(line, func(ip string) string {
 		if strings.HasPrefix(ip, "127.") {
 			return ip
 		}
 		return "●●●"
 	})
+}
+
+// maskLink keeps a link's scheme, host and port.
+func maskLink(link string) string {
+	at := strings.Index(link, "://") + 3
+	rest := link[at:]
+	end := len(rest)
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		end = i
+	}
+	host := rest[:end]
+	// (the last @: a password may hold one)
+	if i := strings.LastIndexByte(host, '@'); i >= 0 {
+		host = host[i+1:]
+	}
+	tail := rest[end:]
+	// (what ends a sentence is not part of the link)
+	cut := strings.TrimRight(tail, ".,;:)")
+	if cut == "" || cut == "/" {
+		return link[:at] + host + tail
+	}
+	return link[:at] + host + "/…" + tail[len(cut):]
+}
+
+// maskNames hides the names of sites (hostForm). What looks like one and is
+// none stays: a file (game.exe), a place in the code (outbound.go:142), a
+// name of the code (net.OpError: two parts, the second one capitalised).
+func maskNames(line string) string {
+	locs := hostForm.FindAllStringIndex(line, -1)
+	var b strings.Builder
+	last := 0
+	for _, loc := range locs {
+		h, after := line[loc[0]:loc[1]], line[loc[1]:]
+		b.WriteString(line[last:loc[0]])
+		last = loc[1]
+		labels := strings.Split(h, ".")
+		tld := labels[len(labels)-1]
+		keep := notHosts[strings.ToLower(tld)]
+		if len(labels) == 2 {
+			// outbound.go:142
+			keep = keep || (tld == "go" && len(after) > 1 && after[0] == ':' && after[1] >= '0' && after[1] <= '9')
+			// net.OpError, Client.Timeout
+			keep = keep || (tld[0] >= 'A' && tld[0] <= 'Z' && tld != strings.ToUpper(tld))
+		}
+		if keep {
+			b.WriteString(h)
+		} else {
+			b.WriteString("●●●." + tld)
+		}
+	}
+	b.WriteString(line[last:])
+	// (the ones in plain letters are done; and no \b here, it knows those only)
+	return nameForm.ReplaceAllStringFunc(b.String(), func(h string) string {
+		if strings.IndexFunc(h, func(r rune) bool { return r >= 0x80 && r != '●' }) < 0 {
+			return h
+		}
+		return "●●●" + h[strings.LastIndexByte(h, '.'):]
+	})
+}
+
+// maskIP6 hides the IPv6 addresses of a line, in whatever way they are
+// written: with a port or a colon after them ("2001:db8::1:", and
+// "fe80::1:443" is read as one address), beginning with colons (::ffff:c000:221),
+// ending in an IPv4 address (64:ff9b::192.0.2.33). What is none stays: a time
+// of day (20:41:02), a hardware address. netip decides.
+func maskIP6(line string) string {
+	if strings.Count(line, ":") < 2 {
+		return line
+	}
+	word := func(c byte) bool {
+		return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+	}
+	part := func(c byte) bool {
+		return c == ':' || c == '.' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+	}
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		// an address does not begin inside a word
+		if !part(line[i]) || (i > 0 && word(line[i-1])) {
+			b.WriteByte(line[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(line) && part(line[j]) {
+			j++
+		}
+		run := line[i:j]
+		// … and does not end inside one: the letters that begin a word go
+		if j < len(line) && word(line[j]) {
+			run = run[:strings.LastIndexAny(run, ":.")+1]
+		}
+		n := 0
+		if strings.Count(run, ":") >= 2 {
+			for cut := len(run); cut > 0 && n == 0; cut = strings.LastIndexAny(run[:cut-1], ":.") + 1 {
+				// (a cut behind a colon or a dot, then before it)
+				for _, c := range []string{run[:cut], strings.TrimRight(run[:cut], ":.")} {
+					addr, err := netip.ParseAddr(c)
+					if err != nil || c == "" {
+						continue
+					}
+					n = len(c)
+					if addr.Unmap().IsLoopback() || addr.IsUnspecified() {
+						b.WriteString(c)
+					} else {
+						b.WriteString("●●●")
+					}
+					break
+				}
+			}
+		}
+		if n == 0 {
+			n = len(run)
+			if n == 0 {
+				n = 1
+			}
+			b.WriteString(line[i : i+n])
+		}
+		i += n
+	}
+	return b.String()
 }

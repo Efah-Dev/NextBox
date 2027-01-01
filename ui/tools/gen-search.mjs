@@ -13,6 +13,8 @@ const dir = path.join(here, '..', 'qml', 'pages', 'settings')
 const page = fs.readFileSync(path.join(here, '..', 'qml', 'pages', 'SettingsPage.qml'), 'utf8')
 const files = {}
 for (const m of page.matchAll(/(\w+): "settings\/(\w+\.qml)"/g)) files[m[1]] = m[2]
+// 分流 is a page of its own (pages/RouteSection.qml); what it has is found by 搜索设置 too, and leads there
+files.route = path.join('..', 'RouteSection.qml')
 
 const str = String.raw`(?:I18n\.t\()?"((?:[^"\\]|\\.)*)"`
 const first = (text, key) => {

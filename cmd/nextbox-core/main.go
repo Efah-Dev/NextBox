@@ -57,7 +57,14 @@ func main() {
 				}
 			}
 		}
-		if selfupdate.Apply(zipPath, dir, old, wait, selfupdate.Start) != nil {
+		launch := func(exe string, args ...string) (selfupdate.Program, error) {
+			p, err := selfupdate.Start(exe, args...)
+			if pipe, perr := ipc.PipeName(); perr == nil {
+				p.Started = func() bool { return windowUp(pipe) }
+			}
+			return p, err
+		}
+		if selfupdate.Apply(zipPath, dir, old, wait, launch) != nil {
 			os.Exit(1)
 		}
 		return
@@ -148,14 +155,29 @@ func tellOpened(pipe string) {
 	cl.Call(ctx, "Opened", nil)
 }
 
+// windowUp asks the NextBox that runs (the new version, for the updater)
+// whether its window has drawn its page. No answer is a no.
+func windowUp(pipe string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cl, err := ipc.Dial(ctx, pipe)
+	if err != nil {
+		return false
+	}
+	defer cl.Close()
+	up := false
+	return cl.Call(ctx, "WindowUp", &up) == nil && up
+}
+
 // restoreProxy removes a system proxy pointing at addr, unless something
-// listens there again (NextBox may already be running and connected).
+// listens there again (NextBox may already be running and connected). The
+// proxy the user had before NextBox set its own comes back.
 func restoreProxy(addr string) {
 	if conn, err := net.DialTimeout("tcp", addr, 300*time.Millisecond); err == nil {
 		conn.Close()
 		return
 	}
-	sys.ClearSystemProxy(addr)
+	sys.ClearSystemProxy(addr, app.ProxyKeepFile())
 }
 
 // argValue returns the value of the command-line option prefix ("--name=").

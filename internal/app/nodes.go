@@ -192,6 +192,7 @@ func (a *App) DeleteGroup(id int64) error {
 		if kept := a.dropSubScheme(g); kept != "" {
 			a.notice(kept, "info")
 		}
+		a.reconnectIfUsed()
 	}
 	a.emitState()
 	return err
@@ -268,7 +269,12 @@ func (a *App) updateSubscriptions(groups []store.Group) []error {
 	}
 	wg.Wait()
 	a.mu.Lock()
-	a.holdRestart, a.heldRestart = a.holdRestart+1, false
+	if a.holdRestart == 0 {
+		// (only the first of several batches at once: a later one must not
+		// forget the restart an earlier one is still waiting with)
+		a.heldRestart, a.heldUsed = false, false
+	}
+	a.holdRestart++
 	a.mu.Unlock()
 	errs := make([]error, len(groups))
 	for i, g := range groups {
@@ -385,19 +391,29 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 		}
 		profiles = append(profiles, p)
 	}
-	failed := map[int]bool{}
+	// failed: the links that could not be read; partial: the ones read only
+	// in part (a proxy-provider of theirs did not download). The nodes either
+	// kind had stay, since the update cannot tell which of them are gone.
+	failed, partial := map[int]bool{}, map[int]bool{}
 	var states []store.LinkState
 	for i, h := range how {
-		st := store.LinkState{Nodes: h.Nodes, Usage: h.Usage}
+		st := store.LinkState{Nodes: h.Nodes, Usage: h.Usage, Partial: h.Partial}
 		if h.Err != nil {
 			failed[i] = true
 			st.Error = errtext.Short(h.Err.Error())
 			a.log(fmt.Sprintf(i18n.T("第 %d 条链接读取失败: "), i+1) + h.Err.Error())
 		}
+		if h.Partial != nil {
+			partial[i] = true
+		}
 		states = append(states, st)
 	}
 	if len(how) < 2 {
 		states = nil
+	}
+	// (a subscription that was downloaded before it was added comes without how)
+	if how == nil && res.Partial != nil {
+		partial[0] = true
 	}
 	// copies within the subscription are left out, unless the user keeps them
 	var gone *store.Deduped
@@ -414,7 +430,7 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 		before[p.ID] = true
 	}
 	hadNodes := len(before) > 0
-	if err := a.store.ReplaceGroupProfilesExcept(groupID, profiles, true, failed); err != nil {
+	if err := a.store.ReplaceGroupProfilesPartly(groupID, profiles, true, failed, partial); err != nil {
 		return "", err
 	}
 	// what went: not the nodes the update left in place though it did not
@@ -454,10 +470,15 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 	if len(failed) > 0 {
 		g.UpdateError = fmt.Sprintf(i18n.T("%d 条链接读取失败"), len(failed))
 	}
+	// read only in part: the row says so until an update reads all of it
+	g.Partial = res.Partial
 	a.store.UpdateGroup(g)
 	msg := fmt.Sprintf(i18n.T("“%s”更新完成：%d 个节点"), g.Name, len(now))
 	if len(failed) > 0 {
 		msg += "，" + g.UpdateError
+	}
+	if p := g.Partial; p != nil {
+		msg += "，" + fmt.Sprintf(i18n.T("只读到一部分：%d 个来源里有 %d 个没下载到，它原来的节点先留着"), p.Sources, p.Failed)
 	}
 	if hadNodes && added+removed > 0 {
 		msg += fmt.Sprintf(i18n.T("，新增 %d · 移除 %d"), added, removed)
@@ -477,6 +498,9 @@ func (a *App) applySubscription(groupID int64, res *sub.Result, how []sub.LinkRe
 	a.log(msg)
 	a.emitState()
 	a.emitProfiles(groupID)
+	// the update may have moved a node the running core works with to
+	// another server, or taken it away
+	a.reconnectIfUsed()
 	return msg, nil
 }
 
@@ -603,11 +627,16 @@ func (a *App) SaveProfile(p store.Profile) (store.Profile, error) {
 	}
 	if p.ID != 0 {
 		if old, ok := a.store.Profile(p.ID); ok {
-			p.CopyResults(old)
 			p.Upload, p.Download = old.Upload, old.Download
-			p.Country, p.CountryIP, p.CountrySource, p.CountryAt = old.Country, old.CountryIP, old.CountrySource, old.CountryAt
-			if !sameJSON(old.Outbound, p.Outbound) {
-				p.Country, p.CountryIP, p.CountrySource, p.CountryAt = "", "", "", 0 // the server may have moved
+			if sameJSON(old.Outbound, p.Outbound) {
+				p.CopyResults(old)
+				p.Country, p.CountryIP, p.CountrySource, p.CountryAt = old.Country, old.CountryIP, old.CountrySource, old.CountryAt
+			} else {
+				// It connects another way now: what was measured, and where it
+				// was found to be, belongs to the server it had. (3.1.1; the
+				// results stayed before, so a node repaired after a failed test
+				// still read as failed, and 清理失效节点 would have deleted it.)
+				p.DropResults()
 			}
 		}
 	}
@@ -617,12 +646,7 @@ func (a *App) SaveProfile(p store.Profile) (store.Profile, error) {
 	}
 	a.emitProfiles(saved.GroupID)
 	go a.locateServers([]int64{saved.ID}, false)
-	a.mu.Lock()
-	isRunningNode := a.runningID == saved.ID && a.proc != nil
-	a.mu.Unlock()
-	if isRunningNode {
-		go a.restartIfRunning()
-	}
+	a.reconnectIfUsed()
 	return saved, nil
 }
 
@@ -636,6 +660,9 @@ func (a *App) DeleteProfiles(ids []int64) error {
 		a.emitProfiles(g)
 	}
 	a.emitState()
+	if err == nil {
+		a.reconnectIfUsed()
+	}
 	return err
 }
 
@@ -686,12 +713,16 @@ func (a *App) FindDuplicates() []store.DupSet {
 
 // DeleteDuplicates removes them and returns how many went.
 func (a *App) DeleteDuplicates() (int, error) {
+	a.settingsMu.Lock() // (it points rules at the copies that stay: a change of the settings)
 	n, err := a.store.DeleteDuplicates(a.runningNode())
+	a.settingsMu.Unlock()
 	if n > 0 {
 		for _, g := range a.store.Groups() {
 			a.emitProfiles(g.ID)
 		}
 		a.emitState()
+		// (a copy that went may have been a node the running core works with)
+		a.reconnectIfUsed()
 	}
 	return n, err
 }
@@ -883,7 +914,7 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 					a.store.SetCountry(r.ID, r.Exit.Country, r.Exit.IP, store.CountryExit, now)
 					// (what the 出口 IP column shows, unless one kind of address is asked for there)
 					if a.store.Settings().ExitFamily == "" {
-						a.store.SetExit(r.ID, r.Exit.IP, r.Exit.Country, "", now)
+						a.store.SetExit(r.ID, r.Exit.IP, r.Exit.Country, "", "", now)
 					}
 				}
 				a.emit("latency", r)
@@ -1073,7 +1104,7 @@ func (a *App) LookupExits(ids []int64) error {
 		}()
 		setExit := func(r core.ExitResult) {
 			r.At = time.Now().Unix()
-			a.store.SetExit(r.ID, r.IP, r.Country, r.Error, r.At)
+			a.store.SetExit(r.ID, r.IP, r.Country, r.Error, s.ExitFamily, r.At)
 			// the country of the list follows, where it comes from the exit
 			// and the lookup was not limited to one kind of address
 			if r.Error == "" && s.ExitFamily == "" && s.CountrySource == store.CountryExit {

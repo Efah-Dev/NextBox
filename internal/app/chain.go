@@ -157,12 +157,7 @@ func (a *App) SaveChain(in ChainInput) (ProfileView, error) {
 		return ProfileView{}, err
 	}
 	a.emitProfiles(groupID)
-	a.mu.Lock()
-	isRunningNode := a.runningID == saved.ID && a.proc != nil
-	a.mu.Unlock()
-	if isRunningNode {
-		go a.restartIfRunning()
-	}
+	a.reconnectIfUsed()
 	go a.locateServers([]int64{saved.ID}, false)
 	return a.view(saved), nil
 }

@@ -294,10 +294,19 @@ func Build(in Input) (map[string]any, error) {
 	subRemote := false // the remote DNS is the subscription's own
 	dnsFinal := TagDNSDirect
 	routingDNS := TagDNSRemote // what the lookup before routing asks with ResolveRemote
+	// the subscription whose own DNS is the remote one (RemoteDNSGroup)
+	var remoteGroup int64
+	if hasProxy {
+		main := in.Main
+		if _, loaded := policyTags[main]; !loaded {
+			main = 0 // the group has no member that can be used: the node it is
+		}
+		remoteGroup = in.RemoteDNSGroup(main, in.Node.GroupID)
+	}
 	if hasProxy && s.RouteMode != "direct" {
-		// the subscription of the connected node may have its own (switching
-		// nodes without a restart stays within its group)
-		if d := in.GroupDNS[in.Node.GroupID]; d.Remote != "" {
+		// the subscription of what the connection uses may have its own
+		// (switching to something with another one restarts the core)
+		if d := in.GroupDNS[remoteGroup]; d.Remote != "" {
 			remote, err := remoteServer(d.Remote, TagDNSRemote)
 			if err != nil {
 				return nil, fmt.Errorf(i18n.T("订阅专属 DNS: %w"), err)
@@ -379,10 +388,8 @@ func Build(in Input) (map[string]any, error) {
 		tr = &dnsTrace{direct: s.DirectDNS, steps: append([]DNSStep{}, ov.steps...)}
 		if dnsFinal == TagDNSRemote {
 			tr.remote = s.RemoteDNS
-			if in.Node != nil {
-				if d := in.GroupDNS[in.Node.GroupID]; d.Remote != "" {
-					tr.remote, tr.remoteSub = d.Remote, true
-				}
+			if d := in.GroupDNS[remoteGroup]; d.Remote != "" {
+				tr.remote, tr.remoteSub = d.Remote, true
 			}
 		}
 	}
@@ -403,44 +410,88 @@ func Build(in Input) (map[string]any, error) {
 	smart := resolve && s.ResolveDNS == store.ResolveSmart && dnsFinal == TagDNSRemote && !finalDirect &&
 		slices.Contains(RuleSets(entries), ChinaIPs)
 	dnsRules := []any{}
-	for _, e := range entries {
+	// The steps in the user's order, as in the route rules: a step that lets a
+	// name through wins over a blocking step below it. (Up to 3.1.1 every
+	// blocking step came first here, and "ok.example.com → direct" above
+	// "example.com → block" was refused wherever the apps ask the core for
+	// their addresses: in TUN mode, and on Android.)
+	blockBelow := func(i int) bool {
+		for _, e := range entries[i+1:] {
+			if e.Target == store.TargetBlock && e.dnsRule() != nil {
+				return true
+			}
+		}
+		return false
+	}
+	// The names that never get a fake address are asked of the direct DNS
+	// from the first step that answers on, once no blocking step is left
+	// below: one of them that a blocking step covers is refused like any
+	// other name, above or below (with the rule in front of the first
+	// answering step, "time.b.com" excluded got its address though
+	// "b.com → block" stood two steps down). Until then a step that would
+	// answer with a fake address or the remote DNS sends the excluded names
+	// among its own to the direct DNS itself (excludedOf).
+	excl := fakeIPExclusions(s.FakeIPExclude)
+	excluded := !fakeIP || len(excl) == 0
+	exclude := func() {
+		if excluded {
+			return
+		}
+		excluded = true
+		dnsRules = append(dnsRules, map[string]any{"domain_suffix": excl, "server": TagDNSDirect})
+		tr.add(tr.server(DNSStep{Kind: "fakeip-exclude", Values: excl}, TagDNSDirect))
+	}
+	excludedOf := func(e Entry) map[string]any {
+		return map[string]any{"type": "logical", "mode": "and", "server": TagDNSDirect,
+			"rules": []any{e.dnsRule(), map[string]any{"domain_suffix": excl}}}
+	}
+	for i, e := range entries {
+		r := e.dnsRule()
+		if r == nil {
+			continue
+		}
 		if e.Target == store.TargetBlock {
-			if r := e.dnsRule(); r != nil {
-				r["action"] = "reject"
-				dnsRules = append(dnsRules, r)
-				st := entryStep(e)
-				st.Server = "block"
-				tr.add(st)
-			}
-		}
-	}
-	if fakeIP {
-		if excl := fakeIPExclusions(s.FakeIPExclude); len(excl) > 0 {
-			dnsRules = append(dnsRules, map[string]any{"domain_suffix": excl, "server": TagDNSDirect})
-			tr.add(tr.server(DNSStep{Kind: "fakeip-exclude", Values: excl}, TagDNSDirect))
-		}
-	}
-	if dnsFinal == TagDNSRemote {
-		for _, e := range entries {
-			if e.Target == store.TargetBlock {
-				continue
-			}
-			r := e.dnsRule()
-			if r == nil {
-				continue
-			}
-			switch {
-			case outboundOf(e.Target) == TagDirect:
-				r["server"] = TagDNSDirect
-			case fakeIP:
-				r["server"] = TagFakeIP
-				setField(r, "query_type", []string{"A", "AAAA"})
-			default:
-				r["server"] = TagDNSRemote
-			}
+			r["action"] = "reject"
 			dnsRules = append(dnsRules, r)
-			tr.add(tr.server(entryStep(e), r["server"].(string)))
+			st := entryStep(e)
+			st.Server = "block"
+			tr.add(st)
+			continue
 		}
+		// (without a remote DNS every name is asked of the direct one, and the
+		// only step there can be is ad blocking: see Entries)
+		if dnsFinal != TagDNSRemote {
+			continue
+		}
+		direct := outboundOf(e.Target) == TagDirect
+		switch {
+		case excluded:
+		case !blockBelow(i):
+			exclude()
+		case !direct:
+			dnsRules = append(dnsRules, excludedOf(e))
+		}
+		switch {
+		case direct:
+			r["server"] = TagDNSDirect
+		case fakeIP:
+			r["server"] = TagFakeIP
+			setField(r, "query_type", []string{"A", "AAAA"})
+		default:
+			r["server"] = TagDNSRemote
+		}
+		dnsRules = append(dnsRules, r)
+		tr.add(tr.server(entryStep(e), r["server"].(string)))
+		// a fake address answers A and AAAA only: the step's other queries
+		// (HTTPS, TXT) must not go on to a blocking step below it
+		if r["server"] == TagFakeIP && blockBelow(i) {
+			rest := e.dnsRule()
+			rest["server"] = TagDNSRemote
+			dnsRules = append(dnsRules, rest)
+		}
+	}
+	exclude()
+	if dnsFinal == TagDNSRemote {
 		// ResolveSmart: the names no step's list knows are asked of the
 		// direct DNS first, and its answer kept when it is in mainland China;
 		// the other ones go on to the remote DNS (or a fake IP). The lookup
@@ -726,7 +777,7 @@ func (in Input) Tags() (all []store.Profile, nodeTags, policyTags map[int64]stri
 	}
 	policyTags = map[int64]string{}
 	for _, pi := range in.Policies {
-		tag := strings.TrimSpace(pi.Policy.Name)
+		tag := nameTag(pi.Policy.Name, pi.Policy.ID)
 		for tag == "" || used[tag] {
 			tag = strings.TrimSpace(tag + " #" + strconv.FormatInt(pi.Policy.ID, 10))
 		}
@@ -734,6 +785,37 @@ func (in Input) Tags() (all []store.Profile, nodeTags, policyTags map[int64]stri
 		policyTags[pi.Policy.ID] = tag
 	}
 	return all, nodeTags, policyTags
+}
+
+// RemoteDNSGroup is the subscription (group ID) whose own DNS is the remote
+// DNS of a connection: the one of the node in use (nodeGroup is its group),
+// or, when the connection uses the policy group policy of in.Policies, the
+// one all its members come from. 0 is the DNS of the settings: the
+// subscription has none of its own, or the group's members come from
+// several. (Up to 3.1.1 it was always the selected node's, also while a
+// policy group of another subscription's nodes carried the traffic: their
+// names were asked of a DNS that may only answer for its own airport.)
+//
+// The remote DNS is part of the config, so going over to a node or policy
+// group with another one needs the core restarted; the apps compare this.
+func (in Input) RemoteDNSGroup(policy, nodeGroup int64) int64 {
+	group := nodeGroup
+	for _, pi := range in.Policies {
+		if policy == 0 || pi.Policy.ID != policy || len(pi.Members) == 0 {
+			continue
+		}
+		group = pi.Members[0].GroupID
+		for _, m := range pi.Members {
+			if m.GroupID != group {
+				return 0
+			}
+		}
+		break
+	}
+	if in.GroupDNS[group].Remote == "" {
+		return 0
+	}
+	return group
 }
 
 // Switchable returns the nodes the config is built with: the selected node
@@ -759,7 +841,7 @@ func NodeTags(nodes []store.Profile) map[int64]string {
 	used := map[string]bool{TagProxy: true, TagDirect: true}
 	tags := make(map[int64]string, len(nodes))
 	for _, n := range nodes {
-		tag := strings.TrimSpace(n.Name)
+		tag := nameTag(n.Name, n.ID)
 		for tag == "" || used[tag] {
 			tag = strings.TrimSpace(tag + " #" + strconv.FormatInt(n.ID, 10))
 		}
@@ -767,6 +849,19 @@ func NodeTags(nodes []store.Profile) map[int64]string {
 		tags[n.ID] = tag
 	}
 	return tags
+}
+
+// nameTag is the outbound tag a node or policy group gets from its name. A
+// name that begins like the tags of the routing steps (StepTag), which are
+// NextBox's own, gets its ID added as a name already taken does: a node
+// called "nb-step:rule:0" was a second outbound with the first rule's tag,
+// and the core refused to start.
+func nameTag(name string, id int64) string {
+	tag := strings.TrimSpace(name)
+	if strings.HasPrefix(tag, stepTagPrefix) {
+		tag += " #" + strconv.FormatInt(id, 10)
+	}
+	return tag
 }
 
 // ChainError explains why a chain proxy cannot be used.
@@ -1283,11 +1378,15 @@ func RuleSetURL(mirror, name string) string {
 func AutoTestGroups(in Input, cfg map[string]any) []autotest.Group {
 	_, ntags, ptags := in.Tags()
 	inConfig := map[string]bool{}
-	obs, _ := cfg["outbounds"].([]any)
-	for _, ob := range obs {
-		m, _ := ob.(map[string]any)
-		if tag, _ := m["tag"].(string); tag != "" {
-			inConfig[tag] = true
+	// (WireGuard, WARP, MASQUE and OpenVPN nodes are endpoints in the config,
+	// see withEndpoints: members of a group like any other)
+	for _, key := range []string{"outbounds", "endpoints"} {
+		obs, _ := cfg[key].([]any)
+		for _, ob := range obs {
+			m, _ := ob.(map[string]any)
+			if tag, _ := m["tag"].(string); tag != "" {
+				inConfig[tag] = true
+			}
 		}
 	}
 	var out []autotest.Group

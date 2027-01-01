@@ -25,6 +25,27 @@ Item {
         else if (what === "exitchecked") { probe("exitcheck"); probeLater.run(function () { Mock.exit = Object.assign({}, Mock.exit, { checking: false, ip: "198.51.100.24" }); Session.syncMock() }, 400) }
         else if (what === "autofail") Session.applyAutoFailed({ code: "NB-TUN-001", message: "TUN 模式需要管理员权限：NextBox 服务没有安装。", title: "TUN 模式缺少权限", detail: "在「设置 → TUN 模式」安装服务，或以管理员身份运行 NextBox，或先关闭 TUN 模式。", retry: true })
         else if (what === "autofail2") Session.applyAutoFailed({ code: "NB-CORE-003", message: "sing-box exited: FATAL[0000] decode config: outbounds[3].server: missing", retry: true })
+        // (3.1.1) Two switches clicked one right after the other (clicks handed to the window as
+        // Windows would, AppInfo.probeClick): what the sample core was sent, and what the switches
+        // show at once and when it has answered.
+        else if (what === "patch2") {
+            var tun = side.probeSwitch("tun"), lan = side.probeSwitch("allowLan")
+            AppInfo.probeClick(tun.x, tun.y, 0, 0); AppInfo.probeClick(lan.x, lan.y, 0, 0)
+            console.log("probe home: two switches clicked -> sent " + JSON.stringify(Session.patchesSent) + "; shown at once: TUN " + side.probeSwitch("tun").on + ", LAN " + side.probeSwitch("allowLan").on + "; on their way: " + Session.patchesOut.length)
+            probeLater.run(function () { console.log("probe home: later -> TUN " + side.probeSwitch("tun").on + ", LAN " + side.probeSwitch("allowLan").on + "; the sample core has TUN " + Mock.quick.tun + ", LAN " + Mock.quick.allowLan + "; on their way: " + Session.patchesOut.length) }, 500)
+        }
+        // 系统代理 switched off, and the core cannot take it back: the switch shows it on again and the reason is said
+        else if (what === "sysproxy-fail") {
+            Mock.refuse = { systemProxy: false }
+            var sys = side.probeSwitch("systemProxy")
+            AppInfo.probeClick(sys.x, sys.y, 0, 0)
+            console.log("probe home: the system proxy switch clicked (was " + sys.on + ") -> sent " + JSON.stringify(Session.patchesSent) + "; shown at once: " + side.probeSwitch("systemProxy").on)
+            probeLater.run(function () { console.log("probe home: later -> the switch shows " + side.probeSwitch("systemProxy").on + ", Session.systemProxy " + Session.systemProxy + ", settings.systemProxy " + Session.settings.systemProxy) }, 500)
+        }
+        // the link to the log: with warnings and errors as the sample has them, with errors alone, with neither
+        else if (what === "loglink") logLink.clicked()
+        else if (what === "errorsonly" || what === "errlink") { Session.logLines = Mock.logsErrors; if (what === "errlink") probeLater.run(function () { logLink.clicked() }, 300) }
+        else if (what === "nowarn") Session.logLines = ["12:00:01 INFO a", "12:00:02 INFO b"]
         else if (what === "longnet") { Mock.exit = Object.assign({}, Mock.exit, { org: "Example Cloud Services International Holdings LLC" }); Session.syncMock() }
     }
     Timer { id: probeLater; property var fn; function run(f, ms) { fn = f; interval = ms; restart() } onTriggered: fn() }
@@ -143,12 +164,17 @@ Item {
             width: parent.width
             bodyImplicitHeight: 46
             height: implicitHeight
+            // The link to the log says how many warnings there are (errors among them), or how
+            // many errors when there is nothing else, and opens the log at that level: the
+            // number here is the number of rows there. With neither, the log opens as it was left.
             actions: NextboxButton {
+                id: logLink
+                readonly property bool errorsOnly: Session.logErrors > 0 && Session.logErrors === Session.logWarnings
                 kind: "ghost"; small: true; iconAfter: "chevron"
                 icon: Session.logWarnings > 0 ? "warn" : "logs"
-                text: Session.logWarnings > 0 ? I18n.tf("日志 · {0} 条警告", Session.logWarnings) : I18n.t("日志")
-                textColor: Session.logWarnings > 0 ? Theme.mid : Theme.text
-                onClicked: root.openPage("logs")
+                text: errorsOnly ? I18n.tf("日志 · {0} 条错误", Session.logErrors) : Session.logWarnings > 0 ? I18n.tf("日志 · {0} 条警告", Session.logWarnings) : I18n.t("日志")
+                textColor: errorsOnly ? Theme.bad : Session.logWarnings > 0 ? Theme.mid : Theme.text
+                onClicked: { if (Session.logWarnings > 0) Session.logsLevel = errorsOnly ? "error" : "warn"; root.openPage("logs") }
             }
             Row {
                 width: parent.width
@@ -209,7 +235,7 @@ Item {
             y: quickCard.y + quickCard.height + content.gap
             width: content.half
             height: content.height - y
-            onOpenRules: { Session.settingsSection = "route"; root.openPage("settings") }
+            onOpenRules: root.openPage("route")
         }
     }
 
@@ -353,7 +379,7 @@ Item {
             NextboxButton { visible: !!stallBanner.now; small: true; icon: "swap"; text: I18n.t("换一个节点"); onClicked: Session.goPage("nodes") }
             NextboxButton { visible: !!stallBanner.now; small: true; icon: "refresh"; enabled: !Session.busy; text: I18n.t("重新连接"); onClicked: Session.reconnect() }
             NextboxButton { visible: !!stallBanner.last; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallBanner.last.id) }
-            NextboxButton { visible: !!stallBanner.last && Session.stallReportable(stallBanner.verdict); small: true; icon: "bug"; kind: stallBanner.ours ? "primary" : "normal"; text: I18n.t("去反馈"); onClicked: Session.feedbackStall(stallBanner.last.id, false) }
+            NextboxButton { visible: Session.stallToReport(stallBanner.last); small: true; icon: "bug"; kind: stallBanner.ours ? "primary" : "normal"; text: I18n.t("去反馈"); onClicked: Session.feedbackStall(stallBanner.last.id, false) }
             NextboxButton { visible: !!stallBanner.last; small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.dismissStall() }
         }
     }

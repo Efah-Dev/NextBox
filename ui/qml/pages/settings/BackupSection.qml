@@ -548,6 +548,8 @@ Column {
         if (what === "lan-wrong") { lanDialog.start(false); lanCode.text = "482913"; lanDialog.failure = "数字不对，或者已经过期：请看手机上现在显示的数字"; return }
         if (what === "local") { root.locals = [{ name: "auto-2026-12-19.json", time: Date.now() / 1000 - 3600, size: 48211 }, { name: "auto-2026-12-18.json", time: Date.now() / 1000 - 90000, size: 47102 }]; localDialog.open(); return }
         if (what === "webdav") { dav.openSettings(); return }
+        // (3.1.1) import-fail: a restore that was refused, with the whole of what the core says
+        if (what === "import-fail") { probe("import"); importDialog.error = Mock.restoreFail; return }
         if (what !== "import") return
         importDialog.path = "D:/NextBox-备份-2026-12-17.json"
         importDialog.info = { encrypted: true, needPassword: false, platform: "android", hasNodes: true, hasRules: true, hasSettings: true, hasAppearance: true, rules: 14, androidRules: 3, summary: { groups: 4, subscriptions: 2, nodes: 86, chains: 1, policies: 3 } }

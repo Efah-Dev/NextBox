@@ -340,12 +340,16 @@ Window {
                                 id: pill
                                 required property var modelData
                                 readonly property bool on: modelData.key === "sys" ? Session.systemProxy : !!Session.quick.tun
+                                // With the TUN on, the system proxy is not used: its pill is dimmed and says so
+                                // under its name. What was chosen stays, and shows as usual when the TUN is off.
+                                readonly property bool idle: modelData.key === "sys" && !!Session.quick.tun
                                 width: (mainView.width - 10) / 2; height: 32; radius: 9
                                 color: pop.offFill
-                                NextboxTint { radius: 9; color: pop.soft2; shown: pill.on; duration: Motion.base }
-                                TapHandler { onTapped: pill.modelData.key === "sys" ? Session.setSystemProxy(!Session.systemProxy) : Session.setQuick("tun", !Session.quick.tun) }
-                                NextboxText { x: 9; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 50; text: pill.modelData.label; font.pixelSize: 12; color: pill.on ? Theme.accent : Theme.text; font.weight: pill.on ? Font.Bold : Font.Medium; Behavior on color { ColorAnimation { duration: Motion.fast } } }
-                                MenuSwitch { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } small: true; on: pill.on }
+                                NextboxTint { radius: 9; color: pop.soft2; shown: pill.on && !pill.idle; duration: Motion.base }
+                                TapHandler { enabled: !pill.idle; onTapped: pill.modelData.key === "sys" ? Session.setSystemProxy(!Session.systemProxy) : Session.setQuick("tun", !Session.quick.tun) }
+                                NextboxText { x: 9; y: pill.idle ? 3 : Math.round((parent.height - height) / 2); width: parent.width - 50; text: pill.modelData.label; font.pixelSize: 12; color: pill.on && !pill.idle ? Theme.accent : Theme.text; font.weight: pill.on && !pill.idle ? Font.Bold : Font.Medium; opacity: pill.idle ? 0.5 : 1; Behavior on color { ColorAnimation { duration: Motion.fast } } }
+                                NextboxText { visible: pill.idle; x: 9; y: 18; width: parent.width - 50; text: I18n.t("TUN 模式下不用"); font.pixelSize: 10; color: Theme.text3 }
+                                MenuSwitch { anchors { right: parent.right; rightMargin: 9; verticalCenter: parent.verticalCenter } small: true; on: pill.on; opacity: pill.idle ? 0.5 : 1 }
                             }
                         }
                     }

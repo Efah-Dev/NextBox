@@ -171,4 +171,23 @@ Column {
         var files = AppInfo.pickFiles(I18n.t("选择背景图片"), I18n.t("图片") + " (*.png *.jpg *.jpeg *.webp *.gif *.bmp)|*.png;*.jpg;*.jpeg;*.webp;*.gif;*.bmp", false)
         if (files.length) Api.setBackgroundFrom(files[0]).then(name => Session.patch({ background: name }), Session.fail)
     }
+
+    // how the node list shows its nodes ((3.1.1) these two were in 订阅与测试)
+    NextboxCard {
+        title: I18n.t("节点列表")
+        width: parent.width; height: implicitHeight
+        Column {
+            width: parent.width
+            NextboxSettingRow {
+                label: I18n.t("节点安全提示")
+                hint: I18n.t("标记未加密、跳过证书验证的节点")
+                NextboxSwitch { checked: !Session.settings.hideRisk; onToggled: on => Session.patch({ hideRisk: !on }) }
+            }
+            NextboxSettingRow {
+                label: I18n.t("隐藏服务器地址"); last: true
+                hint: I18n.t("节点列表和首页不显示地址，编辑节点时照常显示")
+                KeySwitch { key: "hideServer" }
+            }
+        }
+    }
 }

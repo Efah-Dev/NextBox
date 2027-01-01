@@ -31,8 +31,8 @@ func TestRuleSetCatalog(t *testing.T) {
 	if err := ruleset.CheckCatalog(c); err != nil {
 		t.Error(err)
 	}
-	// the three inside the program
-	if !slices.Equal(c.Bundled, []string{"geosite-cn", "geosite-geolocation-!cn", "geoip-cn"}) {
+	// the four inside the program
+	if !slices.Equal(c.Bundled, []string{"geosite-cn", "geosite-geolocation-!cn", "geoip-cn", "geosite-category-ads-all"}) {
 		t.Errorf("bundled: %v", c.Bundled)
 	}
 	for _, tag := range c.Bundled {

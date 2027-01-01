@@ -194,6 +194,16 @@ func (a *App) keepPinned(proc *core.Process, ctx context.Context, p store.Policy
 	if !p.IsPinned() || !ok {
 		return false
 	}
+	// An OpenVPN member is never tested (pickBySpeed leaves it out: the
+	// running core holds its one session), so there is no result to judge
+	// it by: it stays as the user fixed it, and is not counted as failed.
+	if n, ok := a.store.Profile(p.Pinned); ok && store.OneSession(n) {
+		if current != p.Pinned {
+			proc.API.SelectProxy(ctx, g.Tag, tag)
+		}
+		a.emitState()
+		return true
+	}
 	a.mu.Lock()
 	if a.pinFails == nil {
 		a.pinFails = map[int64]int{}

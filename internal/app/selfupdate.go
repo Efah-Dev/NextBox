@@ -50,6 +50,13 @@ type selfUpdate struct {
 	cancel  context.CancelFunc
 	zip     string
 	updated *Updated // set at start after an update, until the page asked
+	// startedDir: started by the updater, which waits for the marker in this
+	// install folder; "" once it is written (markStarted). windowUp: the
+	// interface said that its page is drawn; retrying: a marker that could
+	// not be written is being tried again.
+	startedDir string
+	windowUp   bool
+	retrying   bool
 }
 
 func installDir() string {
@@ -192,13 +199,14 @@ func (a *App) ApplyUpdate() error {
 	return nil
 }
 
-// afterUpdate runs at start: after an update it marks the start for the
-// updater, keeps what the page shows and cleans up; the service, when
-// installed, is brought to the new version (one administrator prompt).
-func (a *App) afterUpdate() {
+// afterUpdate runs at start: after an update it keeps what the page shows;
+// the rest waits for the window (updateStarted, markStarted).
+func (a *App) afterUpdate() { a.afterUpdateIn(installDir(), os.Args[1:]) }
+
+func (a *App) afterUpdateIn(dir string, args []string) {
 	var from string
 	failed := false
-	for _, arg := range os.Args[1:] {
+	for _, arg := range args {
 		if v, ok := strings.CutPrefix(arg, "--updated="); ok {
 			from = v
 		}
@@ -206,30 +214,122 @@ func (a *App) afterUpdate() {
 			failed = true
 		}
 	}
-	dir := installDir()
 	if from == "" && !failed {
 		// an update that was downloaded but never applied stays for ApplyUpdate
 		// only in this run: start clean
 		selfupdate.Cleanup(dir)
 		return
 	}
-	os.WriteFile(selfupdate.StartedMarker(dir), nil, 0o644)
 	notes, _ := os.ReadFile(filepath.Join(selfupdate.Dir(dir), "notes.md"))
 	a.upd.mu.Lock()
 	a.upd.updated = &Updated{From: from, To: Version, Notes: string(notes), Failed: failed}
 	a.upd.mu.Unlock()
-	go func() {
-		time.Sleep(5 * time.Second) // the updater has seen the marker
-		selfupdate.Cleanup(dir)
-		if !failed {
-			if info := a.GetServiceInfo(); info.Installed && info.Problem == "outdated" {
-				a.log(i18n.T("正在更新 NextBox 服务"))
-				if _, err := a.InstallService(); err != nil {
-					a.log(i18n.T("更新服务失败: ") + err.Error())
+	if failed {
+		// the old version again: nothing waits for it, nothing to go back to
+		go func() {
+			time.Sleep(updateSettle) // the updater has gone
+			selfupdate.Cleanup(dir)
+		}()
+		return
+	}
+	a.upd.mu.Lock()
+	a.upd.startedDir = dir
+	a.upd.mu.Unlock()
+}
+
+// updateStarted runs when the interface says that its page is drawn
+// (UIReady). After an update that is what makes the update count as started:
+// the updater, which waits for the marker, would otherwise take a NextBox
+// whose window never opens for one that works, and the files to go back to
+// would be gone. Until then update\backup stays, and the updater puts it
+// back when no window comes.
+func (a *App) updateStarted() {
+	a.upd.mu.Lock()
+	a.upd.windowUp = true
+	a.upd.mu.Unlock()
+	a.markStarted()
+}
+
+// markStarted writes the marker once the window is up. Only a marker that
+// is really written ends the waiting: when it cannot be written (a scanner
+// holds the folder for a moment), update\ stays as it is, with the files to
+// go back to, and the marker is tried again, every half second for a few
+// minutes and whenever an interface connects. Removing update\ on a marker
+// that was never written left the updater, at the end of its patience,
+// ending a NextBox that worked and going back to files that were gone.
+// The service, when installed, is brought to the new version afterwards
+// (one administrator prompt).
+func (a *App) markStarted() {
+	a.upd.mu.Lock()
+	defer a.upd.mu.Unlock()
+	dir := a.upd.startedDir
+	if dir == "" || !a.upd.windowUp {
+		return
+	}
+	if err := os.WriteFile(selfupdate.StartedMarker(dir), nil, 0o644); err != nil {
+		if !a.upd.retrying {
+			a.upd.retrying = true
+			a.log(err.Error())
+			go func() {
+				for i := 0; i < 600; i++ {
+					time.Sleep(markerRetry)
+					a.upd.mu.Lock()
+					waiting := a.upd.startedDir != ""
+					a.upd.mu.Unlock()
+					if !waiting {
+						return
+					}
+					a.markStarted()
 				}
+			}()
+		}
+		return
+	}
+	a.upd.startedDir = ""
+	go func() {
+		time.Sleep(updateSettle) // the updater has seen the marker
+		selfupdate.Cleanup(dir)
+		if !serviceAutoRefresh {
+			return
+		}
+		if info := a.GetServiceInfo(); info.Installed && info.Problem == "outdated" {
+			a.log(i18n.T("正在更新 NextBox 服务"))
+			if _, err := a.InstallService(); err != nil {
+				a.log(i18n.T("更新服务失败: ") + err.Error())
 			}
 		}
 	}()
+}
+
+// WindowUp reports whether the interface has said, since NextBox started,
+// that its page is drawn (UIReady). The updater asks this before it gives up
+// a new version whose marker never came.
+func (a *App) WindowUp() bool {
+	a.upd.mu.Lock()
+	defer a.upd.mu.Unlock()
+	return a.upd.windowUp
+}
+
+// updateSettle is how long the updater gets to see the marker before
+// update\ is removed (it looks every 300 ms; one that is held up for longer
+// finds update\backup gone and takes that for the marker). markerRetry is
+// how often a marker that could not be written is tried again.
+var (
+	updateSettle = 5 * time.Second
+	markerRetry  = 500 * time.Millisecond
+)
+
+// clientsChanged is told how many interfaces are connected, whenever that
+// changes (ipc.Server.OnClients).
+func (a *App) clientsChanged(n int) {
+	if n == 0 {
+		// the last interface left: the next one has to say that it is ready again
+		a.uiUp.Store(false)
+		return
+	}
+	// (a connection alone is no window: the marker of an update waits for
+	// UIReady. One that could not be written then is tried again here.)
+	a.markStarted()
 }
 
 // TakeUpdated returns, once, what the page shows after an update; nil otherwise.

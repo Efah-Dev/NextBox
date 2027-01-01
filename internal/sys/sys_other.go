@@ -13,16 +13,16 @@ import (
 
 func errUnsupported() error { return errors.New(i18n.T("当前系统暂不支持此功能")) }
 
-func SetSystemProxy(addr string) error   { return errUnsupported() }
-func ClearSystemProxy(addr string) error { return nil }
-func FlushDNSCache()                     {}
-func CursorPos() (x, y int)              { return 0, 0 }
-func SeeRealPixels()                     {}
-func AllowForeground()                   {}
-func MessageBox(title, text string)      {}
-func SeesRealPixels() bool               { return true }
-func IsElevated() bool                   { return os.Geteuid() == 0 }
-func RestartAsAdmin() error              { return errUnsupported() }
+func SetSystemProxy(addr, keep string) error   { return errUnsupported() }
+func ClearSystemProxy(addr, keep string) error { return nil }
+func FlushDNSCache()                           {}
+func CursorPos() (x, y int)                    { return 0, 0 }
+func SeeRealPixels()                           {}
+func AllowForeground()                         {}
+func MessageBox(title, text string)            {}
+func SeesRealPixels() bool                     { return true }
+func IsElevated() bool                         { return os.Geteuid() == 0 }
+func RestartAsAdmin() error                    { return errUnsupported() }
 
 // Autostart and session handling are Windows only.
 const (
@@ -103,3 +103,22 @@ var ErrHotkeyTaken = errors.New("hotkey taken")
 func StartHotkeys(on func(id int)) *Hotkeys             { return &Hotkeys{} }
 func (h *Hotkeys) Set(list map[int]Combo) map[int]error { return nil }
 func (h *Hotkeys) Test(c Combo) error                   { return nil }
+
+// HeldProcess is a process this program started (see the Windows version).
+type HeldProcess struct{ pid int }
+
+func HoldProcess(pid int) *HeldProcess { return &HeldProcess{pid: pid} }
+func (p *HeldProcess) Alive() bool     { return p.pid != 0 && processThere(p.pid) }
+func (p *HeldProcess) End(dir string) bool {
+	if !p.Alive() {
+		return false
+	}
+	proc, err := os.FindProcess(p.pid)
+	return err == nil && proc.Kill() == nil
+}
+
+// processThere reports whether a process is there.
+func processThere(pid int) bool {
+	proc, err := os.FindProcess(pid)
+	return err == nil && proc.Signal(syscall.Signal(0)) == nil
+}

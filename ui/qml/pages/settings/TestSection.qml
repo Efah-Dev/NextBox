@@ -1,15 +1,16 @@
 import QtQuick
 import NextBox
 
+// 测试: how latency and download speed are measured. (3.1.1: 订阅与测试 was one
+// section; what is about subscriptions is SubSection, the two rows about how the
+// node list looks are in 外观.)
 Column {
     id: testRoot
     spacing: 14
     property bool customUrl: false
     property bool advanced: false
-    property bool advancedSub: false
-    function unfold() { advanced = true; advancedSub = true }
+    function unfold() { advanced = true }
     readonly property var urls: [{ value: "https://www.gstatic.com/generate_204", label: I18n.t("gstatic（推荐）") }, { value: "https://www.google.com/generate_204", label: "Google" }, { value: "https://cp.cloudflare.com/generate_204", label: "Cloudflare" }]
-    readonly property var updateHours: [{ value: 1, label: I18n.tf("每 {0} 小时", 1) }, { value: 6, label: I18n.tf("每 {0} 小时", 6) }, { value: 12, label: I18n.tf("每 {0} 小时", 12) }, { value: 24, label: I18n.t("每天") }, { value: 72, label: I18n.tf("每 {0} 天", 3) }, { value: 168, label: I18n.tf("每 {0} 天", 7) }]
     NextboxCard {
         title: I18n.t("延迟测试")
         width: parent.width; height: implicitHeight
@@ -43,15 +44,10 @@ Column {
                 hint: { var v = Session.settings.sortAfterTest; return (v === "default" ? I18n.t("恢复订阅中的原始顺序") : v === "latency" ? I18n.t("按延迟从低到高排列") : v === "none" ? I18n.t("保持当前顺序") : I18n.t("尚未选择，首次测试时询问")) + I18n.t("；已排序的分组保持原排序") }
                 NextboxSegmented { noneOk: true; value: Session.settings.sortAfterTest || ""; options: [{ value: "default", label: I18n.t("默认顺序", "seg") }, { value: "latency", label: I18n.t("按延迟") }, { value: "none", label: I18n.t("当前顺序", "seg") }]; onChosen: v => Session.patch({ sortAfterTest: v }) }
             }
+            // (3.1.1) once a card of its own with this one row
             NextboxSettingRow {
-                label: I18n.t("节点安全提示")
-                hint: I18n.t("标记未加密、跳过证书验证的节点")
-                NextboxSwitch { checked: !Session.settings.hideRisk; onToggled: on => Session.patch({ hideRisk: !on }) }
-            }
-            NextboxSettingRow {
-                label: I18n.t("隐藏服务器地址")
-                hint: I18n.t("节点列表和首页不显示地址，编辑节点时照常显示")
-                KeySwitch { key: "hideServer" }
+                label: I18n.t("出口 IP"); hint: I18n.t("节点列表里「查出口 IP」问的地址")
+                KeySelect { key: "exitFamily"; width: Theme.controlWidth; options: [{ value: "", label: I18n.t("自动") }, { value: "4", label: I18n.t("只查 IPv4") }, { value: "6", label: I18n.t("只查 IPv6") }] }
             }
             // what few people change is folded away; a search for one of these opens it (unfold)
             NextboxSettingRow {
@@ -87,48 +83,6 @@ Column {
                     KeyField { visible: speedFile.value === "own"; key: "speedTestUrl"; width: 250; mono: true; placeholder: "https://…" }
                 }
             }
-        }
-    }
-    NextboxCard {
-        title: I18n.t("出口 IP")
-        width: parent.width; height: implicitHeight
-        Column {
-            width: parent.width
-            NextboxSettingRow {
-                label: I18n.t("查哪一种地址"); hint: I18n.t("节点列表里「查出口 IP」问的地址"); last: true
-                KeySelect { key: "exitFamily"; width: Theme.controlWidth; options: [{ value: "", label: I18n.t("自动") }, { value: "4", label: I18n.t("只查 IPv4") }, { value: "6", label: I18n.t("只查 IPv6") }] }
-            }
-        }
-    }
-    NextboxCard {
-        title: I18n.t("订阅")
-        width: parent.width; height: implicitHeight
-        Column {
-            width: parent.width
-            NextboxSettingRow {
-                label: I18n.t("自动更新订阅"); hint: I18n.t("NextBox 运行期间在后台更新")
-                NextboxSelect {
-                    id: hoursSelect
-                    // (it fades in and out with the switch: a NextboxPressable eases its opacity)
-                    opacity: Session.settings.subAutoUpdate ? 1 : 0
-                    visible: opacity > 0
-                    width: Theme.controlWidth
-                    value: Session.settings.subUpdateHours || 24
-                    options: testRoot.updateHours.concat(testRoot.updateHours.some(h => h.value === (Session.settings.subUpdateHours || 24)) ? [] : [{ value: Session.settings.subUpdateHours, label: I18n.tf("每 {0} 小时", Session.settings.subUpdateHours) }])
-                    onChosen: v => Session.patch({ subUpdateHours: v })
-                }
-                KeySwitch { key: "subAutoUpdate"; anchors.verticalCenter: parent.verticalCenter }
-            }
-            // (these two were folded away under 高级 once: the User-Agent is asked for often enough to be in sight)
-            NextboxSettingRow {
-                label: I18n.t("下载方式"); hint: I18n.t("「自动」在已连接时先走代理，失败后改为直连")
-                NextboxSelect { width: Theme.controlWidth; value: Session.settings.subFetch || (Session.settings.subUpdateByProxy ? "proxy" : ""); onChosen: v => Session.patch({ subFetch: v, subUpdateByProxy: v === "proxy" }); options: [{ value: "", label: I18n.t("自动") }, { value: "direct", label: I18n.t("直连") }, { value: "proxy", label: I18n.t("走代理") }] }
-            }
-            NextboxSettingRow {
-                label: I18n.t("更新订阅时去掉重复节点"); hint: I18n.t("协议和连接参数完全相同的只留第一个，名称不同也算重复")
-                NextboxSwitch { checked: !Session.settings.keepDuplicates; Accessible.name: I18n.t("更新订阅时去掉重复节点"); onToggled: on => Session.patch({ keepDuplicates: !on }) }
-            }
-            NextboxSettingRow { label: I18n.t("订阅 User-Agent"); hint: I18n.t("部分订阅按它决定返回的格式") + " · " + I18n.t("留空恢复默认；单个订阅可在订阅设置里另填"); last: true; KeyField { key: "subUserAgent"; width: 300; mono: true } }
         }
     }
 }

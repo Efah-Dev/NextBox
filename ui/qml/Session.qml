@@ -4,6 +4,7 @@ import NextBox
 import "Format.js" as Format
 import "Places.js" as Places
 import "Labels.js" as Labels
+import "LogLines.js" as LogLines
 
 // What the pages show, in one place: the state of the core, kept up to date
 // by its events. Pages read these properties and call these functions; they
@@ -36,10 +37,10 @@ QtObject {
         "NB-NODE-002": { title: I18n.t("内核不接受这个节点的配置"), fix: I18n.t("节点的参数可能有误，或当前内核不支持它的协议。换一个节点，或编辑它。"), page: "nodes" },
         "NB-TUN-001": { title: I18n.t("TUN 模式缺少权限"), fix: I18n.t("在「设置 → TUN 模式」安装服务，或以管理员身份运行 NextBox，或先关闭 TUN 模式。"), page: "settings", section: "tun" },
         "NB-CORE-001": { title: I18n.t("找不到 sing-box 内核"), fix: I18n.t("程序目录的 core 文件夹里缺少 sing-box.exe，请重新解压完整的安装包。"), page: "settings", section: "about" },
-        "NB-CORE-002": { title: I18n.t("内核启动超时"), fix: I18n.t("内核已启动但没有响应。重试一次；仍然失败时在「设置 → 诊断」生成诊断包。"), page: "settings", section: "diag" },
+        "NB-CORE-002": { title: I18n.t("内核启动超时"), fix: I18n.t("内核已启动但没有响应。重试一次；仍然失败时在「设置 → 断流与诊断」生成诊断包。"), page: "settings", section: "diag" },
         "NB-CORE-003": { title: I18n.t("内核启动后立即退出"), fix: I18n.t("通常是配置被内核拒绝。日志页有内核给出的原因。"), page: "logs" },
         "NB-NET-001": { title: I18n.t("代理端口被占用"), fix: I18n.t("另一个程序（或另一个 NextBox）正在使用这个端口。关闭它，或在「设置 → 代理端口」换一个端口。"), page: "settings", section: "inbound" },
-        "NB-CONF-001": { title: I18n.t("无法生成配置"), fix: I18n.t("分流规则、DNS 或分组代理的设置有问题，错误信息里有具体原因。"), page: "settings", section: "route" },
+        "NB-CONF-001": { title: I18n.t("无法生成配置"), fix: I18n.t("分流规则、DNS 或分组代理的设置有问题，错误信息里有具体原因。"), page: "route" },
         "NB-IPC-010": { title: I18n.t("内核进程没有响应"), fix: I18n.t("界面和内核的连接断了。退出 NextBox 后重新打开。"), page: "settings", section: "diag" }
     })
     // an update: what the core found (UpdateInfo.app), where the download stands, and what the last update did
@@ -56,7 +57,7 @@ QtObject {
     function loadStall() { if (!mock) Api.stallState().then(function (s) { stall = s || {} }, function () {}) }
     function openStall(id) {
         stallKeepHosts = false
-        if (mock) { stallRecord = Mock.stallRecord; stallWanted(); return }
+        if (mock) { stallRecord = Mock.stallRecordOf(id); stallWanted(); return }
         Api.stallRecord(id, false).then(function (r) { stallRecord = r; stallWanted() }, fail)
     }
     // the sites its log lines name, shown or hidden
@@ -192,8 +193,14 @@ QtObject {
     property string corePath: ""
     // the sing-box program is where it belongs (false: nothing can connect until it is put there)
     property bool coreFound: true
-    // how many of the log's lines are warnings or errors (the home page's link to the log says so)
-    readonly property int logWarnings: { var n = 0, l = logLines; for (var i = 0; i < l.length; i++) if (/(WARN|ERROR|FATAL)|失败|错误/.test(l[i])) n++; return n }
+    // How many of the log's lines are warnings or errors, and how many are errors (the home
+    // page's link to the log says so). Counted by the test the log page filters with
+    // (LogLines.js): the number on the link is the number of rows the level it opens shows.
+    readonly property var logCounts: LogLines.counts(logLines)
+    readonly property int logWarnings: logCounts.warn
+    readonly property int logErrors: logCounts.error
+    // the level the log page opens with next ("warn" or "error": the home page's link); "" = as it was left
+    property string logsLevel: ""
     // this program runs as administrator; the NextBox service is installed and answers
     property bool elevated: false
     property bool serviceReady: false
@@ -201,6 +208,8 @@ QtObject {
     readonly property var trayGroups: { var hide = settings.trayHiddenGroups || []; return hide.length ? groups.filter(g => hide.indexOf(g.id) < 0) : groups }
     // the settings section to open next (a link from another page)
     property string settingsSection: ""
+    // the setting of the 分流 page to show next, by its name (搜索设置 found it there)
+    property string routeFind: ""
 
     // ---- nodes
     property var groupList: []            // the subscriptions and groups
@@ -230,6 +239,8 @@ QtObject {
         if (why === "connect") return I18n.t("连不上")
         if (why === "nodata") return I18n.t("无数据")
         if (why === "stalled") return I18n.t("被限速")
+        // (3.1.1) the download broke off before it was long enough to count
+        if (why === "cut") return I18n.t("中断")
         return I18n.t("失败")
     }
     function speedError(id) { speedRev; var r = speeds[id]; return r && r.error ? r.error : "" }
@@ -446,13 +457,82 @@ QtObject {
         })
     }
 
-    // one setting changed; the core answers with the new state
-    function patch(changes) {
-        if (mock) { settings = Object.assign({}, settings, changes); return }
-        Api.saveSettings(Object.assign({}, settings, changes)).catch(fail)
+    // ---- One or a few settings changed (3.1.1: PatchSettings). Only what changed is sent,
+    // by its name: the core puts it into the settings as it has them, so a second change
+    // made before the first was answered does not take the first back (sent whole, the
+    // settings of the second still had the old value of the first).
+    //
+    // The change shows here at once. Until the core has answered, it is laid over every
+    // state the core sends (the state after the first of two changes knows nothing of the
+    // second, and the second switch would flick back for a moment). When the core refuses
+    // a change, its state is asked for again: every switch then shows what is really set
+    // (系统代理 that could not be taken back stays on), and the caller says why.
+    property var patchesOut: []
+    function withPatches(s) {
+        var out = s
+        for (var i = 0; i < patchesOut.length; i++) out = Object.assign({}, out, patchesOut[i])
+        return out
+    }
+    // what is shown beside the settings themselves (the home page's and the tray's switches)
+    function showSettings(s) {
+        settings = s
+        if (mock) return    // (the sample interface keeps these in Mock: see mockShow)
+        routeMode = s.routeMode || "rule"
+        quick = { tun: !!s.tunEnabled, allowLan: !!s.allowLan, blockAds: !!s.blockAds, autoStart: !!s.autoStart, logToFile: !!s.logToFile }
+        systemProxy = !!s.systemProxy
+        trayFolded = !!s.trayNodesFolded
+        listen = s.listenAddress + ":" + s.mixedPort
+    }
+    // Sends the changes; the Promise is the core's answer. (A table of rules belongs to a
+    // routing scheme: it goes with the scheme it is of, and the core leaves it out when
+    // another scheme is in use by then. Whoever kept a table for a while names its scheme.)
+    function patchThen(changes) {
+        var sent = Object.assign({}, changes)
+        if ((sent.rules !== undefined || sent.scenes !== undefined || sent.finalTarget !== undefined) && sent.schemeId === undefined) sent.schemeId = settings.schemeId || 0
+        var shown = Object.assign({}, sent), before = {}
+        delete shown.schemeId
+        for (var k in shown) before[k] = settings[k]
+        patchesOut = patchesOut.concat([shown])
+        showSettings(Object.assign({}, settings, shown))
+        if (mock) mockShow()
+        function done() { patchesOut = patchesOut.filter(p => p !== shown) }
+        return (mock ? mockPatch(sent) : Api.patchSettings(sent)).then(function (r) { done(); if (mock) mockShow(); return r }, function (e) {
+            done()
+            if (mock) { settings = Object.assign({}, settings, before); mockShow() }
+            else Api.getState().then(applyState, function () {})
+            throw e
+        })
+    }
+    function patch(changes) { patchThen(changes).catch(fail) }
+    // ---- the sample interface's core: it notes every call for the probes, keeps the switches
+    // of the home page in Mock (as before), and refuses what a probe told it to (Mock.refuse:
+    // a setting's name with the value it will not take).
+    property var patchesSent: []
+    readonly property var mockNames: ({ tunEnabled: "tun", allowLan: "allowLan", blockAds: "blockAds", autoStart: "autoStart", logToFile: "logToFile" })
+    function mockPatch(sent) {
+        patchesSent = patchesSent.concat([sent])
+        return new Promise(function (resolve, reject) {
+            for (var k in sent) if (Mock.refuse[k] !== undefined && Mock.refuse[k] === sent[k]) { reject({ code: "NB-SYS-001", message: Mock.refuseWhy, method: "PatchSettings", params: [sent] }); return }
+            for (var n in mockNames) if (sent[n] !== undefined) Mock.setQuick(mockNames[n], !!sent[n])
+            if (sent.systemProxy !== undefined) Mock.systemProxy = !!sent.systemProxy
+            if (sent.routeMode !== undefined) Mock.routeMode = sent.routeMode
+            if (sent.trayNodesFolded !== undefined) Mock.trayFolded = !!sent.trayNodesFolded
+            resolve(null)
+        })
+    }
+    // the switches as the sample core has them, with the changes it has not answered yet
+    function mockShow() {
+        var q = Object.assign({}, Mock.quick), sys = Mock.systemProxy, mode = Mock.routeMode, folded = Mock.trayFolded
+        for (var i = 0; i < patchesOut.length; i++) {
+            var c = patchesOut[i]
+            for (var n in mockNames) if (c[n] !== undefined) q[mockNames[n]] = !!c[n]
+            if (c.systemProxy !== undefined) sys = !!c.systemProxy
+            if (c.routeMode !== undefined) mode = c.routeMode
+            if (c.trayNodesFolded !== undefined) folded = !!c.trayNodesFolded
+        }
+        quick = q; systemProxy = sys; routeMode = mode; trayFolded = folded
     }
     function setQuick(key, on) {
-        if (mock) { Mock.setQuick(key, on); syncMock(); return }
         var change = {}
         change[key === "tun" ? "tunEnabled" : key] = on
         patch(change)
@@ -487,18 +567,21 @@ QtObject {
     // the first switch to rule mode explains what it does out of the box
     property bool ruleTip: false
     function setRouteMode(mode) {
-        if (mock) { Mock.routeMode = mode; syncMock(); return }
         var first = mode === "rule" && !settings.ruleTipShown
         patch(first ? { routeMode: mode, ruleTipShown: true } : { routeMode: mode })
-        ruleTip = first
+        ruleTip = first && !mock
     }
     // A stall's verdict (stall.Ours, stall.Reportable): the program may be at
     // fault; the node or its line is; the record is worth sending to us.
     function stallOurs(v) { return v === "core" || v === "stuck" }
     function stallNodes(v) { return v === "node" || v === "slow" || v === "conn" }
     function stallReportable(v) { return v === "core" || v === "stuck" || v === "tun" || v === "unknown" }
-    function setSystemProxy(on) { if (mock) { Mock.systemProxy = on; syncMock() } else patch({ systemProxy: on }) }
-    function setTrayFolded(on) { if (mock) { Mock.trayFolded = on; syncMock() } else patch({ trayNodesFolded: on }) }
+    // A record (or its brief) is to be sent to us (stall.Record.Reportable): its verdict says
+    // so, and nothing about it says otherwise (noReport: it ended before its cause was found,
+    // or by something the user did).
+    function stallToReport(rec) { return !!rec && stallReportable(rec.verdict || "") && !rec.noReport }
+    function setSystemProxy(on) { patch({ systemProxy: on }) }
+    function setTrayFolded(on) { patch({ trayNodesFolded: on }) }
 
     function selectNode(id) {
         if (mock) { Mock.selectedNode = id; syncMock(); return }
@@ -592,7 +675,7 @@ QtObject {
         if (mock) return
         notice(I18n.t("正在更新全部订阅…"), "info")
         // (not a tick when one of them failed: its row says why)
-        tracked(Api.updateAllSubscriptions()).then(m => notice(m, groupList.some(g => g.url && g.updateError) ? "info" : "success"), fail)
+        tracked(Api.updateAllSubscriptions()).then(m => notice(m, groupList.some(g => g.url && (g.updateError || g.partial)) ? "info" : "success"), fail)
     }
     function openDataDir() { if (!mock) Api.openDataDir().catch(fail) }
     function refreshExit() { if (!mock) Api.refreshExit() }
@@ -702,7 +785,9 @@ QtObject {
 
     function applyState(st) {
         var wasRunning = running, wasGroup = currentGroupId, wasSelected = selectedNode
-        settings = st.settings
+        // (with the changes the core has not answered yet, see patchThen)
+        var now = withPatches(st.settings)
+        showSettings(now)
         schemes = st.schemes || []
         schemesMixed = st.schemesMixed || 0
         running = st.running
@@ -711,12 +796,7 @@ QtObject {
         applyUnused(st.ruleSetsUnused || null, !ready)
         proxyMode = st.proxyMode
         startedAt = st.startedAt || 0
-        routeMode = st.settings.routeMode
-        quick = { tun: !!st.settings.tunEnabled, allowLan: !!st.settings.allowLan, blockAds: !!st.settings.blockAds, autoStart: !!st.settings.autoStart, logToFile: !!st.settings.logToFile }
-        systemProxy = !!st.settings.systemProxy
-        trayFolded = !!st.settings.trayNodesFolded
-        listen = st.settings.listenAddress + ":" + st.settings.mixedPort
-        I18n.language = st.settings.language || "zh-CN"
+        I18n.language = now.language || "zh-CN"
         groupList = st.groups
         dataDir = st.dataDir || ""
         corePath = st.corePath || ""
@@ -888,7 +968,7 @@ QtObject {
         case "exitlookup":
             exitDone = Math.min(exitTotal, exitDone + 1)
             var looked = profiles.find(x => x.id === data.id)
-            if (looked) { looked.exitIp = data.ip || ""; looked.exitCountry = data.country || ""; looked.exitError = data.error || "" }
+            if (looked) { looked.exitIp = data.ip || ""; looked.exitCountry = data.country || ""; looked.exitError = data.error || ""; looked.exitFamily = settings.exitFamily || "" }
             nodeBusy(data.id, 0); nodeExit(data.id, data.ip || "", data.country || "", data.error || "")
             break
         case "exitlookup-done": exitTesting = false; nodeBusy(0, 0); loadProfiles(); break
@@ -988,8 +1068,9 @@ QtObject {
 
     // ------------------------------------------------------------ --mock
     function syncMock() {
-        running = Mock.running; busy = Mock.busy; proxyMode = Mock.proxyMode; routeMode = Mock.routeMode
-        startedAt = Mock.startedAt; quick = Mock.quick; systemProxy = Mock.systemProxy; trayFolded = Mock.trayFolded
+        running = Mock.running; busy = Mock.busy; proxyMode = Mock.proxyMode
+        startedAt = Mock.startedAt
+        mockShow()
         schemes = Mock.schemes
         listen = Mock.listen; hasNode = true; node = Object.assign({ id: Mock.selectedNode }, Mock.node); selectedNode = Mock.selectedNode
         groups = Mock.groups; policyCount = Mock.policyCount

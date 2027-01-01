@@ -117,14 +117,18 @@ Window {
         if (what === "connect") Session.toggle()
         else if (what === "test") Session.testGroup()
         else if (what === "mode-rule") Session.setRouteMode("rule")
-        else if (what === "mode-global") { Session.setRouteMode("global"); Session.settingsSection = "route"; win.page = "settings" }
+        else if (what === "mode-global") { Session.setRouteMode("global"); win.page = "route" }
         else if (what === "policy-home") { Session.policies = [{ id: 7, name: "新加坡 手选", mode: "select", selected: 2, now: 0, pinned: 0, nodes: [{ id: 2, name: "示例节点 新加坡 02", latency: 61 }, { id: 3, name: "示例节点 新加坡 03", latency: 88 }] }]; Session.selectedPolicy = 7 }
         else if (what === "rescale") { AppInfo.wantUiScale(125); reopenHere() }
         // to the tray and back (a maximised window comes back maximised)
         else if (what === "trayround") { toTray(); later.run(function () { win.fromTray() }, 1500) }
         else if (what === "stall-now") Session.stall = { now: { id: "20261220-211408", start: Session.now / 1000 - 18, end: 0, seconds: 18, dur: "", verdict: "", label: "", text: "" } }
-        else if (what === "stall-last") Session.stall = { last: Mock.stalls[1] }
-        else if (what === "stall-core") Session.stall = { last: Mock.stalls[0] }
+        else if (what === "stall-last") Session.stall = { last: Mock.stalls.find(s => s.id === "20261220-211408") }
+        else if (what === "stall-core") Session.stall = { last: Mock.stalls.find(s => s.id === "20261220-223140") }
+        // (3.1.1) a record that says itself that it is not for us: no 去反馈, whatever its verdict
+        else if (what === "stall-noreport") Session.stall = { last: Mock.stalls.find(s => s.id === "20261221-073000") }
+        // stall-open:<id>: the record of that id (the sample has one for each state, see Mock.stallRecordOf)
+        else if (what.indexOf("stall-open:") === 0) Session.openStall(what.slice(11))
         // (3.1.1) connections to the node that went dead: the node's line, so nothing asks for a report
         else if (what === "stall-conn") Session.stall = { last: { id: "20261229-073430", start: 1798500870, end: 1798500896, seconds: 26, dur: Mock.stalls[1].dur, verdict: "conn", label: "节点连接中断", text: "到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。" } }
         else if (what === "stall-conn-open") { Session.stallRecord = Object.assign({}, Mock.stallRecord, { verdict: "conn", label: "节点连接中断", text: "到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。" }); Session.stallWanted() }
@@ -134,6 +138,12 @@ Window {
         else if (what === "update") { Session.updateInfo = { current: "3.0.0-beta.1", latest: "3.0.0-beta.2", url: "", notes: I18n.t("### 修复\n- 示例条目一\n- 示例条目二") }; updateDialog.open() }
         else if (what === "smooth") { Session.settingsSection = "diag"; win.page = "settings"; smoothProbe.restart() }
         else if (what === "ruletip") Session.ruleTip = true
+        // (3.1.1) the TUN on while 系统代理 is chosen: its row and its pill are dimmed
+        else if (what === "tun-on") { Mock.setQuick("tun", true); Mock.systemProxy = true; Session.syncMock() }
+        // the log opened by the home page's link, left, and opened again by its tab: the level stays
+        else if (what === "loglink-back") { stack.currentItem.probe("loglink"); later.run(function () { win.page = "home"; later.run(function () { win.page = "logs" }, 700) }, 900) }
+        // a setting of the 分流 page found by 搜索设置
+        else if (what.indexOf("find-route:") === 0) { win.page = "settings"; later.run(function () { stack.currentItem.probe("goto:" + what.slice(11)) }, 700) }
         else if (what === "skipped") { Session.skipped = { count: 7, reasons: [{ reason: "mKCP 是 Xray 专有的传输方式，sing-box 内核不支持", count: 4 }, { reason: "暂不支持 XHTTP 的上下行分离（downloadSettings）", count: 2 }, { reason: "不支持的 ss 插件 xray-plugin", count: 1 }], items: [{ name: "香港 01 mKCP", reason: "mKCP 是 Xray 专有的传输方式，sing-box 内核不支持" }, { name: "香港 02 mKCP", reason: "mKCP 是 Xray 专有的传输方式，sing-box 内核不支持" }, { name: "日本 01", reason: "暂不支持 XHTTP 的上下行分离（downloadSettings）" }, { name: "美国 03 SS", reason: "不支持的 ss 插件 xray-plugin" }] }; skippedDialog.open() }
         else if (what === "toast-act") { toasts.offer("skipped", ""); toasts.show(I18n.t("“示例订阅”更新完成：128 个节点") + I18n.t("，%d 个未导入").replace("%d", 7), "success") }
         // the system's file dialogs (a script outside answers them)
@@ -154,6 +164,9 @@ Window {
         }
         // the longest message an import gives
         else if (what === "toast-import") toasts.show("已导入：分流规则、外观；更新了 2 个分组，新增 5 个节点、1 个分组代理", "success")
+        // (3.1.1) an import that found nothing usable: the node it failed at and why, read whole
+        else if (what === "toast-importfail") Session.fail({ message: Mock.importFail })
+        else if (what === "toast-importfail2") Session.fail({ message: Mock.importFail2 })
         else if (what === "toast-unused") Session.applyUnused([{ name: "telegram", tag: "geosite-telegram", reason: "还没有下载到" }, { name: "流媒体", tag: "set-3", reason: "这个地址返回的是网页，不是规则文件。请找到文件的直接下载地址" }, { name: "zz", tag: "geoip-zz", reason: "没有这个 IP 归属地" }], true)
         else if (what === "toast-unused1") Session.applyUnused([{ name: "telegram", tag: "geosite-telegram", reason: "它的文件没能下载下来，这一步暂时被跳过。" }], true)
         else if (what === "duppolicies") { dupPolicyDialog.sets = [{ name: "日本 自动", count: 3, keep: 4, drop: [9, 14], used: true }, { name: "香港 下载最快", count: 2, keep: 5, drop: [10], used: false }, { name: "常用 手选", count: 2, keep: 6, drop: [11], used: true }]; dupPolicyDialog.open() }
@@ -184,7 +197,7 @@ Window {
     property Timer later: Timer { property var fn; function run(f, ms) { fn = f; interval = ms; restart() } onTriggered: fn() }
     property Timer sectionTour: Timer {
         property int step: 0
-        readonly property var ids: ["dns", "appearance", "route", "general", "backup"]
+        readonly property var ids: ["dns", "appearance", "test", "general", "backup"]
         interval: 400; repeat: true
         onTriggered: { if (step >= ids.length) { stop(); Perf.stop(); return } stack.currentItem.section = ids[step++] }
     }
@@ -284,10 +297,11 @@ Window {
         suspended: !AppInfo.mock
         anchors { left: parent.left; right: parent.right; top: bar.bottom; bottom: parent.bottom }
         page: win.page
-        order: ["home", "nodes", "connections", "logs", "settings"]
+        order: ["home", "nodes", "route", "connections", "logs", "settings"]
         sources: ({
             home: "../pages/HomePage.qml",
             nodes: "../pages/NodesPage.qml",
+            route: "../pages/RoutePage.qml",
             connections: "../pages/ConnectionsPage.qml",
             logs: "../pages/LogsPage.qml",
             settings: "../pages/SettingsPage.qml"
@@ -388,7 +402,7 @@ Window {
         onConfirmed: { var list = ids; close(); Session.patch({ sortAfterTest: pick }); Api.testLatency(list, Session.settings.testMode || "url", pick).catch(Session.fail) }
         NextboxText { width: parent.width; wrapMode: Text.Wrap; text: I18n.tf("测试 {0} 个节点。测完以后节点怎么排？", sortDialog.ids.length) }
         NextboxChoice { width: parent.width; value: sortDialog.pick; options: [{ value: "default", label: I18n.t("默认顺序"), hint: I18n.t("恢复订阅中的原始顺序") }, { value: "latency", label: I18n.t("按延迟排序"), hint: I18n.t("按延迟从低到高排列") }, { value: "none", label: I18n.t("当前顺序"), hint: I18n.t("保持当前顺序") }]; onChosen: v => sortDialog.pick = v }
-        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("只问这一次。以后要改，前往「设置 → 订阅与测试 → 测延迟后的排序」。") }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("只问这一次。以后要改，前往「设置 → 测试 → 测延迟后的排序」。") }
     }
     Connections { target: Session; function onSortAsk(ids) { sortDialog.ids = ids; sortDialog.pick = "default"; sortDialog.open() } }
     Connections {
@@ -414,7 +428,7 @@ Window {
         function onActed(what) {
             if (what === "skipped") skippedDialog.open()
             else if (what === "deduped") dedupedDialog.open()
-            else if (what === "sets-open") { Session.settingsSection = "route"; win.page = "settings" }
+            else if (what === "sets-open") win.page = "route"
             else if (what === "sets-update" && !AppInfo.mock) Api.updateRuleSets().then(function (m) { Session.notice(m, "success") }, Session.fail)
         }
     }
@@ -431,7 +445,7 @@ Window {
             answered = true
             if (AppInfo.mock) { if (then) then(); return }
             // (the note first, then the merge: the merge changes rules, which a note saved after it would put back)
-            Api.saveSettings(Object.assign({}, Session.settings, { dupPoliciesAsked: true })).then(function () { if (then) then() }, Session.fail)
+            Session.patchThen({ dupPoliciesAsked: true }).then(function () { if (then) then() }, Session.fail)
         }
         width: 480
         title: I18n.tf("发现 {0} 组同名的分组代理", sets.length)
@@ -474,7 +488,7 @@ Window {
             Api.duplicatePolicies().then(function (l) { if (l && l.length && win.dupPoliciesDue) { dupPolicyDialog.sets = l; dupPolicyDialog.open() } }, function () {})
         }
     }
-    // 节点前的地区旗帜: shown once, the first time nodes are added (设置 → 订阅与测试 changes it later)
+    // 节点前的地区旗帜: shown once, the first time nodes are added (设置 → 测试 changes it later)
     NextboxDialog {
         id: countryDialog
         property string pick: "exit"
@@ -494,7 +508,7 @@ Window {
             ]
             onChosen: v => countryDialog.pick = v
         }
-        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("以后可以在「设置 → 订阅与测试」里更改。") }
+        NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text3; font.pixelSize: Theme.fsFaint; text: I18n.t("以后可以在「设置 → 测试」里更改。") }
     }
     // 这是 Clash 订阅，要一起导入哪些？ — the proxy groups, rules and DNS of a subscription added just now
     NextboxDialog {

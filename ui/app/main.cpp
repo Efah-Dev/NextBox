@@ -1,7 +1,7 @@
 // NextBox UI (Qt Quick). The prototype runs on mock data; the core process
 // and its pipe come with the next milestone.
 //
-//   --page home|nodes|connections|logs|settings   the page to open
+//   --page home|nodes|route|connections|logs|settings   the page to open
 //   --dark                                        dark theme
 //   --size WxH                                    window size (the window's place is then neither restored nor kept)
 //   --text qt|native|curve                        text rendering to compare
@@ -198,6 +198,17 @@ int main(int argc, char *argv[])
         qputenv("QSG_ATLAS_WIDTH", "512");
         qputenv("QSG_ATLAS_HEIGHT", "512");
     }
+    // (3.1.1) The JavaScript engine collects its garbage in one piece, as Qt did
+    // before 6.8, not a step at a time. With 分流 as a page of its own, made in the
+    // background like the other pages, a run of the probes now and then ended in a
+    // crash (9 of 239, when something else was made in the same moment): the
+    // engine had thrown away the properties and functions of objects of the page
+    // still being made ("Cannot find member data", "… is not a function"), which
+    // is what a collection in steps can do to objects made between two of its
+    // steps. In one piece there is no "between": 200 runs, no crash. The price is
+    // a pause of up to about 10 ms when it runs, a few times while starting.
+    if (!qEnvironmentVariableIsSet("QV4_GC_TIMELIMIT"))
+        qputenv("QV4_GC_TIMELIMIT", "0");
     // 界面大小 (设置 → 外观): everything larger or smaller, on top of Windows' own
     // scaling. Qt takes it when it starts, so it is read here, before that.
     int scaleAsked = 0;
@@ -390,6 +401,7 @@ int main(int argc, char *argv[])
     if (const QString dir = option(args, u"--probe"_s); !dir.isEmpty()) {
         QDir().mkpath(dir);
         info->setSampling(true);
+        info->setProbing(true);
         const bool scroll = args.contains(u"--probe-scroll"_s);
         // --probe-steady: the figures cover only what comes after the start
         if (args.contains(u"--probe-steady"_s))

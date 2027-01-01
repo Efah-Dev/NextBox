@@ -34,7 +34,8 @@ type ServiceInfo struct {
 	Problem string `json:"problem,omitempty"`
 	Detail  string `json:"detail,omitempty"`
 	// CoreDiffers: the service has another core in its folder than the one
-	// in NextBox's own (an update that did not reach the service). The
+	// in NextBox's own (an update that did not reach the service), or lacks
+	// a library the core loads (wintun.dll, libcronet.dll), or has another. The
 	// configuration is written for NextBox's own core, so such a service is
 	// not used until 更新服务 gave it that core.
 	CoreDiffers bool `json:"coreDiffers,omitempty"`
@@ -83,7 +84,7 @@ func (a *App) GetServiceInfo() ServiceInfo {
 	info.Usable = st.Protocol == service.Protocol
 	info.Older = st.Protocol < service.Protocol
 	a.serviceOK.Store(info.Usable)
-	info.CoreDiffers = st.CoreHash != "" && st.CoreHash != service.FileHash(a.corePath())
+	info.CoreDiffers = !service.SameFiles(st.CoreHash, a.coreDir())
 	if !info.Usable || st.Version != Version || info.CoreDiffers {
 		info.Problem = "outdated"
 	}

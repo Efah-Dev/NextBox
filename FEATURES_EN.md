@@ -38,7 +38,7 @@
 - **Rules**: by site category, domain, IP region, IP range or program, or in a text mode; rules can be named
 - **Rule sets**: domains, IPs, programs, site categories, IP regions and online sing-box rule-sets or Clash rule providers (YAML / text) in one named set with one target; bulk paste
 - **Right click on a connection**: add it to a rule set or make a new rule, by the site with its subdomains, the full name or the program; undo right away
-- **Bypass mainland China**: built-in Chinese domain and IP rules, no download. Known foreign sites and sites on the mainland China list are not resolved; the rest are resolved smartly (default: the direct DNS first, its answer kept when it is in mainland China, else the remote DNS through the proxy), with the remote DNS through the proxy (never poisoned) or with the direct DNS
+- **Bypass mainland China**: built-in Chinese domain and IP rules, no download. Known foreign sites and sites on the mainland China list are not resolved; the rest are resolved with the remote DNS through the proxy (the default of a new install: never poisoned, and the direct DNS does not see the names), smartly (the direct DNS first, its answer kept when it is in mainland China, else the remote DNS through the proxy; installs from before 3.0.4 keep this one) or with the direct DNS
 - **Policy groups**: group nodes by region, name keywords or by hand, use the fastest or a chosen one, and send different sites through different groups; you can also connect through a policy group (traffic is still counted per node), and an automatic group has its own test interval and is tested again right after a network change; a policy group card on the node page tests and sorts its own nodes by latency and download speed
 - **Ad blocking**: in every route mode; the list can be the built-in one, anti-AD, AdRules, 217heidai (full or lite) or AWAvenue; a third-party list downloads in the background after connecting and updates once a day
 - **A single node**: rules, rule sets and route steps can send their traffic to one node, besides direct, proxy, block and the policy groups
@@ -70,8 +70,8 @@ format is sing-box's, with only the protocols and options NextBox needs added. I
 
 | | |
 |---|---|
-| Version | **NextBox-core 1.0.2**, based on sing-box 1.15.0-beta.1 |
-| Build tags | `with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_purego, badlinkname, tfogo_checklinkname0` |
+| Version | **NextBox-core 1.0.6**, based on sing-box 1.15.0-beta.7 |
+| Build tags | `with_quic, with_dhcp, with_wireguard, with_utls, with_clash_api, with_naive_outbound, with_openvpn, with_purego, badlinkname, tfogo_checklinkname0` |
 
 What it adds to sing-box (VLESS encryption, XHTTP, mieru, Juicity, TrustTunnel, WARP over MASQUE, and two DNS options), and how far each
 is verified, is in [NextBox-core's README](https://github.com/Efah-Dev/NextBox-core/blob/main/README_EN.md). `libcronet.dll` is the network library NaiveProxy needs.
@@ -101,7 +101,7 @@ Encrypted "with the Windows account", `profiles.json` opens only in this account
 **Does the service need updating after updating NextBox?** Yes. *Settings → TUN mode* shows *Update service* when the versions differ.
 
 **A Chinese site still goes through the proxy with the bypass on?** Sites on the mainland China list go direct; others are resolved first and judged by the region of their IP.
-The default smart resolve asks the direct DNS first, so Chinese sites get the address nearest to you; if one still looks foreign, add a "domain → direct" rule.
+A new install resolves names through the proxy, so a Chinese site that is not on the list may get an address abroad: choose "smart resolve" (the direct DNS first, so Chinese sites get the address nearest to you), or add a "domain → direct" rule for it.
 
 **What is subscription DNS?** Some providers name their own DNS servers in Clash or sing-box subscriptions. NextBox offers them on import (ticked by default);
 while one of that subscription's nodes is connected they replace the remote DNS, and they look up its nodes' addresses. Other subscriptions are not affected. *Settings → DNS* switches it off or sets it by hand.

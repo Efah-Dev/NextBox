@@ -19,7 +19,7 @@ NextboxDialog {
     footLeft: NextboxButton {
         kind: "ghost"; small: true; icon: "settings"; text: I18n.t("去重设置")
         Accessible.description: I18n.t("更新订阅时去掉重复节点")
-        onClicked: { root.close(); Session.settingsSection = "test"; Session.goPage("settings") }
+        onClicked: { root.close(); Session.settingsSection = "sub"; Session.goPage("settings") }
     }
 
     NextboxText {

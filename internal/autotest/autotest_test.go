@@ -1,7 +1,9 @@
 package autotest
 
 import (
+	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -198,4 +200,37 @@ func TestChooseFirst(t *testing.T) {
 	if got := ChooseFirst([]int64{1}, lat); got != 0 {
 		t.Errorf("none works: %d", got)
 	}
+}
+
+// watchers counts the goroutines that wait for the daily times.
+func watchers() int {
+	buf := make([]byte, 1<<20)
+	return strings.Count(string(buf[:runtime.Stack(buf, true)]), "watchTimes")
+}
+
+// Stop ends the goroutine that waits for the daily times (NB-21): up to
+// 3.1.1 one stayed behind for every connection that had a daily group, since
+// a stopped ticker's channel never closes. Stopping twice is harmless.
+func TestStopEndsDailyWatcher(t *testing.T) {
+	base := watchers()
+	for i := 0; i < 8; i++ {
+		c := Start([]Group{{Tag: "d", Times: []int{8 * 60}}, {Tag: "i", Every: time.Hour}}, func(Group, Why) {})
+		// (a goroutine that has not run yet does not show its function)
+		for n := 0; i == 0 && n < 100 && watchers() != base+1; n++ {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if i == 0 && watchers() != base+1 {
+			t.Fatalf("no watcher while the clock runs: %d, before %d", watchers(), base)
+		}
+		c.Stop()
+		c.Stop()
+	}
+	for i := 0; i < 100 && watchers() > base; i++ {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := watchers(); n != base {
+		t.Errorf("%d watchers left after 8 clocks were stopped", n-base)
+	}
+	var none *Clock
+	none.Stop()
 }

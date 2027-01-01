@@ -59,6 +59,13 @@ func MeasureRTT(ctx context.Context, proxy *url.URL, testURL string, timeout tim
 
 // Measure is MeasureRTT with the time of the first request.
 func Measure(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration) (RTT, error) {
+	return measure(ctx, proxy, testURL, timeout, false)
+}
+
+// measure is Measure; once: only the first request is made, and its time is
+// the result (for a caller that asks whether there is an answer, not how fast
+// an open connection is).
+func measure(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration, once bool) (RTT, error) {
 	tr := &http.Transport{
 		Proxy:               http.ProxyURL(proxy),
 		MaxIdleConnsPerHost: 1,
@@ -89,6 +96,9 @@ func Measure(ctx context.Context, proxy *url.URL, testURL string, timeout time.D
 		return RTT{MS: -1}, SimplifyErr(err)
 	}
 	first := time.Since(start)
+	if once {
+		return RTT{MS: millis(first), First: first}, nil
+	}
 	start = time.Now()
 	if err := get(); err != nil {
 		return RTT{MS: millis(first), First: first}, nil
@@ -97,6 +107,77 @@ func Measure(ctx context.Context, proxy *url.URL, testURL string, timeout time.D
 }
 
 func millis(d time.Duration) int { return max(1, int(d.Milliseconds())) }
+
+// MeasureEither asks whether testURL or FallbackTestURL(testURL) answers
+// through the proxy: a test URL can fail where the way works (see
+// FallbackTestURL), and the stall monitor must not take that for a node that
+// is down. One request each, side by side: the fallback is asked as soon as
+// the first address has failed, or has kept silent for a third of the
+// timeout. Whichever answers first is the result, and all of it is over
+// within timeout (the fallback has what is left of it: two thirds when the
+// first address is silent).
+//
+// The time reported, MS and First alike, is how long the request that
+// answered took by itself, connecting to the node and its handshakes
+// included: not counted from the start when it was the fallback's. That is
+// the node's time, which is what a caller compares with a limit of its own
+// (stall.SlowMs). When neither answers, the error is the first address's.
+func MeasureEither(ctx context.Context, proxy *url.URL, testURL string, timeout time.Duration) (RTT, error) {
+	return measureEither(ctx, proxy, testURL, FallbackTestURL(testURL), timeout)
+}
+
+func measureEither(ctx context.Context, proxy *url.URL, testURL, alt string, timeout time.Duration) (RTT, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel() // the one that is still on its way is given up
+	type answer struct {
+		rtt RTT
+		err error
+		alt bool
+	}
+	out := make(chan answer, 2)
+	start := time.Now()
+	go func() {
+		r, err := measure(ctx, proxy, testURL, timeout, true)
+		out <- answer{r, err, false}
+	}()
+	head := time.NewTimer(timeout / 3)
+	defer head.Stop()
+	left, asked := 1, false
+	ask := func() {
+		rest := timeout - time.Since(start)
+		if asked || rest <= 0 {
+			return
+		}
+		asked = true
+		left++
+		go func() {
+			r, err := measure(ctx, proxy, alt, rest, true)
+			out <- answer{r, err, true}
+		}()
+	}
+	var first, second error
+	for left > 0 {
+		select {
+		case <-head.C:
+			ask()
+		case a := <-out:
+			left--
+			if a.err == nil {
+				return a.rtt, nil
+			}
+			if a.alt {
+				second = a.err
+			} else {
+				first = a.err
+				ask()
+			}
+		}
+	}
+	if first == nil {
+		first = second
+	}
+	return RTT{MS: -1}, first
+}
 
 // Exit is what ProbeExit learned about the node in use.
 type Exit struct {
@@ -215,6 +296,9 @@ func LocateFamily(ctx context.Context, proxy *url.URL, timeout time.Duration, fa
 	var first error
 	for _, u := range urls {
 		loc, err := TraceAt(ctx, client, u)
+		if err == nil {
+			err = wrongFamily(loc, family) // (trace.go)
+		}
 		if err == nil || ctx.Err() != nil {
 			return loc, err
 		}

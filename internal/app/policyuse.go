@@ -53,6 +53,9 @@ func (a *App) switchPolicy(id int64) bool {
 	if proc == nil || tag == "" {
 		return false
 	}
+	if a.remoteDNSChanges(id, 0) {
+		return false
+	}
 	if err := proc.API.SelectProxy(a.ctx, config.TagProxy, tag); err != nil {
 		a.log(i18n.T("切换节点失败，将重启内核: ") + err.Error())
 		return false
@@ -66,6 +69,31 @@ func (a *App) switchPolicy(id int64) bool {
 		a.log(i18n.T("已切换到分组代理: ") + p.Name)
 	}
 	a.followPolicy()
+	return true
+}
+
+// remoteDNSOwner is whose DNS the running config has as its remote DNS: a
+// subscription's own, or the one of the settings (config.Input.
+// RemoteDNSGroup). It is written into the config, so the core cannot go over
+// to a node or policy group with another one by a switch alone.
+type remoteDNSOwner struct {
+	group int64 // the subscription (group ID), 0 for the DNS of the settings
+	// of tells the same for a policy group the config holds (0: for a node
+	// of the group nodeGroup); nil when there is no remote DNS (direct mode)
+	of func(policy, nodeGroup int64) int64
+}
+
+// remoteDNSChanges reports whether switching the running core to a policy
+// group (0: to a node of the group nodeGroup) would leave it with the wrong
+// remote DNS, and says so in the log: the caller restarts the core instead.
+func (a *App) remoteDNSChanges(policy, nodeGroup int64) bool {
+	a.mu.Lock()
+	owner := a.remoteDNS
+	a.mu.Unlock()
+	if owner.of == nil || owner.of(policy, nodeGroup) == owner.group {
+		return false
+	}
+	a.log(i18n.T("这次切换要换远程 DNS，重新连接一次"))
 	return true
 }
 
@@ -107,6 +135,16 @@ func (a *App) followPolicy() {
 	}
 	a.mu.Lock()
 	changed := a.proc == p && a.runningPolicy == id && a.runningID != node
+	a.mu.Unlock()
+	if !changed {
+		return
+	}
+	// Another node is in use: what the stall monitor was looking at is over.
+	// (Told before the new node is the running one: a reset the monitor has
+	// on its way must not find the new node's tag under the old stall.)
+	a.stall.Calm(i18n.T("分组代理换了节点"))
+	a.mu.Lock()
+	changed = a.proc == p && a.runningPolicy == id && a.runningID != node
 	if changed {
 		a.runningID = node
 	}

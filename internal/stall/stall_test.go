@@ -16,18 +16,24 @@ type fakeEnv struct {
 	connErr error
 	fail    map[string]bool // checks that fail
 	skip    map[string]bool
-	ms      map[string]int    // how long a check takes (40 ms when not said)
-	onCheck func(kind string) // before a check is answered (the mutex is held)
+	errs    map[string]error         // what a check answers instead (ErrOneSession)
+	hold    map[string]chan struct{} // a check of this kind waits until the channel is closed
+	ms      map[string]int           // how long a check takes (40 ms when not said)
+	onCheck func(kind string)        // before a check is answered (the mutex is held)
 	network string
 	states  []State
 	said    []string
 	asked   []string
 	// Reset: how often it was asked, what it then does (the mutex is held), what it answers
-	resets     int
-	onReset    func()
-	resetErr   error
-	resetAlls  int // the second try: everything
-	onResetAll func()
+	resets      int
+	onReset     func()
+	resetErr    error
+	resetAlls   int // the second try: every proxied connection
+	onResetAll  func()
+	resetAllErr error
+	scopes      []ResetScope // what was asked for, in order
+	udp         bool         // the node is carried over UDP
+	snapErr     error
 }
 
 func (e *fakeEnv) Conns(context.Context) ([]Conn, error) {
@@ -38,10 +44,19 @@ func (e *fakeEnv) Conns(context.Context) ([]Conn, error) {
 
 func (e *fakeEnv) Check(_ context.Context, kind string) (int, error) {
 	e.mu.Lock()
+	held := e.hold[kind]
+	e.mu.Unlock()
+	if held != nil {
+		<-held
+	}
+	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.asked = append(e.asked, kind)
 	if e.onCheck != nil {
 		e.onCheck(kind)
+	}
+	if err := e.errs[kind]; err != nil {
+		return 0, err
 	}
 	if e.skip[kind] {
 		return 0, ErrSkip
@@ -56,21 +71,29 @@ func (e *fakeEnv) Check(_ context.Context, kind string) (int, error) {
 }
 
 func (e *fakeEnv) Info() Info {
-	return Info{App: "3.0.0", Core: "NextBox-core 1.0.0", OS: "Windows 11", Mode: "TUN 模式", Route: "规则分流", NodeType: "VLESS Reality", NodeName: "My Secret Airport 01"}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return Info{App: "3.0.0", Core: "NextBox-core 1.0.0", OS: "Windows 11", Mode: "TUN 模式", Route: "规则分流", NodeType: "VLESS Reality", NodeName: "My Secret Airport 01", UDP: e.udp}
 }
 func (e *fakeEnv) Network() string { e.mu.Lock(); defer e.mu.Unlock(); return e.network }
 func (e *fakeEnv) Snapshot(context.Context) (string, error) {
-	return "goroutine 1 [select]:\nmain.main()", nil
-}
-func (e *fakeEnv) Reset(_ context.Context, all bool) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if all {
+	if e.snapErr != nil {
+		return "", e.snapErr
+	}
+	return "goroutine 1 [select]:\nmain.main()", nil
+}
+func (e *fakeEnv) Reset(_ context.Context, scope ResetScope) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.scopes = append(e.scopes, scope)
+	if scope == ResetProxied {
 		e.resetAlls++
 		if e.onResetAll != nil {
 			e.onResetAll()
 		}
-		return nil
+		return e.resetAllErr
 	}
 	e.resets++
 	if e.onReset != nil {
@@ -108,6 +131,8 @@ func newRig(t *testing.T) *rig {
 	r.m = New(env, t.TempDir(), Defaults())
 	r.m.Clock = func() time.Time { r.clock.Lock(); defer r.clock.Unlock(); return r.now }
 	r.m.Connected(true)
+	// (the checks write the record while they run: they are done before the directory goes)
+	t.Cleanup(r.m.bg.Wait)
 	return r
 }
 
@@ -257,7 +282,7 @@ func TestDeadConnectionsAreReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Verdict != VerdictConn || !rec.Reset || !rec.Snapshot || rec.Text != Explain(VerdictConn, nil, true) {
+	if rec.Verdict != VerdictConn || !rec.Reset || !rec.Snapshot || rec.Text != Explain(VerdictConn, nil, true) || rec.Reportable() {
 		t.Errorf("record: verdict %q, reset %v, snapshot %v, text %q", rec.Verdict, rec.Reset, rec.Snapshot, rec.Text)
 	}
 	if Ours(rec.Verdict) || Reportable(rec.Verdict) {
@@ -584,7 +609,7 @@ func TestResetOnlyForDeadConnections(t *testing.T) {
 	if now == nil || now.Verdict != VerdictConn || r.env.resets != 1 {
 		t.Fatalf("state %+v, resets %d", now, r.env.resets)
 	}
-	if now.Text != explain(VerdictConn, nil, true, connLeft) || !strings.Contains(now.Text, "重新连接可以恢复") {
+	if now.Text != explain(VerdictConn, nil, told{snapshot: true, how: connLeft}) || !strings.Contains(now.Text, "重置没有成功") || !strings.Contains(now.Text, "重新连接可以恢复") {
 		t.Errorf("text after a failed reset: %q", now.Text)
 	}
 }
@@ -816,7 +841,7 @@ func TestOneCardInTenMinutes(t *testing.T) {
 	if n := len(r.m.Store().List()); n != 2 {
 		t.Errorf("%d records, want both", n)
 	}
-	r.m.Configure(true, false)
+	r.m.Configure(true, false, true)
 	r.now = r.now.Add(5 * time.Second)
 	r.flowing(700)
 	stall()

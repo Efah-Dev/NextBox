@@ -45,6 +45,7 @@ const (
 	ReasonConnect = "connect" // no connection through the node
 	ReasonNoData  = "nodata"  // an answer and then nothing
 	ReasonStalled = "stalled" // a few bytes and then nothing: the file's address is throttled for this node
+	ReasonCut     = "cut"     // a few bytes and then the connection broke
 )
 
 // A download that brought less than stallBytes and then nothing for
@@ -126,6 +127,8 @@ func failed(err error, status int) Result {
 	switch {
 	case status == -1:
 		return Result{Error: i18n.T("测速文件只传了一点就停了，多半是这个地址被节点限速"), Reason: ReasonStalled}
+	case status == -2:
+		return Result{Error: i18n.T("测速文件刚开始传，连接就断了"), Reason: ReasonCut}
 	case status != 0:
 		return Result{Error: fmt.Sprintf(i18n.T("测速文件返回 HTTP %d"), status), Reason: ReasonRefused + ":" + strconv.Itoa(status)}
 	case err == nil:
@@ -181,6 +184,9 @@ func Download(ctx context.Context, proxy *url.URL, file string, limit time.Durat
 		bytes int64
 	}
 	marks := make([]mark, 0, 256)
+	// the connection broke (reset, or closed short of the file's length): not
+	// the file's end, and not a limit of ours
+	cut := false
 	for got < maxBytes {
 		n, err := resp.Body.Read(buf)
 		now := time.Now()
@@ -209,11 +215,20 @@ func Download(ctx context.Context, proxy *url.URL, file string, limit time.Durat
 			if got == 0 {
 				return failed(err, 0)
 			}
+			cut = ctx.Err() == nil
 			break
 		}
 	}
 	if got == 0 {
 		return failed(nil, 0)
+	}
+	// A connection that broke after a few bytes measured nothing either (128
+	// bytes in a millisecond read as a speed): the other file is tried. One
+	// that broke after a good part is measured up to there, as below.
+	if cut && got < min(stallBytes, maxBytes) {
+		r := failed(nil, -2)
+		r.Bytes = got
+		return r
 	}
 	stalled := time.Since(latest) >= stallGap-200*time.Millisecond
 	if stalled && got < min(stallBytes, maxBytes) {

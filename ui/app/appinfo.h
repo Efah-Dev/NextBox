@@ -80,6 +80,13 @@ public:
     // Shift is held down right now (a click that means "the other way")
     Q_INVOKABLE bool shiftDown() const;
     Q_INVOKABLE void setClipboardText(const QString &text) const;
+    // For the probes (--probe) alone: a click and a key press handed to the window as the
+    // system would hand them, with the modifier keys held (x and y in the window; button
+    // 0 = the left one). While probing, the clipboard is one of the probe's own: what a
+    // probe copies does not take the place of what the user has copied.
+    void setProbing(bool on) { m_probing = on; }
+    Q_INVOKABLE void probeClick(double x, double y, int modifiers, int button);
+    Q_INVOKABLE void probeKey(int key, int modifiers);
 
     QString version() const;
     QString qtVersion() const;
@@ -139,6 +146,8 @@ private:
     QString m_mono;
     QString m_ui;
     bool m_mock = false;
+    bool m_probing = false;
+    mutable QString m_probeClipboard;
     QString m_installDir;
     int m_scale = 100, m_scaleMax = 200, m_scaleWanted = 100;
     double m_weightScale = 1.0;

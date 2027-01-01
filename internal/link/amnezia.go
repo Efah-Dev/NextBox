@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"math"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -322,17 +323,62 @@ func wgKey(v any) bool {
 	return err == nil && len(b) == 32
 }
 
+// wgNumber reports whether v, a number of a WireGuard endpoint, is one the
+// core takes: not there, or a whole number from 0 to most (a pasted endpoint
+// may say "51820", which the core refuses, and with it the whole config).
+func wgNumber(v any, most int64) bool {
+	switch n := v.(type) {
+	case nil:
+		return true
+	case float64:
+		return n >= 0 && n <= float64(most) && n == float64(int64(n))
+	case int:
+		return n >= 0 && int64(n) <= most
+	case int64:
+		return n >= 0 && n <= most
+	}
+	return false
+}
+
+// wgNoReserved reports whether a peer's reserved bytes are written out and
+// empty ([] or ""): the core takes that for none, and so must the check (a
+// subscription node of that shape was skipped at the next update).
+func wgNoReserved(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(x) == ""
+	case []any:
+		return len(x) == 0
+	}
+	return false
+}
+
 // checkWireGuard checks what every WireGuard endpoint must have right for
-// the core to take it: the keys, the addresses, and that the peers agree on
-// whether they share the addresses out among them.
+// the core to take it: the keys, the addresses, the kind of each value (a
+// number where the core wants one), and that the peers agree on whether they
+// share the addresses out among them.
 func checkWireGuard(ob map[string]any) error {
 	if !wgKey(ob["private_key"]) {
 		return errors.New(i18n.T("WireGuard 节点的私钥不正确"))
 	}
+	// one prefix or a list of them; anything else (a number, an object) the
+	// core refuses
 	prefixes := func(v any) bool {
-		list, _ := v.([]any)
-		if s, one := v.(string); one {
-			list = []any{s}
+		var list []any
+		switch x := v.(type) {
+		case nil:
+		case string:
+			list = []any{x}
+		case []any:
+			list = x
+		case []string:
+			for _, s := range x {
+				list = append(list, s)
+			}
+		default:
+			return false
 		}
 		for _, a := range list {
 			s, _ := a.(string)
@@ -344,6 +390,11 @@ func checkWireGuard(ob map[string]any) error {
 	}
 	if !prefixes(ob["address"]) {
 		return errors.New(i18n.T("WireGuard 节点的本机地址不正确"))
+	}
+	// (any size the core's number holds: it does not limit the MTU, and a
+	// node that says 70000 is one it takes)
+	if !wgNumber(ob["mtu"], math.MaxUint32) {
+		return errors.New(i18n.T("WireGuard 节点的 MTU 不正确"))
 	}
 	peers, _ := ob["peers"].([]any)
 	if len(peers) == 0 {
@@ -357,6 +408,21 @@ func checkWireGuard(ob map[string]any) error {
 		}
 		if psk, has := p["pre_shared_key"]; has && psk != "" && !wgKey(psk) {
 			return errors.New(i18n.T("WireGuard 节点的预共享密钥不正确"))
+		}
+		if addr, has := p["address"]; has && addr != nil {
+			if _, isText := addr.(string); !isText {
+				return errors.New(i18n.T("WireGuard 节点的服务器地址不正确"))
+			}
+		}
+		if !wgNumber(p["port"], 65535) {
+			return errors.New(i18n.T("WireGuard 节点的服务器端口不正确"))
+		}
+		if !wgNumber(p["persistent_keepalive_interval"], 65535) {
+			return errors.New(i18n.T("WireGuard 节点的保活间隔不正确"))
+		}
+		// three bytes, as a list of numbers or in Base64
+		if r := p["reserved"]; !wgNoReserved(r) && wgReserved(r) == nil {
+			return errors.New(i18n.T("WireGuard 节点的 reserved 不正确"))
 		}
 		ips, has := p["allowed_ips"]
 		if !has {
@@ -390,10 +456,15 @@ func checkAmnezia(ob map[string]any) error {
 	if !has {
 		return nil
 	}
-	m, _ := raw.(map[string]any)
-	if m == nil {
+	if raw == nil {
 		delete(ob, "amnezia")
 		return nil
+	}
+	// (a text or a list was dropped without a word up to 3.1.1, and the node
+	// came in as plain WireGuard, which its server does not answer)
+	m, _ := raw.(map[string]any)
+	if m == nil {
+		return errors.New(i18n.T("AmneziaWG 的设置不正确"))
 	}
 	fixed, err := amneziaOf(m)
 	if err != nil {
@@ -609,9 +680,20 @@ func ParseWGConf(text string) (*Node, error) {
 		if v := p["presharedkey"]; v != "" {
 			one["pre_shared_key"] = v
 		}
-		// with one peer everything goes to it; with several the file says
-		// which addresses go to which
-		if ips := list(p["allowedips"]); len(ips) > 0 && len(peers) > 1 {
+		// Kept as the file says, also for one peer (as the Clash importer
+		// keeps allowed-ips), and checked below: a line that is no address
+		// range is a mistake in the file, not something to pass over. (The
+		// config leaves one peer's out again, see config.withoutAllowedIPs:
+		// everything sent to the node goes to its only peer.) An address
+		// without a length is that one address, as wg reads it.
+		if ips := list(p["allowedips"]); len(ips) > 0 {
+			for i, ip := range ips {
+				prefix := "/32"
+				if strings.Contains(ip.(string), ":") {
+					prefix = "/128"
+				}
+				ips[i] = withPrefix(ip.(string), prefix)
+			}
 			one["allowed_ips"] = ips
 		}
 		if n, err := strconv.Atoi(p["persistentkeepalive"]); err == nil && n > 0 && n <= 65535 {

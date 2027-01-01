@@ -84,8 +84,9 @@ type Status struct {
 	Version  string `json:"version"`  // the NextBox version it was installed from
 	Protocol int    `json:"protocol"` // see Protocol
 	Dir      string `json:"dir"`      // where it is installed
-	// CoreHash is the SHA-256 of its sing-box.exe, so that NextBox can tell
-	// whether it runs the same core as NextBox's own folder.
+	// CoreHash is one SHA-256 over its files (FilesHash: the core, its
+	// libraries and the service itself), so that NextBox can tell whether it
+	// runs what is in NextBox's own folder. (Earlier services: of the core alone.)
 	CoreHash string `json:"coreHash"`
 	Running  bool   `json:"running"` // a core is running
 	// Autostart is the program started when the calling user logs on, "" =

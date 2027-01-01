@@ -340,12 +340,48 @@ bool AppInfo::shiftDown() const
 
 QString AppInfo::clipboardText() const
 {
+    if (m_probing)
+        return m_probeClipboard;
     return QGuiApplication::clipboard()->text();
 }
 
 void AppInfo::setClipboardText(const QString &text) const
 {
+    if (m_probing) {
+        m_probeClipboard = text;
+        return;
+    }
     QGuiApplication::clipboard()->setText(text);
+}
+
+// What QtGui offers QtTest: an event put through the window system's own way in, so
+// that it reaches the window, its handlers and its shortcuts as one of Windows' does.
+Q_GUI_EXPORT void qt_handleMouseEvent(QWindow *window, const QPointF &local, const QPointF &global, Qt::MouseButtons state,
+                                      Qt::MouseButton button, QEvent::Type type, Qt::KeyboardModifiers mods, int timestamp);
+Q_GUI_EXPORT void qt_handleKeyEvent(QWindow *window, QEvent::Type t, int k, Qt::KeyboardModifiers mods, const QString &text, bool autorep, ushort count);
+
+void AppInfo::probeClick(double x, double y, int modifiers, int button)
+{
+    if (!m_probing || !m_window)
+        return;
+    // (a second apart by their own clock: two clicks are never a double click)
+    static int at = 100000;
+    at += 1000;
+    const QPointF local(x, y);
+    const QPointF global = m_window->mapToGlobal(local);
+    const Qt::MouseButton b = button ? Qt::MouseButton(button) : Qt::LeftButton;
+    const Qt::KeyboardModifiers mods(modifiers);
+    qt_handleMouseEvent(m_window, local, global, b, b, QEvent::MouseButtonPress, mods, at);
+    qt_handleMouseEvent(m_window, local, global, Qt::NoButton, b, QEvent::MouseButtonRelease, mods, at + 40);
+}
+
+void AppInfo::probeKey(int key, int modifiers)
+{
+    if (!m_probing || !m_window)
+        return;
+    const Qt::KeyboardModifiers mods(modifiers);
+    qt_handleKeyEvent(m_window, QEvent::KeyPress, key, mods, QString(), false, 1);
+    qt_handleKeyEvent(m_window, QEvent::KeyRelease, key, mods, QString(), false, 1);
 }
 
 double AppInfo::primaryHz() const

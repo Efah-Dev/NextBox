@@ -1,14 +1,18 @@
 import QtQuick
 import NextBox
 
-// 诊断: a report for a bug the user wants to tell about. NextBox writes it
-// to a file and sends nothing itself.
+// 断流与诊断: the stall monitor with what it recorded, and a report for a bug
+// the user wants to tell about (NextBox writes it to a file and sends nothing
+// itself). (3.1.1: a section of its own again, out of 日志与诊断.)
 Column {
     id: root
     spacing: 14
     property string summary
     property string lastPath
     property bool working: false
+    property bool advanced: false
+    function unfold() { advanced = true }
+    function probe(what) { if (what === "advanced") advanced = true; else if (what === "clear") stalls = stalls.filter(s => !s.end) }
     Component.onCompleted: { if (!AppInfo.mock) Api.diagnosticsSummary().then(s => summary = s, function () {}); loadStalls() }
     // the stalls the monitor has kept (internal/stall), the newest first
     property var stalls: []
@@ -33,8 +37,14 @@ Column {
                 label: I18n.t("断流监控"); hint: I18n.t("连接着却不通的时候，记下当时的情况并判断原因。平时只看内核里的连接，不额外发请求")
                 NextboxSwitch { checked: !Session.settings.stallMonitorOff; onToggled: on => Session.patch({ stallMonitorOff: !on }) }
             }
+            // (3.1.1) what the monitor does about it by itself; off, it only watches and records
             NextboxSettingRow {
-                label: I18n.t("恢复后提示"); hint: I18n.t("关掉后只记录，不在主页出现卡片"); last: true
+                label: I18n.t("自动恢复"); hint: I18n.t("查出只是旧连接断了时，重置当前节点的连接；不行再重置全部代理连接。直连的连接不动")
+                shown: !Session.settings.stallMonitorOff
+                NextboxSwitch { checked: !Session.settings.stallNoRecover; onToggled: on => Session.patch({ stallNoRecover: !on }) }
+            }
+            NextboxSettingRow {
+                label: I18n.t("恢复后提示"); hint: I18n.t("断流结束后在首页提示一次"); last: true
                 shown: !Session.settings.stallMonitorOff
                 NextboxSwitch { checked: !Session.settings.stallQuiet; onToggled: on => Session.patch({ stallQuiet: !on }) }
             }
@@ -47,7 +57,8 @@ Column {
         actions: NextboxButton {
             visible: root.stalls.length > 0
             kind: "ghost"; small: true; icon: "trash"; text: I18n.t("清空")
-            onClicked: { if (AppInfo.mock) root.stalls = []; else Api.clearStalls().then(root.loadStalls, Session.fail) }
+            // (the record of a stall that is still going on stays: the core keeps it too)
+            onClicked: { if (AppInfo.mock) root.stalls = root.stalls.filter(s => !s.end); else Api.clearStalls().then(root.loadStalls, Session.fail) }
         }
         Column {
             width: parent.width
@@ -58,17 +69,28 @@ Column {
                     id: stallRow
                     required property var modelData
                     required property int index
-                    width: parent.width; height: 44
+                    // (3.1.1) a stall shows from the moment it is declared: still going on (no end
+                    // yet, and no verdict until its checks are through); and how it ended, when
+                    // something other than the connection coming back ended it
+                    readonly property bool going: !modelData.end
+                    readonly property string how: modelData.interrupted ? I18n.t("程序退出时还没恢复") : modelData.endedBy ? I18n.tf("结束于：{0}", modelData.endedBy) : ""
+                    width: parent.width; height: how ? 58 : 44
                     Rectangle { visible: stallRow.index > 0; width: parent.width; height: 1; color: Theme.line; opacity: 0.6 }
-                    NextboxText { anchors.verticalCenter: parent.verticalCenter; width: 150; text: root.stallDay(stallRow.modelData.start); color: Theme.text2; font.pixelSize: Theme.fsSmall }
-                    NextboxText { x: 158; anchors.verticalCenter: parent.verticalCenter; width: 96; text: stallRow.modelData.dur; font.weight: Font.Bold }
-                    NextboxBadge {
-                        x: 262; anchors.verticalCenter: parent.verticalCenter
-                        readonly property string v: stallRow.modelData.verdict
-                        text: stallRow.modelData.label
-                        tone: Session.stallNodes(v) ? "mid" : Session.stallOurs(v) ? "bad" : v === "dns" || v === "tun" ? "accent" : "plain"
+                    Item {
+                        id: stallLine
+                        y: stallRow.how ? 4 : 0
+                        width: parent.width; height: stallRow.how ? 34 : 44
+                        NextboxText { anchors.verticalCenter: parent.verticalCenter; width: 150; text: root.stallDay(stallRow.modelData.start); color: Theme.text2; font.pixelSize: Theme.fsSmall }
+                        NextboxText { x: 158; anchors.verticalCenter: parent.verticalCenter; width: 96; text: stallRow.going ? I18n.t("还在断流") : stallRow.modelData.dur; color: stallRow.going ? Theme.mid : Theme.text; font.weight: Font.Bold }
+                        NextboxBadge {
+                            x: 262; anchors.verticalCenter: parent.verticalCenter
+                            readonly property string v: stallRow.modelData.verdict || ""
+                            text: stallRow.modelData.label || I18n.t("正在判断")
+                            tone: Session.stallNodes(v) ? "mid" : Session.stallOurs(v) ? "bad" : v === "dns" || v === "tun" ? "accent" : "plain"
+                        }
+                        NextboxButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } kind: "ghost"; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallRow.modelData.id) }
                     }
-                    NextboxButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } kind: "ghost"; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallRow.modelData.id) }
+                    NextboxText { visible: stallRow.how !== ""; y: 34; width: parent.width - 60; text: stallRow.how; color: Theme.text3; font.pixelSize: Theme.fsFaint }
                 }
             }
             NextboxText {
@@ -144,58 +166,78 @@ Column {
         }
     }
 
-    // 渲染实验: other ways of drawing the interface, to find which one is smooth
-    // on this computer. They take effect the next time NextBox starts.
+    // 高级: what is for finding out why the interface itself misbehaves, folded away.
+    // A search for one of these opens it (unfold).
     NextboxCard {
-        id: lab
-        title: I18n.t("渲染实验")
-        width: parent.width; height: implicitHeight
-        actions: NextboxButton { kind: "ghost"; small: true; text: I18n.t("全部恢复默认"); onClicked: Perf.resetOptions() }
-        readonly property var rows: [
-            { key: "backend", label: I18n.t("图形接口"), hint: I18n.t("默认 Direct3D 11"), options: [["", I18n.t("默认")], ["d3d11", "Direct3D 11"], ["d3d12", "Direct3D 12"], ["vulkan", "Vulkan"], ["opengl", "OpenGL"]] },
-            { key: "renderLoop", label: I18n.t("渲染线程"), hint: I18n.t("默认在独立线程绘制"), options: [["", I18n.t("默认")], ["threaded", I18n.t("独立线程")], ["basic", I18n.t("界面线程")]] },
-            { key: "animation", label: I18n.t("动画计时"), hint: I18n.t("默认按真实时间推进"), options: [["", I18n.t("默认")], ["elapsed", I18n.t("按真实时间")], ["vsync", I18n.t("按刷新间隔")]] },
-            { key: "vsync", label: I18n.t("垂直同步"), hint: I18n.t("关闭后不等显示器刷新，可能撕裂"), options: [["", I18n.t("开启")], ["off", I18n.t("关闭")]] },
-            { key: "alpha", label: I18n.t("透明窗口"), hint: I18n.t("关闭后 Mica 不可用，窗口合成方式不同"), options: [["", I18n.t("开启")], ["off", I18n.t("关闭")]] },
-            { key: "text", label: I18n.t("文字渲染"), hint: I18n.t("默认使用系统渲染"), options: [["", I18n.t("默认")], ["native", I18n.t("系统")], ["qt", "Qt"], ["curve", I18n.t("曲线")]] }
-        ]
-        Column {
-            width: parent.width
-            NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; bottomPadding: 6; lineHeight: 1.4
-                          text: I18n.t("界面不流畅时，逐项换一种试：改一项，退出并重新打开 NextBox 再看。按 Ctrl+Shift+R 可以录一段帧时间，文件里记着当时用的是哪一套。") }
-            Repeater {
-                model: lab.rows
-                NextboxSettingRow {
-                    id: labRow
-                    required property var modelData
-                    required property int index
-                    label: modelData.label
-                    hint: modelData.hint + I18n.t(" · 当前生效：") + (Perf.active[modelData.key] || I18n.t("默认"))
-                    last: index === lab.rows.length - 1
-                    NextboxSelect {
-                        width: Theme.controlWidth
-                        value: Perf.options[labRow.modelData.key] || ""
-                        options: labRow.modelData.options.map(o => ({ value: o[0], label: o[1] }))
-                        onChosen: v => Perf.setOption(labRow.modelData.key, v)
-                    }
-                    NextboxText { visible: (Perf.options[labRow.modelData.key] || "") !== "" ; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("重启后生效"); color: Theme.mid; font.pixelSize: Theme.fsSmall }
-                }
-            }
-            Row {
-                topPadding: 8
-                spacing: 8
-                NextboxButton { text: I18n.t("退出 NextBox"); onClicked: Session.quit() }
-                NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("退出后重新打开，新的设置才会生效"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
-            }
-        }
-    }
-
-    NextboxCard {
-        title: I18n.t("调试")
+        title: I18n.t("高级")
         width: parent.width; height: implicitHeight
         NextboxSettingRow {
-            label: I18n.t("调试浮层"); hint: I18n.t("显示帧时间、内存、渲染方式和最近一次内核调用。快捷键 Ctrl+Shift+D"); last: true
-            NextboxButton { text: I18n.t("显示 / 隐藏"); onClicked: Session.debugToggle() }
+            label: I18n.t("渲染实验和调试"); hint: I18n.t("界面不流畅或显示不对时用，平时不用打开"); last: true
+            NextboxButton { kind: "ghost"; small: true; text: root.advanced ? I18n.t("收起") : I18n.t("展开"); Accessible.name: I18n.t("高级"); onClicked: root.advanced = !root.advanced }
+        }
+    }
+    NextboxReveal {
+        shown: root.advanced
+        width: parent.width
+        contentHeight: advancedCards.height
+        Column {
+            id: advancedCards
+            width: parent.width
+            spacing: 14
+            // 渲染实验: other ways of drawing the interface, to find which one is smooth
+            // on this computer. They take effect the next time NextBox starts.
+            NextboxCard {
+                id: lab
+                title: I18n.t("渲染实验")
+                width: parent.width; height: implicitHeight
+                actions: NextboxButton { kind: "ghost"; small: true; text: I18n.t("全部恢复默认"); onClicked: Perf.resetOptions() }
+                readonly property var rows: [
+                    { key: "backend", label: I18n.t("图形接口"), hint: I18n.t("默认 Direct3D 11"), options: [["", I18n.t("默认")], ["d3d11", "Direct3D 11"], ["d3d12", "Direct3D 12"], ["vulkan", "Vulkan"], ["opengl", "OpenGL"]] },
+                    { key: "renderLoop", label: I18n.t("渲染线程"), hint: I18n.t("默认在独立线程绘制"), options: [["", I18n.t("默认")], ["threaded", I18n.t("独立线程")], ["basic", I18n.t("界面线程")]] },
+                    { key: "animation", label: I18n.t("动画计时"), hint: I18n.t("默认按真实时间推进"), options: [["", I18n.t("默认")], ["elapsed", I18n.t("按真实时间")], ["vsync", I18n.t("按刷新间隔")]] },
+                    { key: "vsync", label: I18n.t("垂直同步"), hint: I18n.t("关闭后不等显示器刷新，可能撕裂"), options: [["", I18n.t("开启")], ["off", I18n.t("关闭")]] },
+                    { key: "alpha", label: I18n.t("透明窗口"), hint: I18n.t("关闭后 Mica 不可用，窗口合成方式不同"), options: [["", I18n.t("开启")], ["off", I18n.t("关闭")]] },
+                    { key: "text", label: I18n.t("文字渲染"), hint: I18n.t("默认使用系统渲染"), options: [["", I18n.t("默认")], ["native", I18n.t("系统")], ["qt", "Qt"], ["curve", I18n.t("曲线")]] }
+                ]
+                Column {
+                    width: parent.width
+                    NextboxText { width: parent.width; wrapMode: Text.Wrap; color: Theme.text2; bottomPadding: 6; lineHeight: 1.4
+                                  text: I18n.t("界面不流畅时，逐项换一种试：改一项，退出并重新打开 NextBox 再看。按 Ctrl+Shift+R 可以录一段帧时间，文件里记着当时用的是哪一套。") }
+                    Repeater {
+                        model: lab.rows
+                        NextboxSettingRow {
+                            id: labRow
+                            required property var modelData
+                            required property int index
+                            label: modelData.label
+                            hint: modelData.hint + I18n.t(" · 当前生效：") + (Perf.active[modelData.key] || I18n.t("默认"))
+                            last: index === lab.rows.length - 1
+                            NextboxSelect {
+                                width: Theme.controlWidth
+                                value: Perf.options[labRow.modelData.key] || ""
+                                options: labRow.modelData.options.map(o => ({ value: o[0], label: o[1] }))
+                                onChosen: v => Perf.setOption(labRow.modelData.key, v)
+                            }
+                            NextboxText { visible: (Perf.options[labRow.modelData.key] || "") !== "" ; anchors.verticalCenter: parent.verticalCenter; text: I18n.t("重启后生效"); color: Theme.mid; font.pixelSize: Theme.fsSmall }
+                        }
+                    }
+                    Row {
+                        topPadding: 8
+                        spacing: 8
+                        NextboxButton { text: I18n.t("退出 NextBox"); onClicked: Session.quit() }
+                        NextboxText { anchors.verticalCenter: parent.verticalCenter; text: I18n.t("退出后重新打开，新的设置才会生效"); color: Theme.text3; font.pixelSize: Theme.fsSmall }
+                    }
+                }
+            }
+
+            NextboxCard {
+                title: I18n.t("调试")
+                width: parent.width; height: implicitHeight
+                NextboxSettingRow {
+                    label: I18n.t("调试浮层"); hint: I18n.t("显示帧时间、内存、渲染方式和最近一次内核调用。快捷键 Ctrl+Shift+D"); last: true
+                    NextboxButton { text: I18n.t("显示 / 隐藏"); onClicked: Session.debugToggle() }
+                }
+            }
         }
     }
 }

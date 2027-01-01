@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"regexp"
 	"slices"
@@ -29,11 +30,20 @@ type nodeDNS struct {
 	list    []store.DNSOverride
 	groups  map[int64]store.GroupDNS
 	servers map[string]map[string]any // the DNS servers picked so far, by tag
-	hosts   map[string][]string       // fixed addresses of the server names picked
+	hosts   map[string][]string       // fixed addresses an override gives the server names picked
+	// subHosts are the fixed addresses the subscriptions' own hosts give, by
+	// group: each subscription answers for its own nodes only. (Up to 3.1.1
+	// they shared one list by name, and of two subscriptions that give one
+	// name different addresses the one loaded last won for both.)
+	subHosts map[int64]map[string][]string
 }
 
 // TagNodeHosts answers server names that an override gives fixed addresses.
 const TagNodeHosts = "dns-node-hosts"
+
+// subHostsTag is the DNS server that answers the node names of a
+// subscription from the fixed addresses it brought (GroupDNS.Hosts).
+func subHostsTag(groupID int64) string { return "dns-sub-hosts-" + strconv.FormatInt(groupID, 10) }
 
 // nodeOverrideTag is the DNS server of override i (0-based) for node names.
 func nodeOverrideTag(i int) string { return "dns-node-" + strconv.Itoa(i+1) }
@@ -42,7 +52,7 @@ func nodeOverrideTag(i int) string { return "dns-node-" + strconv.Itoa(i+1) }
 func subResolverTag(groupID int64) string { return "dns-sub-" + strconv.FormatInt(groupID, 10) }
 
 func newNodeDNS(list []store.DNSOverride, groups map[int64]store.GroupDNS) *nodeDNS {
-	return &nodeDNS{list: list, groups: groups, servers: map[string]map[string]any{}, hosts: map[string][]string{}}
+	return &nodeDNS{list: list, groups: groups, servers: map[string]map[string]any{}, hosts: map[string][]string{}, subHosts: map[int64]map[string][]string{}}
 }
 
 // apply sets the resolver of each outbound in obs that dials a server name;
@@ -91,8 +101,11 @@ func (d *nodeDNS) resolver(host string, group int64) (string, error) {
 	}
 	// the subscription's hosts, as Clash clients use them
 	if ips := validIPs(d.groups[group].Hosts[host]); len(ips) > 0 {
-		d.hosts[host] = ips
-		return TagNodeHosts, nil
+		if d.subHosts[group] == nil {
+			d.subHosts[group] = map[string][]string{}
+		}
+		d.subHosts[group][host] = ips
+		return subHostsTag(group), nil
 	}
 	if r := d.groups[group].Resolver; r != "" {
 		tag := subResolverTag(group)
@@ -122,6 +135,9 @@ func (d *nodeDNS) dnsServers() []any {
 	}
 	if len(d.hosts) > 0 {
 		out = append(out, map[string]any{"type": "hosts", "tag": TagNodeHosts, "predefined": d.hosts})
+	}
+	for _, group := range slices.Sorted(maps.Keys(d.subHosts)) {
+		out = append(out, map[string]any{"type": "hosts", "tag": subHostsTag(group), "predefined": d.subHosts[group]})
 	}
 	return out
 }

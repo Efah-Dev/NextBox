@@ -15,6 +15,10 @@ class NodeModel : public QAbstractListModel {
     Q_PROPERTY(int selected READ selected WRITE setSelected NOTIFY selectedChanged)
     // how many rows are ticked (multi-select)
     Q_PROPERTY(int checkedCount READ checkedCount NOTIFY checkedChanged)
+    // Which kind of address 查出口 IP asks for (the setting exitFamily: "", "4" or "6"). A
+    // node shows the exit that was found for this kind only: one looked up while another
+    // kind was asked for is not an answer to what is asked now.
+    Q_PROPERTY(QString exitFamily READ exitFamily WRITE setExitFamily NOTIFY exitFamilyChanged)
 
 public:
     enum Role { IdRole = Qt::UserRole + 1, NameRole, TypeRole, ServerRole, LatencyRole, CountryRole, SelectedRole, CheckedRole, SpeedRole, BusyRole, NicRole,
@@ -30,6 +34,8 @@ public:
     int count() const { return int(m_nodes.size()); }
     int selected() const { return m_selected; }
     void setSelected(int row);
+    QString exitFamily() const { return m_exitFamily; }
+    void setExitFamily(const QString &family);
 
     Q_INVOKABLE void fill(int n);
     // The nodes of a group, as the core gives them (GetProfiles), and the one in use.
@@ -54,6 +60,8 @@ public:
     int checkedCount() const { return m_checkedCount; }
     Q_INVOKABLE void toggleChecked(int row);
     Q_INVOKABLE void checkRange(int row);
+    // A plain click on a row: a Shift+click after it starts there, as after a tick.
+    Q_INVOKABLE void setAnchor(int row);
     Q_INVOKABLE void checkAll();
     Q_INVOKABLE void clearChecked();
     Q_INVOKABLE QVariantList checkedIds() const;
@@ -64,6 +72,7 @@ signals:
     void countChanged();
     void selectedChanged();
     void checkedChanged();
+    void exitFamilyChanged();
 
 private:
     struct Node {
@@ -71,6 +80,7 @@ private:
         QString name, type, server, country;
         int port = 0;                         // of its server; 0 = none
         QString exit, exitCountry, exitNote;  // the address its traffic leaves from, its country, or why none was found
+        QString exitFamily;                   // the kind of address that lookup asked for ("", "4", "6")
         int latency = 0; // ms; 0 = not tested, -1 = failed
         qint64 speed = 0; // bytes per second; 0 = not tested, -1 = failed
         int busy = 0;     // 1 = its latency, 2 = its download speed is being measured
@@ -92,5 +102,6 @@ private:
     int rowOf(qint64 id) const;
     int m_selected = 0;
     int m_checkedCount = 0;
-    int m_anchor = -1; // the row ticked last, where a Shift+click starts
+    QString m_exitFamily;
+    int m_anchor = -1; // the row ticked or clicked last, where a Shift+click starts
 };

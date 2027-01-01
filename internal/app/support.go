@@ -141,7 +141,10 @@ func (a *App) fetchRuleSetsLocked(names []string, proxy string) error {
 			a.log(i18n.T("规则集已下载: ") + u)
 			continue
 		}
-		if mirror == store.LocalRuleSetMirror && ruleset.Has(name) {
+		// (a bundled copy that only stands in, the ad list's, is taken when
+		// there is no file yet; once there is one the list is downloaded as
+		// before it was bundled, see refreshStandIns)
+		if _, statErr := os.Stat(dest); mirror == store.LocalRuleSetMirror && ruleset.Has(name) && !(ruleset.StandIn(name) && statErr == nil) {
 			if err := ruleset.Install(name, dest); err != nil {
 				a.log(i18n.T("规则集获取失败: ") + err.Error())
 				errs = append(errs, err)
@@ -154,7 +157,7 @@ func (a *App) fetchRuleSetsLocked(names []string, proxy string) error {
 		if remote == store.LocalRuleSetMirror {
 			remote = store.RemoteRuleSetMirror
 		}
-		err := downloadFile(a.ctx, client, config.RuleSetURL(remote, name), dest)
+		err := a.downloadRuleSet(client, config.RuleSetURL(remote, name), dest)
 		if err == nil {
 			a.noteRuleSet(name, nil)
 			a.log(i18n.T("规则集已下载: ") + name)
@@ -529,6 +532,9 @@ func (a *App) refreshAdList(now bool) {
 // without is asked for again (through the proxy now) and taken up when it
 // comes.
 func (a *App) refreshRuleSets(now bool) {
+	if now {
+		a.refreshStandIns()
+	}
 	a.refreshAdList(now)
 	a.retryUnusedRuleSets(now)
 }

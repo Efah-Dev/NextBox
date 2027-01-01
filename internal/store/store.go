@@ -68,6 +68,11 @@ type Store struct {
 
 	// regionOf finds a node's region for SortByRegion (SetRegionFunc)
 	regionOf func(Profile) string
+
+	// good is the node list as it was last read from the disk or written to
+	// it (plain JSON): what memory goes back to when a change cannot be
+	// saved (saveDataLocked).
+	good []byte
 }
 
 func Open(dir string) (*Store, error) {
@@ -112,6 +117,7 @@ func Open(dir string) (*Store, error) {
 			g.Clash.SubRemote = true
 		}
 	}
+	s.rememberLocked()
 	return s, nil
 }
 
@@ -165,15 +171,58 @@ func writeJSON(path string, v any) error {
 	return writeFileAtomicMode(path, b, 0o644)
 }
 
+// saveDataLocked writes the node list after a change. When that fails the
+// change is undone: memory goes back to the list as it was last read or
+// written, so that what the caller reports as failed did not happen. (Before,
+// the change stayed in memory and the next save of anything wrote it: a
+// "could not delete" that deleted all the same.) With it go the test results
+// and traffic counters not saved yet, which is the smaller loss.
 func (s *Store) saveDataLocked() error {
+	err := s.writeDataLocked()
+	if err != nil {
+		s.rollbackLocked()
+	}
+	return err
+}
+
+// writeDataLocked writes the node list and leaves memory as it is when that
+// fails: for Flush and the like, which have no change of their own to undo
+// and would only lose the results they were to save.
+func (s *Store) writeDataLocked() error {
 	if s.locked {
 		return nil // the real list is still sealed on disk
 	}
-	b, err := s.encodeDataLocked()
+	plain, b, err := s.encodeDataLocked()
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(s.profilesPath(), b)
+	if err := writeFileAtomic(s.profilesPath(), b); err != nil {
+		return err
+	}
+	s.good = plain
+	return nil
+}
+
+// rememberLocked takes the node list in memory for the one on disk: after
+// it was read (Open, Unlock).
+func (s *Store) rememberLocked() {
+	if s.locked {
+		return
+	}
+	if b, err := json.Marshal(&s.data); err == nil {
+		s.good = b
+	}
+}
+
+// rollbackLocked puts the node list back as it was last read or written.
+func (s *Store) rollbackLocked() {
+	if s.locked || s.good == nil {
+		return
+	}
+	var d data
+	if json.Unmarshal(s.good, &d) == nil {
+		s.data = d
+	}
 }
 
 func (s *Store) nextIDLocked() int64 {
@@ -183,18 +232,28 @@ func (s *Store) nextIDLocked() int64 {
 
 // ---- settings ----
 
+// Settings returns the settings: a copy of the caller's own (Settings.Clone),
+// which it may change as it likes.
 func (s *Store) Settings() Settings {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.settings
+	return s.settings.Clone()
 }
 
+// SaveSettings keeps a copy of v. Settings that cannot be written are not
+// taken: the ones there were stay.
 func (s *Store) SaveSettings(v Settings) error {
+	v = v.Clone()
 	v.fillDefaults()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	old := s.settings
 	s.settings = v
-	return s.saveSettingsLocked()
+	if err := s.saveSettingsLocked(); err != nil {
+		s.settings = old
+		return err
+	}
+	return nil
 }
 
 func (s *Store) saveSettingsLocked() error {
@@ -315,7 +374,7 @@ func (s *Store) SetUpdateError(groupID int64, msg string) {
 		return
 	}
 	g.UpdateError = msg
-	s.saveDataLocked()
+	s.writeDataLocked() // (a note: nothing to undo when it cannot be written)
 }
 
 func (s *Store) DeleteGroup(id int64) error {
@@ -533,6 +592,16 @@ func (s *Store) ReplaceGroupProfiles(groupID int64, list []Profile, keepOrder bo
 // user added to the group themself (Profile.Own) are not the update's to
 // remove at all: they stay as they are.
 func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOrder bool, failed map[int]bool) error {
+	return s.ReplaceGroupProfilesPartly(groupID, list, keepOrder, failed, nil)
+}
+
+// ReplaceGroupProfilesPartly is ReplaceGroupProfilesExcept for an update in
+// which some links were also read only in part (partial, by Profile.Link:
+// a Clash configuration one of whose proxy-providers could not be
+// downloaded, see PartialRead). The nodes such a link did bring are the
+// update's as ever; the ones it had before and did not bring stay as they
+// are, like those of a link that was not read at all.
+func (s *Store) ReplaceGroupProfilesPartly(groupID int64, list []Profile, keepOrder bool, failed, partial map[int]bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	g := s.groupLocked(groupID)
@@ -572,21 +641,76 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 		b, _ := json.Marshal(p.Outbound)
 		return string(b)
 	}
-	for _, sameServer := range []bool{true, false} {
+	// Two kinds of old nodes are not the update's to hand to just any node of
+	// the same name (3.1.1):
+	//
+	// A node of a link that could not be read this time (unread): nothing is
+	// known about it, and it stays as it is. Before, a node of another link
+	// that happened to carry its name took its ID, and with the ID the star,
+	// the chain proxies and the rules that meant the old one; when the link
+	// came back, its node was a new one without any of that.
+	//
+	// A node the user added themself (Own): a subscription node takes it over
+	// only when it connects the same way. Before, one of the same name on
+	// another server replaced the user's server with its own.
+	unread := func(prev *Profile) bool { return failed[prev.Link] && !prev.Own }
+	// A node of a link that was read only in part (partial) is in between:
+	// what the link did bring is matched as ever, but its name alone does not
+	// give it to a node of another link (its own may be the one that was not
+	// downloaded), nor to one of its own link while that had several of the
+	// name (which of them came is not known). Before, a starred node of a
+	// partly read link lost its ID and its star to the node of that name in
+	// another link, which had moved to another server in the same update.
+	sameName := func(prev *Profile) int {
+		n := 0
+		for _, o := range old[prev.Type+"|"+prev.Name] {
+			if o.Link == prev.Link && !o.Own {
+				n++
+			}
+		}
+		return n
+	}
+	byNameAlone := func(prev *Profile, i int) bool {
+		if prev.Own || !partial[prev.Link] {
+			return true
+		}
+		return prev.Link == list[i].Link && sameName(prev) < 2
+	}
+	// Three passes: the same way to connect first; then the name within the
+	// node's own link (of two links that each have a node of the name, each
+	// keeps its own, also when one of them moved to another server or went);
+	// then the name in any link (a node that moved from one link to another).
+	const (
+		byServer = iota
+		byNameInLink
+		byName
+	)
+	for pass := byServer; pass <= byName; pass++ {
+		sameServer := pass == byServer
 		for i := range list {
 			k := list[i].Type + "|" + list[i].Name
 			if prevOf[i] != nil || excluded[k] || (sameServer && len(old[k]) < 2 && named[k] < 2) {
 				continue
 			}
 			ob := ""
-			if sameServer {
+			if sameServer || slices.ContainsFunc(old[k], func(prev *Profile) bool { return prev.Own }) {
 				ob = outbound(&list[i])
 			}
 			for _, prev := range old[k] {
-				if !taken[prev.ID] && (!sameServer || outbound(prev) == ob) {
-					prevOf[i], taken[prev.ID] = prev, true
-					break
+				if taken[prev.ID] || unread(prev) {
+					continue
 				}
+				if (sameServer || prev.Own) && outbound(prev) != ob {
+					continue
+				}
+				if pass == byNameInLink && prev.Link != list[i].Link && !prev.Own {
+					continue
+				}
+				if !sameServer && !byNameAlone(prev, i) {
+					continue
+				}
+				prevOf[i], taken[prev.ID] = prev, true
+				break
 			}
 		}
 	}
@@ -597,7 +721,7 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 	// beside its own copy). The user's own nodes are left out of this.
 	byOutbound := map[string][]*Profile{}
 	for _, prev := range oldOrder {
-		if !taken[prev.ID] && !prev.Own && len(prev.Chain) == 0 {
+		if !taken[prev.ID] && !prev.Own && !unread(prev) && len(prev.Chain) == 0 {
 			k := prev.Type + "|" + outbound(prev)
 			byOutbound[k] = append(byOutbound[k], prev)
 		}
@@ -640,7 +764,9 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 			slotNew[list[i].Link] = append(slotNew[list[i].Link], i)
 		}
 	}
-	movable := func(prev *Profile) bool { return !taken[prev.ID] && !prev.Own && !prev.Gone && len(prev.Chain) == 0 }
+	movable := func(prev *Profile) bool {
+		return !taken[prev.ID] && !prev.Own && !prev.Gone && !unread(prev) && len(prev.Chain) == 0
+	}
 	alike := func(prev *Profile, i int) bool {
 		return prevOf[i] == nil && prev.Type == list[i].Type && prev.Link == list[i].Link && alikeNames(prev.Name, list[i].Name)
 	}
@@ -720,8 +846,9 @@ func (s *Store) ReplaceGroupProfilesExcept(groupID int64, list []Profile, keepOr
 		switch {
 		case p.Own:
 			// the user's own node: no subscription decides about it
-		case failed[p.Link]:
-			// its link could not be read this time: nothing is known about it
+		case failed[p.Link] || partial[p.Link]:
+			// its link could not be read this time, or not all of it: nothing
+			// is known about it
 		case p.Favorite || g.KeepWorking && p.Latency > 0:
 			p.Gone = true
 		default:
@@ -897,12 +1024,13 @@ func (s *Store) SetSpeed(id int64, speed int64, errMsg, reason string, at int64)
 }
 
 // SetExit records where a node's traffic leaves (or why that could not be
-// found); call Flush to save.
-func (s *Store) SetExit(id int64, ip, country, errMsg string, at int64) {
+// found), and which kind of address was asked for (family: "", "4" or "6",
+// Settings.ExitFamily at the time); call Flush to save.
+func (s *Store) SetExit(id int64, ip, country, errMsg, family string, at int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p := s.profileLocked(id); p != nil {
-		p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt = ip, country, errMsg, at
+		p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt, p.ExitFamily = ip, country, errMsg, at, family
 	}
 }
 
@@ -933,7 +1061,15 @@ func (s *Store) ClearResults(ids []int64, latency, speed bool) (int, error) {
 		}
 		// (the exit goes with the latency: both are what a test through the node found)
 		if latency && p.ExitAt != 0 {
-			p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt = "", "", "", 0
+			p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt, p.ExitFamily = "", "", "", 0, ""
+			had = true
+		}
+		// and so does the country that was read from the exit, with its
+		// address: left behind, the address was what the apps showed as the
+		// exit again right after it was cleared. (A country looked up from
+		// the server's own address is no test result, and stays.)
+		if latency && p.CountrySource == CountryExit {
+			p.Country, p.CountryIP, p.CountrySource, p.CountryAt = "", "", "", 0
 			had = true
 		}
 		if speed && (p.Speed != 0 || p.SpeedError != "" || p.SpeedAt != 0) {
@@ -959,11 +1095,12 @@ func (s *Store) AddTraffic(id int64, up, down int64) {
 	}
 }
 
-// Flush persists in-memory changes made by SetLatency / AddTraffic.
+// Flush persists in-memory changes made by SetLatency / AddTraffic. When it
+// cannot, they stay in memory for the next one.
 func (s *Store) Flush() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveDataLocked()
+	return s.writeDataLocked()
 }
 
 func (s *Store) SelectedID() int64 {

@@ -12,10 +12,12 @@ func TestTestResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := map[string]any{"type": "vless", "server": "a.example", "server_port": 443}
-	added, err := s.AddProfiles(g.ID, []Profile{{Name: "A", Type: "vless", Outbound: out}, {Name: "B", Type: "vless", Outbound: map[string]any{"type": "vless", "server": "b.example", "server_port": 443}}})
-	if err != nil {
+	// (brought by the subscription: a node the user added is not the update's
+	// to move to another server, see TestOwnNodeKeepsItsServer)
+	if err := s.ReplaceGroupProfiles(g.ID, []Profile{{Name: "A", Type: "vless", Outbound: out}, {Name: "B", Type: "vless", Outbound: map[string]any{"type": "vless", "server": "b.example", "server_port": 443}}}, false); err != nil {
 		t.Fatal(err)
 	}
+	added := s.Profiles(g.ID)
 	a, b := added[0].ID, added[1].ID
 	s.SetLatency(a, 90, "", 100, "url")
 	s.SetSpeed(a, 5<<20, "", "", 200)

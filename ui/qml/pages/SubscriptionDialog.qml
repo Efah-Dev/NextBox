@@ -84,7 +84,9 @@ NextboxDialog {
                 required property int index
                 required property string url
                 readonly property var st: root.stateOf(index)
-                width: parent.width; height: linkField.height
+                // (3.1.1) the last update read this link in part ({ sources, failed }): said under it
+                readonly property var part: st && st.partial ? st.partial : null
+                width: parent.width; height: linkField.height + (part ? partNote.height + 4 : 0)
                 NextboxTextField {
                     id: linkField
                     // (the same width in every row, whatever stands beside it)
@@ -97,20 +99,28 @@ NextboxDialog {
                 NextboxText {
                     id: linkState
                     visible: !!linkRow.st
-                    anchors { left: linkField.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                    anchors { left: linkField.right; leftMargin: 8; verticalCenter: linkField.verticalCenter }
                     width: 64; elide: Text.ElideRight
                     text: !linkRow.st ? "" : linkRow.st.error ? linkRow.st.error : I18n.tf("{0} 个", linkRow.st.nodes)
-                    color: linkRow.st && linkRow.st.error ? Theme.bad : Theme.text3
+                    color: linkRow.st && linkRow.st.error ? Theme.bad : linkRow.part ? Theme.mid : Theme.text3
                     font.pixelSize: Theme.fsSmall
                 }
                 NextboxPressable {
                     id: linkDrop
                     visible: root.links.count > 1
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    anchors { right: parent.right; verticalCenter: linkField.verticalCenter }
                     width: 26; height: 26
                     Accessible.name: I18n.t("删除这条链接")
                     onClicked: { root.links.remove(linkRow.index); root.askToday.restart() }
                     NextboxIcon { anchors.centerIn: parent; name: "close"; size: 12; color: parent.hovered ? Theme.bad : Theme.text3 }
+                }
+                NextboxText {
+                    id: partNote
+                    visible: !!linkRow.part
+                    y: linkField.height + 4
+                    width: parent.width; wrapMode: Text.Wrap
+                    color: Theme.mid; font.pixelSize: Theme.fsFaint
+                    text: linkRow.part ? I18n.tf("只读到一部分：{0} 个来源里有 {1} 个没下载到，它原来的节点先留着", linkRow.part.sources, linkRow.part.failed) : ""
                 }
             }
         }

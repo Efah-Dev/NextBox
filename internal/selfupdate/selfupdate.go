@@ -7,12 +7,17 @@
 //  2. moves every file it replaces into update\backup (config\ is never
 //     touched) and puts the new one in its place,
 //  3. starts the new NextBox with --updated=<old version>,
-//  4. waits for it to write update\started; when it exits before that, the
-//     old files are put back and the old NextBox started with
-//     --update-failed.
+//  4. waits for it to write update\started, which it does when its window
+//     has drawn its page; when it exits before that, or runs for two minutes
+//     (startTimeout) without a window (it is ended then), the old files are
+//     put back and the old NextBox started with --update-failed.
 //
 // The new NextBox removes update\ (backup, staging, the zip) once it has
 // started (Cleanup). Everything is logged to update\update.log.
+//
+// Going back must never make things worse than the update it undoes: a file
+// is only taken away when the old one is there to be put in its place, and
+// a new version that has removed update\ has started, marker or not.
 package selfupdate
 
 import (
@@ -26,18 +31,32 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"nextbox/internal/sys"
 )
 
 // Dir is the folder updates are kept in, inside the install folder.
 func Dir(installDir string) string { return filepath.Join(installDir, "update") }
 
-// StartedMarker is written by the new NextBox once it is up.
+// StartedMarker is written by the new NextBox once its window has connected.
 func StartedMarker(installDir string) string { return filepath.Join(Dir(installDir), "started") }
 
+// startTimeout is how long the new NextBox has to open its window.
+var startTimeout = 2 * time.Minute
+
+// Program is a program Apply started.
+type Program struct {
+	Wait func() // returns once it has exited
+	Kill func() // ends it, and the programs it started
+	// Started, when set, asks the program itself whether its window is up.
+	// Asked once, before a version without a marker is given up: a marker
+	// that could not be written must not cost a NextBox that works.
+	Started func() bool
+}
+
 // Apply does steps 1–4 (see the package comment) and returns when done.
-// waitExit waits for the old NextBox to exit; launch starts exe with args
-// and returns a function that waits for it to exit.
-func Apply(zipPath, installDir, oldVersion string, waitExit func(), launch func(exe string, args ...string) (func(), error)) error {
+// waitExit waits for the old NextBox to exit; launch starts exe with args.
+func Apply(zipPath, installDir, oldVersion string, waitExit func(), launch func(exe string, args ...string) (Program, error)) error {
 	up := Dir(installDir)
 	if f, err := os.OpenFile(filepath.Join(up, "update.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 		defer f.Close()
@@ -55,13 +74,37 @@ func Apply(zipPath, installDir, oldVersion string, waitExit func(), launch func(
 		log.Println("unpack:", err)
 		return err
 	}
-	var moved []string // replaced so far, for a rollback
+	var moved []string            // replaced so far, for a rollback
+	backedUp := map[string]bool{} // … those of them that replaced a file, which went to backup
+	putBack := func(rel string) error {
+		dst := filepath.Join(installDir, rel)
+		_, err := os.Stat(filepath.Join(backup, rel))
+		if backedUp[rel] && err != nil {
+			// The old file is not there to come back (the new version has
+			// removed update\, or somebody did): the new one stays. Taken
+			// away, there would be no NextBox.exe at all.
+			return nil
+		}
+		if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if backedUp[rel] {
+			return os.Rename(filepath.Join(backup, rel), dst)
+		}
+		return nil
+	}
 	restore := func() {
+		// a new version that was started and ended keeps its files for a
+		// moment: a few seconds of patience, for all of them together
+		patience := 40
 		for i := len(moved) - 1; i >= 0; i-- {
-			rel := moved[i]
-			os.Remove(filepath.Join(installDir, rel))
-			if _, err := os.Stat(filepath.Join(backup, rel)); err == nil {
-				os.Rename(filepath.Join(backup, rel), filepath.Join(installDir, rel))
+			err := putBack(moved[i])
+			for ; err != nil && patience > 0; patience-- {
+				time.Sleep(250 * time.Millisecond)
+				err = putBack(moved[i])
+			}
+			if err != nil {
+				log.Println("put back", moved[i]+":", err)
 			}
 		}
 	}
@@ -78,6 +121,7 @@ func Apply(zipPath, installDir, oldVersion string, waitExit func(), launch func(
 				restore()
 				return fmt.Errorf("%s: %w", rel, err)
 			}
+			backedUp[rel] = true
 		}
 		moved = append(moved, rel)
 		if err := retry(func() error { return os.Rename(filepath.Join(staging, rel), dst) }); err != nil {
@@ -91,7 +135,7 @@ func Apply(zipPath, installDir, oldVersion string, waitExit func(), launch func(
 
 	exe := filepath.Join(installDir, "NextBox.exe")
 	os.Remove(StartedMarker(installDir))
-	wait, err := launch(exe, "--updated="+oldVersion)
+	started, err := launch(exe, "--updated="+oldVersion)
 	if err != nil {
 		log.Println("start new version:", err)
 		restore()
@@ -99,23 +143,68 @@ func Apply(zipPath, installDir, oldVersion string, waitExit func(), launch func(
 		return err
 	}
 	exited := make(chan struct{})
-	go func() { wait(); close(exited) }()
-	deadline := time.After(45 * time.Second)
-	for {
+	go func() { started.Wait(); close(exited) }()
+	// hasStarted: the marker is there, or update\backup is gone. The new
+	// version removes update\ a few seconds after writing the marker; an
+	// updater that was held up that long (a scanner, a machine under load)
+	// finds neither, and what it must not do then is end a version that
+	// works and "go back" to files that no longer exist.
+	hasStarted := func() bool {
 		if _, err := os.Stat(StartedMarker(installDir)); err == nil {
+			return true
+		}
+		if len(backedUp) > 0 {
+			if _, err := os.Stat(backup); errors.Is(err, os.ErrNotExist) {
+				return true
+			}
+		}
+		return false
+	}
+	deadline := time.After(startTimeout)
+	for {
+		if hasStarted() {
 			log.Println("new version started")
 			return nil
 		}
+		gone, late := false, false
 		select {
 		case <-exited:
+			gone = true
+		case <-deadline:
+			late = true
+		case <-time.After(300 * time.Millisecond):
+			continue
+		}
+		// looked at once more: the marker may have come in this very moment
+		if hasStarted() {
+			log.Println("new version started")
+			return nil
+		}
+		if gone {
 			log.Println("new version exited before it started: rolling back")
 			restore()
 			launch(exe, "--update-failed")
 			return errors.New("the new version did not start")
-		case <-deadline:
-			log.Println("no start marker after 45 s; keeping the new version")
-			return nil
-		case <-time.After(300 * time.Millisecond):
+		}
+		if late {
+			// It runs, and no window of it ever drew its page (the marker
+			// is written when one does): to the user that is a NextBox
+			// that does not open any more. Back to the version that did.
+			if started.Started != nil && started.Started() {
+				log.Printf("no marker after %s, but the new version says its window is up: keeping it", startTimeout)
+				return nil
+			}
+			log.Printf("no window after %s: ending the new version and rolling back", startTimeout)
+			if started.Kill != nil {
+				started.Kill()
+			}
+			select {
+			case <-exited:
+			case <-time.After(10 * time.Second):
+			}
+			restore()
+			launch(exe, "--update-failed")
+			return errors.New("the new version did not open its window")
 		}
 	}
 }
@@ -239,11 +328,22 @@ func copyFile(src, dst string) error {
 }
 
 // Start is the launch function of Apply for real programs.
-func Start(exe string, args ...string) (func(), error) {
+func Start(exe string, args ...string) (Program, error) {
 	cmd := exec.Command(exe, args...)
 	cmd.Dir = filepath.Dir(exe)
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return Program{}, err
 	}
-	return func() { cmd.Wait() }, nil
+	// held from here on: what Kill ends is this process and no other,
+	// however long after it is called (sys.HoldProcess)
+	held := sys.HoldProcess(cmd.Process.Pid)
+	done := make(chan struct{})
+	go func() { cmd.Wait(); close(done) }()
+	return Program{
+		Wait: func() { <-done },
+		// with its interface and its core, which are programs of their own in
+		// the install folder and would keep the new files open; not with what
+		// the user opened from it. Nothing when it has ended by itself.
+		Kill: func() { held.End(filepath.Dir(exe)) },
+	}, nil
 }

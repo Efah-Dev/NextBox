@@ -130,18 +130,95 @@ func WebDAV(s *store.Store, dataDir string) webdav.Config {
 	return c
 }
 
-// SaveWebDAV keeps the WebDAV settings.
+// SaveWebDAV keeps the WebDAV settings. With another server, account or
+// folder than before, what is known of the last upload is forgotten (State):
+// it went somewhere else, and the new place has no backup yet. (Before, the
+// first backup to a new place waited for the next change of the data, or,
+// backing up daily, for the next day.)
 func SaveWebDAV(s *store.Store, dataDir string, c webdav.Config) error {
 	c.URL, c.User, c.Dir = strings.TrimSpace(c.URL), strings.TrimSpace(c.User), strings.Trim(strings.TrimSpace(c.Dir), "/")
 	if c.Dir == "" {
 		c.Dir = webdav.DefaultDir
 	}
+	old := WebDAV(s, dataDir)
 	plain, _ := json.Marshal(c)
 	sealed, err := s.SealAtRest(plain)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(webdavPath(dataDir), sealed, 0o600)
+	if err := os.WriteFile(webdavPath(dataDir), sealed, 0o600); err != nil {
+		return err
+	}
+	if old.URL != c.URL || old.User != c.User || old.Dir != c.Dir {
+		SaveState(dataDir, State{})
+	}
+	return nil
+}
+
+// AtRest is what this package keeps sealed the way the node list is (the
+// WebDAV settings and the daily backups), opened: ReadAtRest before the way
+// changes (store.SetEncryption), Write after it. Without that a new start-up
+// password, or none, left them sealed with a key nobody has any more: the
+// WebDAV settings read as empty and the backups could not be opened.
+type AtRest struct {
+	files []restFile
+}
+
+type restFile struct {
+	path  string
+	plain []byte
+	mod   time.Time
+}
+
+// ReadAtRest opens them with the key there is now. A file that cannot be
+// opened (sealed with an earlier password) is left out, and stays as it is.
+func ReadAtRest(s *store.Store, dataDir string) *AtRest {
+	paths := []string{webdavPath(dataDir)}
+	for _, b := range List(dataDir) {
+		paths = append(paths, filepath.Join(Dir(dataDir), b.Name))
+	}
+	k := &AtRest{}
+	for _, p := range paths {
+		info, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		plain, err := s.OpenAtRest(b)
+		if err != nil {
+			continue
+		}
+		k.files = append(k.files, restFile{path: p, plain: plain, mod: info.ModTime()})
+	}
+	return k
+}
+
+// Write seals them the way the node list is kept now. A daily backup keeps
+// its date. It returns the first failure and goes on with the rest.
+func (k *AtRest) Write(s *store.Store) error {
+	var first error
+	for _, f := range k.files {
+		sealed, err := s.SealAtRest(f.plain)
+		if err == nil {
+			// beside the file first: a failed write must not cost the backup
+			tmp := f.path + ".tmp"
+			if err = os.WriteFile(tmp, sealed, 0o600); err == nil {
+				err = os.Rename(tmp, f.path)
+			}
+			if err != nil {
+				os.Remove(tmp)
+			}
+		}
+		if err == nil {
+			os.Chtimes(f.path, f.mod, f.mod)
+		} else if first == nil {
+			first = err
+		}
+	}
+	return first
 }
 
 // LoadState says how the last upload went.
@@ -159,30 +236,55 @@ func SaveState(dataDir string, st State) {
 	os.WriteFile(statePath(dataDir), b, 0o600)
 }
 
+// measured are the fields of a node, and updated those of a group, that
+// change by themselves: what tests found (latency, speed, exit, unlock),
+// traffic and detected countries; and what an update of a subscription notes
+// about itself (when, how each link went, the traffic its server told). A
+// new field of that kind belongs here: left out, every test or automatic
+// update counts as a change of the data, and "back up after a change"
+// uploads a copy each time (3.1.1: the exit lookup and the subscriptions'
+// own updates did).
+var (
+	measured = []string{"latency", "latencyError", "latencyKind", "testedAt", "speed", "speedError", "speedReason", "speedAt",
+		"exitIp", "exitCountry", "exitError", "exitAt", "exitFamily",
+		"unlock", "unlockAt", "upload", "download", "country", "countryIp", "countrySource", "countryAt"}
+	updated = []string{"updatedAt", "usage", "usageAt", "linkState", "updateError", "partial"}
+)
+
 // Hash sums what a backup holds, leaving out what changes by itself (test
-// results, traffic, detected countries): an upload "after a change" skips
-// a store that only has new test results.
-func Hash(s *store.Store) string {
+// results, traffic, detected countries, the notes of subscription updates):
+// an upload "after a change" skips a store that only has new test results.
+func Hash(s *store.Store) string { return HashWith(s, nil) }
+
+// HashWith is Hash for an app whose backups hold more than the store:
+// extra is that part as it goes into the backup (NextBox for Android's own
+// preferences), so that a change of it counts as a change too.
+func HashWith(s *store.Store, extra []byte) string {
 	raw, err := s.ExportData()
 	if err != nil {
 		return ""
 	}
 	var d map[string]any
 	json.Unmarshal(raw, &d)
-	if list, ok := d["profiles"].([]any); ok {
-		for _, p := range list {
-			if m, ok := p.(map[string]any); ok {
-				for _, k := range []string{"latency", "latencyError", "latencyKind", "testedAt", "speed", "speedError", "speedAt",
-					"unlock", "unlockAt", "upload", "download", "country", "countryIp", "countrySource", "countryAt"} {
+	strip := func(list any, keys []string) {
+		items, _ := list.([]any)
+		for _, it := range items {
+			if m, ok := it.(map[string]any); ok {
+				for _, k := range keys {
 					delete(m, k)
 				}
 			}
 		}
 	}
+	strip(d["profiles"], measured)
+	strip(d["groups"], updated)
 	set, _ := json.Marshal(s.Settings())
 	b, _ := json.Marshal(d)
-	sum := sha256.Sum256(append(b, set...))
-	return hex.EncodeToString(sum[:])
+	h := sha256.New()
+	h.Write(b)
+	h.Write(set)
+	h.Write(extra)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // AutoDue reports whether the automatic WebDAV backup should upload now,

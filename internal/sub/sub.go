@@ -7,6 +7,7 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -39,6 +40,10 @@ type Result struct {
 	// Links says, for a subscription of several links (FetchLinks), which
 	// link each of Nodes came from; nil when there was one.
 	Links []int
+	// Partial is set when Nodes is not the whole subscription: some of its
+	// proxy-providers could not be downloaded (store.PartialRead). Of
+	// several links, the sum.
+	Partial *store.PartialRead
 }
 
 // NodeHosts are the fixed addresses the subscription's hosts give the
@@ -78,9 +83,10 @@ func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error
 		return nil, err
 	}
 	nodes, skipped, err := link.ParseContent(string(body))
+	var partial *store.PartialRead
 	if providers := link.ClashProviders(string(body)); len(providers) > 0 {
-		pn, ps := fetchProviders(ctx, client, userAgent, providers, link.ClashDialer(string(body), nodes))
-		nodes, skipped = append(nodes, pn...), append(skipped, ps...)
+		pn, ps, part := fetchProviders(ctx, client, userAgent, providers, link.ClashDialer(string(body), nodes))
+		nodes, skipped, partial = append(nodes, pn...), append(skipped, ps...), part
 		if len(nodes) > 0 {
 			err = nil
 		} else if len(ps) > 0 {
@@ -101,6 +107,7 @@ func Fetch(ctx context.Context, rawURL, userAgent, proxy string) (*Result, error
 		Usage:   parseUserInfo(header.Get("subscription-userinfo")),
 		Clash:   ex,
 		Title:   titleFor(header, rawURL),
+		Partial: partial,
 	}, nil
 }
 
@@ -143,6 +150,8 @@ type LinkResult struct {
 	Nodes int
 	Err   error
 	Usage *store.SubscriptionInfo
+	// Partial: the link was read, but not all of it (Result.Partial).
+	Partial *store.PartialRead
 }
 
 // FetchLinks reads every link of a subscription with fetch and puts what they
@@ -164,10 +173,11 @@ func FetchLinks(links []string, fetch func(rawURL string) (*Result, error)) (*Re
 			}
 			continue
 		}
-		how[i].Nodes, how[i].Usage = len(res.Nodes), res.Usage
+		how[i].Nodes, how[i].Usage, how[i].Partial = len(res.Nodes), res.Usage, res.Partial
 		if all == nil {
 			all = &Result{}
 		}
+		all.Partial = all.Partial.Add(res.Partial)
 		for range res.Nodes {
 			all.Links = append(all.Links, i)
 		}
@@ -217,11 +227,32 @@ func get(ctx context.Context, client *http.Client, rawURL, userAgent string) ([]
 	if resp.StatusCode != http.StatusOK {
 		return nil, nil, &StatusError{Code: resp.StatusCode}
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	body, err := readLimited(resp.Body)
 	if err != nil {
 		return nil, nil, err
 	}
-	return unpack(body), resp.Header, nil
+	if body, err = unpack(body); err != nil {
+		return nil, nil, err
+	}
+	return body, resp.Header, nil
+}
+
+// maxBody is the most a subscription (or a proxy-provider) may hold, also
+// once unpacked.
+var maxBody int64 = 32 << 20
+
+// readLimited reads a body of at most maxBody. A longer one is an error: cut
+// off at the limit it read as a shorter list, and the update removed the
+// nodes past the cut as "no longer in the subscription".
+func readLimited(r io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > maxBody {
+		return nil, fmt.Errorf(i18n.T("订阅内容超过 %d MB，没有读取"), maxBody>>20)
+	}
+	return b, nil
 }
 
 // MaskURL is a subscription address as it may be written to the log: the
@@ -237,8 +268,8 @@ func MaskURL(rawURL string) string {
 
 // unpack decompresses a body sent gzip or zlib compressed without saying so
 // (no Content-Encoding, which the transport would have undone); others are
-// returned as they are.
-func unpack(body []byte) []byte {
+// returned as they are. One that unpacks to more than maxBody is an error.
+func unpack(body []byte) ([]byte, error) {
 	var r io.ReadCloser
 	var err error
 	switch {
@@ -247,17 +278,20 @@ func unpack(body []byte) []byte {
 	case len(body) > 2 && body[0] == 0x78 && (body[1] == 0x01 || body[1] == 0x5e || body[1] == 0x9c || body[1] == 0xda):
 		r, err = zlib.NewReader(bytes.NewReader(body))
 	default:
-		return body
+		return body, nil
 	}
 	if err != nil {
-		return body
+		return body, nil
 	}
 	defer r.Close()
-	out, err := io.ReadAll(io.LimitReader(r, 32<<20))
-	if err != nil || len(out) == 0 {
-		return body
+	out, err := io.ReadAll(io.LimitReader(r, maxBody+1))
+	if int64(len(out)) > maxBody {
+		return nil, fmt.Errorf(i18n.T("订阅内容超过 %d MB，没有读取"), maxBody>>20)
 	}
-	return out
+	if err != nil || len(out) == 0 {
+		return body, nil
+	}
+	return out, nil
 }
 
 // maxProviders caps how many proxy-providers one subscription may pull in.
@@ -265,8 +299,17 @@ const maxProviders = 20
 
 // fetchProviders downloads the proxy-providers of a Clash subscription, as
 // Clash would, and keeps the nodes each one's filter lets through. A
-// provider that fails is reported in skipped and does not stop the others.
-func fetchProviders(ctx context.Context, client *http.Client, userAgent string, providers []link.ClashProvider, dialer func(string) map[string]any) (nodes []*link.Node, skipped []string) {
+// provider that fails is reported in skipped and does not stop the others;
+// when one could not be downloaded, or what it sent is no list of nodes
+// (isNodeList), partial says how many of how many (nil: all were read), so
+// that the caller does not take the nodes for the whole list.
+func fetchProviders(ctx context.Context, client *http.Client, userAgent string, providers []link.ClashProvider, dialer func(string) map[string]any) (nodes []*link.Node, skipped []string, partial *store.PartialRead) {
+	failed := 0
+	defer func() {
+		if failed > 0 {
+			partial = &store.PartialRead{Sources: min(len(providers), maxProviders), Failed: failed}
+		}
+	}()
 	for i, p := range providers {
 		if i == maxProviders {
 			skipped = append(skipped, fmt.Sprintf(i18n.T("proxy-providers 超过 %d 个，其余的没有下载"), maxProviders))
@@ -274,11 +317,20 @@ func fetchProviders(ctx context.Context, client *http.Client, userAgent string, 
 		}
 		body, _, err := get(ctx, client, p.URL, userAgent)
 		if err != nil {
+			failed++
 			skipped = append(skipped, p.Name+"："+err.Error())
 			continue
 		}
 		got, sk, err := link.ParseContent(string(body))
 		skipped = append(skipped, sk...)
+		// An answer that is no list of nodes at all counts like no answer:
+		// an error page sent with 200, an empty body, "token expired". Taken
+		// for "this source has no nodes now", the update removed the nodes
+		// it had. A list that is one and has nothing for NextBox (empty, or
+		// only kinds it skips) was read: the provider says it has none.
+		if (err != nil || len(got) == 0) && !isNodeList(string(body)) {
+			failed++
+		}
 		if err != nil {
 			if len(sk) == 0 {
 				skipped = append(skipped, p.Name+"："+err.Error())
@@ -295,7 +347,55 @@ func fetchProviders(ctx context.Context, client *http.Client, userAgent string, 
 			}
 		}
 	}
-	return nodes, skipped
+	return nodes, skipped, nil
+}
+
+// linkLine is a share link at the start of a line ("scheme://…").
+var linkLine = regexp.MustCompile(`(?m)^[ \t]*[A-Za-z][A-Za-z0-9+.-]*://\S`)
+
+// isNodeList reports whether text has the form of a list of nodes, whatever
+// it holds: a Clash configuration with a "proxies" list (an empty one too),
+// a sing-box configuration with "outbounds" or "endpoints", or share links
+// one per line; each also base64 encoded. An error page, a message in plain
+// words or nothing at all is none.
+func isNodeList(text string) bool { return nodeList(text, true) }
+
+func nodeList(text string, packed bool) bool {
+	text = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), "\uFEFF"))
+	if text == "" {
+		return false
+	}
+	isList := func(raw json.RawMessage) bool {
+		var list []json.RawMessage
+		return json.Unmarshal(raw, &list) == nil && list != nil
+	}
+	if strings.HasPrefix(text, "{") {
+		var doc map[string]json.RawMessage
+		if json.Unmarshal([]byte(text), &doc) == nil && (isList(doc["outbounds"]) || isList(doc["endpoints"])) {
+			return true
+		}
+	}
+	var doc map[string]any
+	if link.UnmarshalYAML([]byte(text), &doc) == nil {
+		for _, key := range []string{"proxies", "Proxy"} {
+			if _, ok := doc[key].([]any); ok {
+				return true
+			}
+		}
+	}
+	if linkLine.MatchString(text) {
+		return true
+	}
+	if !packed {
+		return false
+	}
+	joined := strings.NewReplacer("\r", "", "\n", "", " ", "").Replace(text)
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if b, err := enc.DecodeString(joined); err == nil {
+			return utf8.Valid(b) && nodeList(string(b), false)
+		}
+	}
+	return false
 }
 
 // nameFilter compiles a provider's node name filter; nil when there is none

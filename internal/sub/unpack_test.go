@@ -19,13 +19,13 @@ func TestUnpack(t *testing.T) {
 	z.Write(text)
 	z.Close()
 	for name, in := range map[string][]byte{"gzip": gz.Bytes(), "zlib": zl.Bytes(), "plain": text} {
-		if got := unpack(in); !bytes.Equal(got, text) {
+		if got, err := unpack(in); err != nil || !bytes.Equal(got, text) {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
 	// a base64 list starting like a zlib header stays as it is
 	odd := []byte{0x78, 0x9c, 'n', 'o', 't'}
-	if got := unpack(odd); !bytes.Equal(got, odd) {
+	if got, err := unpack(odd); err != nil || !bytes.Equal(got, odd) {
 		t.Errorf("broken zlib changed: %q", got)
 	}
 }

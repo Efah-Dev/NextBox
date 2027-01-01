@@ -4,6 +4,7 @@ package app
 // combination runs from anywhere, also while NextBox is in the tray.
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -79,7 +80,6 @@ func (a *App) notice(text, kind string) {
 }
 
 func (a *App) runHotkey(action string) {
-	s := a.store.Settings()
 	switch action {
 	case "toggleProxy":
 		if a.isRunning() {
@@ -94,21 +94,29 @@ func (a *App) runHotkey(action string) {
 		}
 		a.notice(i18n.T("已连接"), "success")
 	case "systemProxy":
-		s.SystemProxy = !s.SystemProxy
-		if err := a.SaveSettings(s); err != nil {
+		// (the settings as they are when its turn comes: see changeSettings)
+		on := false
+		if err := a.changeSettings(func(s *store.Settings) error {
+			s.SystemProxy = !s.SystemProxy
+			on = s.SystemProxy
+			return nil
+		}); err != nil {
 			a.emitError(err.Error())
 			return
 		}
-		a.notice(map[bool]string{true: i18n.T("系统代理已开启"), false: i18n.T("系统代理已关闭")}[s.SystemProxy], "info")
+		a.notice(map[bool]string{true: i18n.T("系统代理已开启"), false: i18n.T("系统代理已关闭")}[on], "info")
 	case "tun":
 		a.toggleTun()
 	case "routeMode":
-		next := map[string]string{"rule": "global", "global": "direct", "direct": "rule"}[s.RouteMode]
-		if next == "" {
-			next = "rule"
-		}
-		s.RouteMode = next
-		if err := a.SaveSettings(s); err != nil {
+		next := ""
+		if err := a.changeSettings(func(s *store.Settings) error {
+			next = map[string]string{"rule": "global", "global": "direct", "direct": "rule"}[s.RouteMode]
+			if next == "" {
+				next = "rule"
+			}
+			s.RouteMode = next
+			return nil
+		}); err != nil {
 			a.emitError(err.Error())
 			return
 		}
@@ -124,18 +132,26 @@ func (a *App) runHotkey(action string) {
 
 // toggleTun switches TUN mode, when NextBox may use it (tray, hotkey).
 func (a *App) toggleTun() {
-	s := a.store.Settings()
-	if !s.TunEnabled && !a.GetState().Elevated && !a.serviceReady() {
+	noRights := errors.New("no rights")
+	on := false
+	err := a.changeSettings(func(s *store.Settings) error {
+		if !s.TunEnabled && !a.GetState().Elevated && !a.serviceReady() {
+			return noRights
+		}
+		s.TunEnabled = !s.TunEnabled
+		on = s.TunEnabled
+		return nil
+	})
+	if err == noRights {
 		a.ShowWindow()
 		a.emitError(i18n.T("TUN 模式需要管理员权限：请安装服务模式，或以管理员身份运行。"))
 		return
 	}
-	s.TunEnabled = !s.TunEnabled
-	if err := a.SaveSettings(s); err != nil {
+	if err != nil {
 		a.emitError(err.Error())
 		return
 	}
-	a.notice(map[bool]string{true: i18n.T("TUN 模式已开启"), false: i18n.T("TUN 模式已关闭")}[s.TunEnabled], "info")
+	a.notice(map[bool]string{true: i18n.T("TUN 模式已开启"), false: i18n.T("TUN 模式已关闭")}[on], "info")
 }
 
 func routeModeName(m string) string {

@@ -13,6 +13,7 @@ Rectangle {
     readonly property var tabs: [
         { id: "home", label: I18n.t("启动"), icon: "home" },
         { id: "nodes", label: I18n.t("节点"), icon: "nodes" },
+        { id: "route", label: I18n.t("分流"), icon: "route" },
         { id: "connections", label: I18n.t("连接"), icon: "connections" },
         { id: "logs", label: I18n.t("日志"), icon: "logs" },
         { id: "settings", label: I18n.t("设置"), icon: "settings" }
@@ -44,6 +45,7 @@ Rectangle {
     }
 
     Row {
+        id: brand
         x: 12
         anchors.verticalCenter: parent.verticalCenter
         spacing: 9
@@ -78,7 +80,21 @@ Rectangle {
 
     Item {
         id: nav
-        anchors.centerIn: parent
+        // In the middle of the bar, as long as there is room for it there; in a
+        // narrow window it moves aside, between the name and the buttons. Where
+        // the tabs with their names do not fit even so (six tabs in English, at the
+        // smallest width), they are icons alone and say their names when pointed at.
+        readonly property real from: brand.x + brand.width + 14
+        readonly property real to: (updPill.visible ? updPill.x : winButtons.x) - 14
+        // what the tabs need with their names (each tab's own measure, see wide)
+        property real wide: 0
+        function measure() { var w = 0; for (var i = 0; i < tabRep.count; i++) { var t = tabRep.itemAt(i); if (t) w += t.wide + (i ? tabRow.spacing : 0) } wide = w }
+        readonly property bool iconsOnly: wide + 8 > to - from
+        // (told to each tab, as mark() tells it whether it is the open one: see isOpen)
+        function tell() { for (var i = 0; i < tabRep.count; i++) { var t = tabRep.itemAt(i); if (t) t.iconOnly = iconsOnly } }
+        onIconsOnlyChanged: tell()
+        x: Math.round(Math.max(from + 4, Math.min((parent.width - width) / 2, to - 4 - width)))
+        y: Math.round((parent.height - height) / 2)
         width: tabRow.width
         height: 32
         // the tabs lie in a capsule of glass
@@ -108,7 +124,8 @@ Rectangle {
             spacing: 4
             Repeater {
                 id: tabRep
-                onItemAdded: (index, item) => item.isOpen = root.tabs[index].id === root.page
+                onItemAdded: (index, item) => { item.isOpen = root.tabs[index].id === root.page; item.iconOnly = nav.iconsOnly; item.wideChanged.connect(nav.measure); nav.measure() }
+                onItemRemoved: nav.measure()
                 model: root.tabs
                 NextboxPressable {
                     id: tab
@@ -117,7 +134,10 @@ Rectangle {
                     // of this file, it failed while the tab was being made ("nav is
                     // undefined") and no tab was the open one
                     property bool isOpen: false
-                    width: tabContent.width + 32
+                    // its icon alone (set from outside, like isOpen), and what it needs with its name
+                    property bool iconOnly: false
+                    readonly property real wide: 16 + 6 + Math.ceil(label.implicitWidth) + 32
+                    width: iconOnly ? 44 : tabContent.width + 32
                     height: 32
                     pressScale: 0.95
                     Accessible.role: Accessible.PageTab
@@ -135,6 +155,7 @@ Rectangle {
                         NextboxIcon { name: tab.modelData.icon; size: 16; color: label.color; anchors.verticalCenter: parent.verticalCenter }
                         NextboxText {
                             id: label
+                            visible: !tab.iconOnly
                             text: tab.modelData.label
                             color: tab.isOpen ? Theme.tabActive : Qt.rgba(1, 1, 1, 0.92)
                             font.weight: Font.Bold
@@ -142,6 +163,8 @@ Rectangle {
                             Behavior on color { ColorAnimation { duration: Motion.base } }
                         }
                     }
+                    // (made only where the names are not shown)
+                    Loader { active: tab.iconOnly; sourceComponent: NextboxTip { visible: tab.hovered; text: tab.modelData.label; y: tab.height + 10 } }
                 }
             }
         }

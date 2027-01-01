@@ -5,7 +5,8 @@ import (
 )
 
 // Duplicate nodes: nodes that connect the same way (type and outbound equal
-// apart from the name), wherever they are. Chain proxies are never counted.
+// apart from the name, through the same network adapter), wherever they are.
+// Chain proxies are never counted.
 
 // DupKey identifies how a node connects; "" for a chain proxy.
 func DupKey(p *Profile) string {
@@ -78,6 +79,9 @@ func (s *Store) findDuplicatesLocked(running int64) []DupSet {
 		if k == "" {
 			continue
 		}
+		// bound to another network adapter, it leaves by another way: the
+		// same node twice on purpose, not a copy
+		k += "|" + p.Interface
 		if _, ok := sets[k]; !ok {
 			keys = append(keys, k)
 		}
@@ -107,8 +111,10 @@ func (s *Store) findDuplicatesLocked(running int64) []DupSet {
 }
 
 // DeleteDuplicates removes the copies FindDuplicates lists. Chain proxies,
-// policy groups and rules that used a copy use the node that is kept
-// instead. It returns how many nodes were removed.
+// policy groups, rules and groups (their front and landing node) that used a
+// copy use the node that is kept instead, and a star one of the copies had
+// goes to it. It returns how many nodes were removed; when the change cannot
+// be saved, none was.
 func (s *Store) DeleteDuplicates(running int64) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -117,9 +123,13 @@ func (s *Store) DeleteDuplicates(running int64) (int, error) {
 		return 0, nil
 	}
 	to := map[int64]int64{} // removed → kept
+	starred := map[int64]bool{}
 	for _, d := range sets {
 		for _, p := range d.Drop {
 			to[p.ID] = d.Keep.ID
+			if p.Favorite {
+				starred[d.Keep.ID] = true
+			}
 		}
 	}
 	kept := s.data.Profiles[:0]
@@ -134,6 +144,23 @@ func (s *Store) DeleteDuplicates(running int64) (int, error) {
 			if k, ok := to[id]; ok {
 				p.Chain[i] = k
 			}
+		}
+		if starred[p.ID] {
+			p.Favorite = true
+		}
+	}
+	// a group dialed through a copy, or out of one, keeps its front and
+	// landing node (left as they were, they named a node that is gone, which
+	// reads as none)
+	for _, g := range s.data.Groups {
+		if k, ok := to[g.Front]; ok {
+			g.Front = k
+		}
+		if k, ok := to[g.Landing]; ok {
+			g.Landing = k
+		}
+		if g.Landing == g.Front {
+			g.Landing = 0
 		}
 	}
 	for _, pol := range s.data.Policies {
@@ -160,6 +187,7 @@ func (s *Store) DeleteDuplicates(running int64) (int, error) {
 		s.data.SelectedID = k
 	}
 	// rules sent to a copy by itself ("node:<id>") go to the kept node
+	before := s.settings.Clone()
 	repointed := s.settings.MapTargets(func(t string) string {
 		if k, ok := to[TargetNode(t)]; ok {
 			return NodeTarget(k)
@@ -168,10 +196,21 @@ func (s *Store) DeleteDuplicates(running int64) (int, error) {
 	})
 	if repointed {
 		if err := s.saveSettingsLocked(); err != nil {
-			return len(to), err
+			// nothing was deleted then
+			s.settings = before
+			s.rollbackLocked()
+			return 0, err
 		}
 	}
-	return len(to), s.saveDataLocked()
+	if err := s.saveDataLocked(); err != nil {
+		if repointed {
+			// the copies are still there: the rules go to them again
+			s.settings = before
+			s.saveSettingsLocked()
+		}
+		return 0, err
+	}
+	return len(to), nil
 }
 
 // Deduped is what leaving out the duplicates of a list removed: for the

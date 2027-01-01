@@ -107,6 +107,10 @@ type Clock struct {
 	settle  *time.Timer
 	ticker  *time.Ticker
 	stopped bool
+	// done is closed by Stop: a stopped ticker sends nothing more and its
+	// channel is never closed, so the goroutine reading it (watchTimes)
+	// stayed for good, one for every connection with a daily group
+	done chan struct{}
 }
 
 type group struct {
@@ -118,7 +122,7 @@ type group struct {
 // Start begins the schedules of the groups; test tests one group (it may
 // block until the test is done). A clock without groups does nothing.
 func Start(groups []Group, test func(Group, Why)) *Clock {
-	c := &Clock{test: test}
+	c := &Clock{test: test, done: make(chan struct{})}
 	daily := false
 	// a short interval can fire before its timer is stored: fire waits for the lock
 	c.mu.Lock()
@@ -175,8 +179,13 @@ func NextTime(times []int, t time.Time) time.Time {
 }
 
 func (c *Clock) watchTimes(t *time.Ticker) {
-	for range t.C {
-		c.checkTimes()
+	for {
+		select {
+		case <-t.C:
+			c.checkTimes()
+		case <-c.done:
+			return
+		}
 	}
 }
 
@@ -274,7 +283,11 @@ func (c *Clock) Stop() {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.stopped {
+		return
+	}
 	c.stopped = true
+	close(c.done)
 	for _, e := range c.groups {
 		if e.timer != nil {
 			e.timer.Stop()

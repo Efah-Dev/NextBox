@@ -17,6 +17,9 @@ QtObject {
     property var schemes: [{ id: 0, name: "默认", from: 0, active: false, steps: 9, rules: 2 }, { id: 1, name: "只代理指定程序", from: 0, active: false, steps: 8, rules: 1 }, { id: 2, name: "机场 A", from: 5, active: true, steps: 9, rules: 2 }]
     property var node: ({ name: "US_Reality_01", type: "VLESS", latency: 167, server: "203.0.113.81:8443", country: "US" })
     property var quick: ({ tun: false, allowLan: false, blockAds: true, autoStart: true, logToFile: false })
+    // (for the probes) settings the sample core will not take, by name, with the value refused, and what it says
+    property var refuse: ({})
+    property string refuseWhy: "系统代理没有关掉：Windows 没有接受这次更改"
     function setQuick(key, on) { var q = Object.assign({}, quick); q[key] = on; quick = q }
 
     property real down: 0
@@ -135,11 +138,43 @@ QtObject {
             "21:14:50 [GUI] 断流监控：已恢复，断流 42 秒"
         ]
     })
+    // (3.1.1) the records of the states the list and the dialog tell apart, by their ids: the reset
+    // that worked and the one that did not, one ended by a change of node, one cut off by the
+    // program's end, one still going on
+    function stallRecordOf(id) {
+        var brief = stalls.find(s => s.id === id)
+        var base = Object.assign({}, stallRecord, brief || {})
+        if (id === "20261221-091200") return Object.assign(base, { pending: 6, notes: [{ at: 1797815524, text: "已重置当前节点的连接" }], checks: stallRecord.checks.map(c => c.kind === "node" ? { kind: "node", ok: true, ms: 183, label: c.label, result: "正常 · 183 ms" } : c) })
+        if (id === "20261221-084000") return Object.assign(base, { pending: 6, notes: [{ at: 1797813608, text: "重置没有成功" }], checks: stallRecord.checks.map(c => c.kind === "node" ? { kind: "node", ok: true, ms: 183, label: c.label, result: "正常 · 183 ms" } : c) })
+        if (id === "20261221-101500") return Object.assign(base, { pending: 3, notes: [], checks: [], probes: "22221121221000000".split("").map((s, i) => ({ at: 1797819240 + i * 4, s: +s })), logs: stallRecord.logs.slice(0, 3) })
+        return base
+    }
     readonly property var stalls: [
+        { id: "20261221-101500", start: 1797819300, end: 0, seconds: 24, dur: "24 秒", verdict: "", label: "正在判断", text: "正在检查原因…" },
+        { id: "20261221-091200", start: 1797815520, end: 1797815546, seconds: 26, dur: "26 秒", verdict: "conn", label: "节点连接中断", text: "到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。" },
+        { id: "20261221-084000", start: 1797813600, end: 1797813671, seconds: 71, dur: "1 分 11 秒", verdict: "conn", label: "节点连接中断", text: "到这个节点的旧连接断了，新开一条是通的。重置没有成功，重新连接可以恢复。" },
+        { id: "20261221-073000", start: 1797809400, end: 1797809419, seconds: 19, dur: "19 秒", verdict: "unknown", label: "原因不明", text: "还没来得及判断原因就结束了。", endedBy: "切换了节点", noReport: true },
+        { id: "20261220-235900", start: 1797782340, end: 1797782395, seconds: 55, dur: "55 秒", verdict: "node", label: "节点无响应", text: "直连正常，当前节点连不上。可以换个节点试试。", endedBy: "程序退出时还没恢复", interrupted: true },
+        { id: "20261220-232000", start: 1797780000, end: 1797780012, seconds: 12, dur: "12 秒", verdict: "unknown", label: "原因不明", text: "还没来得及判断原因就结束了。", endedBy: "关闭了断流监控", noReport: true },
         { id: "20261220-223140", start: 1797777100, end: 1797777225, seconds: 125, dur: "2 分 05 秒", verdict: "core", label: "内核无响应", text: "内核没有回应控制接口。这多半是程序的问题，请反馈给我们。已经存下内核当时的运行快照。" },
         { id: "20261220-211408", start: 1797772448, end: 1797772490, seconds: 42, dur: "42 秒", verdict: "node", label: "节点无响应", text: "直连正常，别的节点也正常，只有当前节点连不上。可以换个节点，或者联系机场。" },
         { id: "20261219-090217", start: 1797642137, end: 1797642153, seconds: 16, dur: "16 秒", verdict: "net", label: "本地网络", text: "不走代理也连不上：是这台设备的网络断了，和节点、NextBox 都没有关系。" },
         { id: "20261218-234010", start: 1797608410, end: 1797608441, seconds: 31, dur: "31 秒", verdict: "dns", label: "DNS 解析", text: "节点是通的，域名解析却没有回应：多半是 DNS 设置的问题。" }
+    ]
+    // (3.1.1) what the core says when an import finds nothing usable (a long one and a short one), and when a restore is refused
+    readonly property string importFail: "没有找到可用的节点。自建线路和朋友分享的节点（家里和公司两处）香港 IEPL 专线 06：暂不支持 XHTTP 的上下行分离（downloadSettings）：这个节点的上行和下行走两个不同的地址，sing-box 内核现在只能连其中一个；请在订阅转换里换成普通的 XHTTP 或 WebSocket 后再导入"
+    readonly property string importFail2: "没有找到可用的节点。香港 01 mKCP：mKCP 是 Xray 专有的传输方式，sing-box 内核不支持"
+    readonly property string restoreFail: "没有导入，原来的节点和设置都没有改动: 分流规则里的规则集「流媒体」用到了网站分类 netfilx，没有这个分类；备份里的 DNS 覆盖第 3 条的服务器地址不能用：不支持的 DNS 协议 \"abc\""
+    // 试一试 that went past two steps it cannot judge (a port; a program and a port), with one step off:
+    // the core's note numbers the steps as with every one shown
+    readonly property var unsureRules: [{ kind: "ads", values: [], target: "" }, { kind: "suffix", values: ["old.example.com"], target: "direct", name: "旧规则", disabled: true }, { kind: "port", values: ["22", "3389"], target: "direct", name: "远程桌面" }, { kind: "set", name: "游戏", target: "proxy", values: [], items: [{ kind: "suffix", values: ["example.org"] }, { kind: "process", values: ["game.exe"] }, { kind: "port", values: ["27015"] }] }, { kind: "scene", values: ["cn"], target: "" }]
+    readonly property var unsureMatch: ({ source: "final", index: -1, target: "final", note: "按 IP 判断的步骤没有参与：这个域名没有解析出地址\n第 4 步「远程桌面」里有按端口的条件，这里判断不了。实际可能在那一步就命中了\n第 5 步「游戏」里有按端口 / 程序的条件，这里判断不了。实际可能在那一步就命中了", unsure: [2, 3] })
+    // errors and no warning (two lines only look like one: a path, a name)
+    readonly property var logsErrors: [
+        "12:00:01 INFO router: found process path: C:\\Tools\\错误报告\\report.exe",
+        "12:00:02 ERROR outbound/vless[Tokyo 01]: connection to example.com:443 failed: i/o timeout",
+        "12:00:03 [GUI] 更新订阅失败：示例订阅（HTTP 502）",
+        "12:00:04 INFO dns: exchanged warning.example.com"
     ]
     readonly property var logs: [
         "20:41:02 [GUI] 已连接：Tokyo 01",

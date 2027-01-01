@@ -59,7 +59,7 @@ The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github
 - **Common scenes**: AI services, streaming, game downloads and bypassing mainland China at a switch; AI services and streaming can be limited to chosen services
 - **Rule sets**: domains, IPs, programs, site categories, IP regions and rule sets from the web gathered under one target
 - **Any target**: every step can go direct, to the proxy, be blocked, or go to a policy group or a single node
-- **Bypass mainland China**: built-in rules, nothing to download; the default "smart resolve" connects Chinese sites to the nearest CDN and resolves foreign sites through the proxy
+- **Bypass mainland China**: built-in rules, nothing to download; a new install resolves names through the proxy (no DNS poisoning, and no name leaks to a DNS in mainland China); "smart resolve", which connects Chinese sites to the nearest CDN, can be chosen instead
 - **Ad blocking**: built-in rules, or third-party lists such as anti-AD and AdRules, updated daily
 
 **Policy groups**

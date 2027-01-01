@@ -10,6 +10,8 @@ Item {
     function probe(what) {
         if (what.indexOf("search:") === 0) { query = what.slice(7); searchField.text = query }
         else if (what.indexOf("goto:") === 0) { query = what.slice(5); searchField.text = query; Qt.callLater(function () { if (root.hits.length) root.goTo(root.hits[0]) }) }
+        // the end of the section that is open
+        else if (what === "bottom") scroll.contentY = Math.max(0, scroll.contentHeight - scroll.height)
         else if (loader.item && loader.item.probe) loader.item.probe(what)
     }
 
@@ -17,7 +19,8 @@ Item {
     // (SearchIndex.js, made from the sections by tools/gen-search.mjs), in the
     // language shown; a section is also found by its own name.
     property string query: ""
-    readonly property var sectionNames: { var m = {}; groups.forEach(g => g.items.forEach(i => m[i.id] = i.label)); return m }
+    // (分流 is a page of its own; its settings are found here all the same, and lead there)
+    readonly property var sectionNames: { var m = { route: I18n.t("分流") }; groups.forEach(g => g.items.forEach(i => m[i.id] = i.label)); return m }
     readonly property var hits: {
         var q = query.trim().toLowerCase()
         if (!q) return []
@@ -31,8 +34,11 @@ Item {
     }
     // The setting that was picked: its section opens, the page scrolls to it and it lights up for a moment.
     property var wanted: null
+    property int tries: 0
     function goTo(h) {
+        if (place(h.s) === "route") { Session.routeFind = h.label; Session.goPage("route"); return }
         wanted = h
+        tries = 0
         if (shownSection === place(h.s) && section === place(h.s) && loader.status === Loader.Ready && !leave.running) showWanted.restart()
         else if (section !== place(h.s)) section = place(h.s)
     }
@@ -55,6 +61,8 @@ Item {
         }
         open(loader.item, 0)
         var it = find(loader.item, h.label)
+        // (what was folded away a moment ago is not there yet: looked for once more when it has opened)
+        if (it && !it.visible && tries < 2) { tries++; wanted = h; showWanted.restart(); return }
         if (!it || !it.visible) return
         var p = it.mapToItem(holder, 0, 0)
         var top = it.height > scroll.height ? p.y - 8 : p.y - (scroll.height - it.height) / 2
@@ -67,29 +75,36 @@ Item {
     Shortcut { sequences: [StandardKey.Find]; enabled: root.visible; onActivated: { searchField.input.forceActiveFocus(); searchField.input.selectAll() } }
     Shortcut { sequences: ["Return", "Enter"]; enabled: searchField.input.activeFocus && root.hits.length > 0; onActivated: root.goTo(root.hits[0]) }
     Shortcut { sequence: "Esc"; enabled: searchField.input.activeFocus && root.query !== ""; onActivated: { root.query = ""; searchField.text = "" } }
-    function take() { if (Session.settingsSection) { section = place(Session.settingsSection); Session.settingsSection = "" } }
+    function take() {
+        if (!Session.settingsSection) return
+        var to = place(Session.settingsSection)
+        Session.settingsSection = ""
+        if (to === "route") Session.goPage("route"); else section = to
+    }
     Component.onCompleted: { take(); shownSection = section }
     Connections { target: Session; function onSettingsSectionChanged() { root.take() } }
 
-    // Twelve sections. Four short ones were folded into their neighbours (WebDAV 备份 and 安全
-    // into 备份与安全, 诊断 into 日志与诊断) and 分组代理, which only led to the node page, is gone;
-    // what still asks for one of those by its old name is taken to where it went.
-    readonly property var moved: ({ webdav: "backup", security: "backup", diag: "logs", policy: "route" })
+    // Thirteen sections. Two short ones were folded into their neighbour (WebDAV 备份 and 安全
+    // into 备份与安全) and 分组代理, which only led to the node page, is gone; what still asks
+    // for one of those by its old name is taken to where it went. (3.1.1) 分流规则 is the page
+    // 分流 ("route": see take and goTo), 订阅与测试 is 订阅 ("sub") and 测试 ("test"), and
+    // 日志与诊断 is 日志 ("logs") and 断流与诊断 ("diag").
+    readonly property var moved: ({ webdav: "backup", security: "backup", policy: "route" })
     function place(id) { return moved[id] || id }
     readonly property var groups: [
         { label: I18n.t("基础"), items: [{ id: "general", label: I18n.t("常规"), icon: "settings" }, { id: "appearance", label: I18n.t("外观"), icon: "palette" },
                              { id: "hotkeys", label: I18n.t("快捷键"), icon: "key" }, { id: "tray", label: I18n.t("托盘菜单"), icon: "tray" }] },
         { label: I18n.t("代理"), items: [{ id: "inbound", label: I18n.t("端口与系统代理"), icon: "inbound" }, { id: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
-                                { id: "route", label: I18n.t("分流规则"), icon: "route" }, { id: "dns", label: "DNS", icon: "dns" }] },
-        { label: I18n.t("节点"), items: [{ id: "test", label: I18n.t("订阅与测试"), icon: "zap" }] },
-        { label: I18n.t("数据"), items: [{ id: "backup", label: I18n.t("备份与安全"), icon: "backup" }, { id: "logs", label: I18n.t("日志与诊断"), icon: "logs" },
-                                { id: "about", label: I18n.t("关于"), icon: "info" }] }
+                                { id: "dns", label: "DNS", icon: "dns" }] },
+        { label: I18n.t("节点"), items: [{ id: "sub", label: I18n.t("订阅"), icon: "rss" }, { id: "test", label: I18n.t("测试", "section"), icon: "zap" }] },
+        { label: I18n.t("数据"), items: [{ id: "backup", label: I18n.t("备份与安全"), icon: "backup" }, { id: "logs", label: I18n.t("日志"), icon: "logs" },
+                                { id: "diag", label: I18n.t("断流与诊断"), icon: "pulse" }, { id: "about", label: I18n.t("关于"), icon: "info" }] }
     ]
     readonly property var files: ({
         general: "settings/GeneralSection.qml", appearance: "settings/AppearanceSection.qml", inbound: "settings/InboundSection.qml",
-        tun: "settings/TunSection.qml", route: "settings/RouteSection.qml", dns: "settings/DnsSection.qml", test: "settings/TestSection.qml",
+        tun: "settings/TunSection.qml", dns: "settings/DnsSection.qml", sub: "settings/SubSection.qml", test: "settings/TestSection.qml",
         hotkeys: "settings/HotkeySection.qml", tray: "settings/TraySection.qml",
-        backup: "settings/BackupAllSection.qml", logs: "settings/LogsAllSection.qml", about: "settings/AboutSection.qml"
+        backup: "settings/BackupAllSection.qml", logs: "settings/LogSection.qml", diag: "settings/DiagSection.qml", about: "settings/AboutSection.qml"
     })
 
     Rectangle {

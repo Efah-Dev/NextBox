@@ -96,7 +96,27 @@ func (a *App) connect() error {
 	defer a.connecting.Add(-1)
 	a.opMu.Lock()
 	defer a.opMu.Unlock()
+	return a.connectLocked()
+}
+
+// connectLocked starts the core (opMu is held).
+//
+// A start reads the settings and the nodes at its beginning and takes a
+// moment. What was saved or edited in that moment is in the store and not
+// in the core that comes up, and whoever changed it found no core to
+// restart: so the start looks once more when it is done, and starts again
+// when it is behind. Once only: a change during that second round is for
+// the save that made it, which waits for opMu (followSettings).
+func (a *App) connectLocked() error {
+	a.connecting.Add(1)
+	defer a.connecting.Add(-1)
 	err := a.startLocked()
+	if err == nil {
+		if why := a.startedBehind(); why != "" {
+			a.log(why)
+			err = a.startLocked()
+		}
+	}
 	a.emitState()
 	if err == nil {
 		// the chosen ad-blocking list, and what could not be had before
@@ -104,6 +124,19 @@ func (a *App) connect() error {
 		go a.refreshRuleSets(true)
 	}
 	return err
+}
+
+// startedBehind tells, in a line for the log, that the core which just
+// started is not what the store says any more: a setting it depends on, or
+// a node it works with, changed while it was starting. "" when it is.
+func (a *App) startedBehind() string {
+	a.mu.Lock()
+	started := a.startedCore
+	a.mu.Unlock()
+	if started != "" && started != coreKey(a.store.Settings()) {
+		return i18n.T("连接时设置改了，重新连接")
+	}
+	return a.usedChange()
 }
 
 func (a *App) Disconnect() error {
@@ -121,12 +154,19 @@ func (a *App) isRunning() bool {
 	return a.proc != nil
 }
 
-// restartIfRunning applies new settings / node to a running core.
+// restartIfRunning applies new settings / node to a running core. Whether
+// one runs is looked at when its turn has come (opMu), not when it was
+// asked: a restart that waited behind the disconnect of the user must not
+// connect again, and one asked for while a connect was starting the core
+// (none yet) must not be dropped.
 func (a *App) restartIfRunning() error {
+	a.opMu.Lock()
+	defer a.opMu.Unlock()
 	if !a.isRunning() {
 		return nil
 	}
-	return a.Connect()
+	a.forgetAutoFail()
+	return a.connectLocked()
 }
 
 // restartQuietly is restartIfRunning for a member the user picked in a policy
@@ -266,6 +306,7 @@ func (a *App) startLocked() error {
 
 	var nodeID int64
 	loaded := map[int64]loadedNode{}
+	used := a.usedNodes(in)
 	var nodeTags, policyTags map[int64]string
 	if node != nil {
 		nodeID = node.ID
@@ -295,10 +336,16 @@ func (a *App) startLocked() error {
 	a.probe = in.Probe
 	a.runningID = nodeID
 	a.loaded = loaded
+	a.used = used
+	a.startedCore = coreKey(s)
 	a.nodeTags, a.policyTags = nodeTags, policyTags
 	a.runningPolicy = 0
 	if policyTags[policy.ID] != "" {
 		a.runningPolicy = policy.ID
+	}
+	a.remoteDNS = remoteDNSOwner{}
+	if node != nil && s.RouteMode != "direct" {
+		a.remoteDNS = remoteDNSOwner{group: in.RemoteDNSGroup(a.runningPolicy, node.GroupID), of: in.RemoteDNSGroup}
 	}
 	a.routeRules = s.Rules
 	a.tunActive = s.TunEnabled
@@ -318,11 +365,7 @@ func (a *App) startLocked() error {
 	viaPolicy, autoTests := a.runningPolicy != 0, a.autoTest.Len() > 0
 	a.mu.Unlock()
 
-	if s.SystemProxy && !s.TunEnabled {
-		if err := a.applySystemProxy(s, true); err != nil {
-			a.log(i18n.T("设置系统代理失败: ") + err.Error())
-		}
-	}
+	a.systemProxyAtStart(s)
 	a.setRuleSetsUnused(s, unusedSets)
 	go a.trafficLoop(trafficCtx, proc)
 	go a.exitLoop(trafficCtx)
@@ -355,10 +398,12 @@ func (a *App) stopLocked() {
 	a.autoTest.Stop()
 	a.autoTest = nil
 	a.mu.Unlock()
+	// (also without a core: a system proxy that could not be taken away
+	// when the last one stopped is tried again)
+	a.applySystemProxy(store.Settings{}, false)
 	if proc == nil {
 		return
 	}
-	a.applySystemProxy(store.Settings{}, false)
 	proc.Stop()
 	// the fake addresses of a TUN with FakeIP must not outlive it
 	sys.FlushDNSCache()
@@ -402,18 +447,21 @@ func (a *App) watch(proc *core.Process) {
 }
 
 func (a *App) trafficLoop(ctx context.Context, proc *core.Process) {
+	// The speed comes from the core's total. What each node carried does
+	// not (usage.go): the connections are looked at for that, once for every
+	// second in which something passed and once more after the last.
+	look := make(chan struct{}, 1)
+	go a.usageLoop(ctx, proc, look)
+	busy := false
 	for ctx.Err() == nil {
 		proc.API.StreamTraffic(ctx, func(up, down int64) {
 			a.emit("traffic", map[string]int64{"up": up, "down": down})
-			// the node can change while the core keeps running
-			a.mu.Lock()
-			nodeID := a.runningID
-			if a.proc != proc {
-				nodeID = 0
-			}
-			a.mu.Unlock()
-			if nodeID != 0 && up+down > 0 {
-				a.store.AddTraffic(nodeID, up, down)
+			if passing := up+down > 0; passing || busy {
+				busy = passing
+				select {
+				case look <- struct{}{}:
+				default: // the look before is still being taken
+				}
 			}
 		})
 		select {
@@ -433,27 +481,84 @@ func proxyAddr(s store.Settings) string {
 	return host + ":" + strconv.Itoa(s.MixedPort)
 }
 
+// The system proxy of Windows, and the mark that has it taken away at the
+// next logon should NextBox not get to it. The tests put their own here: none
+// may change the proxy of the computer it runs on.
+var (
+	setSystemProxy   = sys.SetSystemProxy
+	clearSystemProxy = sys.ClearSystemProxy
+	setProxyCleanup  = sys.SetProxyCleanup
+)
+
+// proxyKeepFile is where the proxy the user had before NextBox became the
+// system proxy is kept, to be put back afterwards (sys.SetSystemProxy).
+func (a *App) proxyKeepFile() string { return filepath.Join(a.dataDir(), "sysproxy.json") }
+
+// ProxyKeepFile is that file for the program started only to take the system
+// proxy away (--restore-proxy).
+func ProxyKeepFile() string { return NewApp().proxyKeepFile() }
+
 func (a *App) applySystemProxy(s store.Settings, enable bool) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !enable {
-		if a.sysProxyAddr == "" {
-			return nil
-		}
-		err := sys.ClearSystemProxy(a.sysProxyAddr)
-		a.sysProxyAddr = ""
-		sys.SetProxyCleanup("")
-		return err
+		return a.clearSystemProxyLocked()
 	}
 	addr := proxyAddr(s)
-	if err := sys.SetSystemProxy(addr); err != nil {
+	if a.sysProxyAddr != "" && a.sysProxyAddr != addr {
+		// one that could not be taken away before, at another port
+		a.clearSystemProxyLocked()
+	}
+	if err := setSystemProxy(addr, a.proxyKeepFile()); err != nil {
 		return err
 	}
 	a.sysProxyAddr = addr
-	if err := sys.SetProxyCleanup(addr); err != nil {
+	if err := setProxyCleanup(addr); err != nil {
 		a.logs.Append(time.Now().Format("15:04:05") + " [GUI] " + err.Error())
 	}
 	return nil
+}
+
+// systemProxyAtStart makes the core that just started the system proxy, when
+// the settings ask for that. Windows refusing does not undo the connect (the
+// local port works), and is told: the button alone, which then says that
+// only the port is there, is easily missed by someone whose programs all
+// follow the system proxy.
+func (a *App) systemProxyAtStart(s store.Settings) {
+	if !s.SystemProxy || s.TunEnabled {
+		return
+	}
+	if err := a.applySystemProxy(s, true); err != nil {
+		a.log(i18n.T("设置系统代理失败: ") + err.Error())
+		a.notice(i18n.T("系统代理没有设置成功，现在只有本地端口可用"), "warn")
+	}
+}
+
+// clearSystemProxyLocked takes NextBox's system proxy away. When Windows
+// refuses, the address and the mark for the next logon stay: the proxy still
+// points here, and the next disconnect, connect, quit or logon tries again.
+func (a *App) clearSystemProxyLocked() error {
+	if a.sysProxyAddr == "" {
+		return nil
+	}
+	if err := clearSystemProxy(a.sysProxyAddr, a.proxyKeepFile()); err != nil {
+		a.logs.Append(time.Now().Format("15:04:05") + " [GUI] " + i18n.T("清除系统代理失败: ") + err.Error())
+		return err
+	}
+	a.sysProxyAddr = ""
+	setProxyCleanup("")
+	return nil
+}
+
+// clearLeftoverProxy runs at start: a crash may have left the system proxy
+// pointing at us. The proxy the user had before that comes back with it. The
+// mark for the next logon only goes once this worked.
+func (a *App) clearLeftoverProxy(s store.Settings) {
+	if err := clearSystemProxy(proxyAddr(s), a.proxyKeepFile()); err != nil {
+		a.log(i18n.T("清除系统代理失败: ") + err.Error())
+		return
+	}
+	setProxyCleanup("")
 }
 
 func (a *App) SelectProfile(id int64) error {
@@ -488,17 +593,22 @@ func (a *App) switchNode(id int64) bool {
 	if current {
 		return true
 	}
+	if a.remoteDNSChanges(0, p.GroupID) {
+		return false
+	}
 	if err := proc.API.SelectProxy(a.ctx, config.TagProxy, node.tag); err != nil {
 		a.log(i18n.T("切换节点失败，将重启内核: ") + err.Error())
 		return false
 	}
+	// (told before the new node is the running one: a reset the monitor has
+	// on its way must not find the new node's tag under the old stall)
+	a.stall.Calm(i18n.T("切换了节点"))
 	a.mu.Lock()
 	if a.proc == proc {
 		a.runningID, a.runningPolicy = id, 0
 	}
 	a.mu.Unlock()
 	a.log(i18n.T("已切换到节点: ") + p.Name)
-	a.stall.Calm(i18n.T("切换了节点"))
 	go a.checkExit()
 	return true
 }

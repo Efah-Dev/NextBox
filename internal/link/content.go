@@ -50,8 +50,14 @@ func ParseContent(text string) ([]*Node, []string, error) {
 		return []*Node{n}, nil, nil
 	}
 	if strings.HasPrefix(text, "{") {
-		if nodes, skipped, err := parseSingBoxJSON(text); err == nil && (len(nodes) > 0 || len(skipped) > 0) {
+		nodes, skipped, err := parseSingBoxJSON(text)
+		if err == nil && len(nodes) > 0 {
 			return nodes, skipped, nil
+		}
+		// a sing-box configuration none of whose nodes can be used: say why
+		// (it used to go on and end as "无法识别的订阅内容")
+		if len(skipped) > 0 {
+			return nil, skipped, errors.New(i18n.T("没有找到可用的节点。") + skipped[0])
 		}
 		// one sing-box outbound pasted on its own
 		if n, ok, err := singOutbound(text); err != nil {
@@ -151,7 +157,11 @@ func parseSingBoxJSON(text string) ([]*Node, []string, error) {
 		delete(ob, "tag")
 		delete(ob, "detour")
 		if err := CheckWireGuard(ob); err != nil {
-			skipped = append(skipped, name+"："+err.Error())
+			label := name
+			if label == "" {
+				label = typ // (an endpoint without a tag)
+			}
+			skipped = append(skipped, label+"："+err.Error())
 			continue
 		}
 		nodes = append(nodes, &Node{Name: name, Outbound: ForCore(ob)})

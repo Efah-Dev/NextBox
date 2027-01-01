@@ -65,6 +65,7 @@ qt_add_qml_module(NextBoxUi
         qml/RuleSets.js
         qml/Labels.js
         qml/Keyed.js
+        qml/LogLines.js
         qml/controls/NextboxText.qml
         qml/controls/NextboxIcon.qml
         qml/controls/NextboxCard.qml
@@ -113,6 +114,8 @@ qt_add_qml_module(NextBoxUi
         qml/pages/NodesPage.qml
         qml/pages/ConnectionsPage.qml
         qml/pages/LogsPage.qml
+        qml/pages/RoutePage.qml
+        qml/pages/RouteSection.qml
         qml/pages/SettingsPage.qml
         qml/pages/PolicyPanel.qml
         qml/pages/NodeEditor.qml
@@ -128,7 +131,6 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/WebdavSection.qml
         qml/pages/settings/DiagSection.qml
         qml/pages/settings/BackupAllSection.qml
-        qml/pages/settings/LogsAllSection.qml
         qml/pages/settings/KeySwitch.qml
         qml/pages/settings/AccentPicker.qml
         qml/pages/settings/ColorPanel.qml
@@ -141,12 +143,12 @@ qt_add_qml_module(NextBoxUi
         qml/pages/settings/InboundSection.qml
         qml/pages/settings/TunSection.qml
         qml/pages/settings/TunExcludeBox.qml
-        qml/pages/settings/RouteSection.qml
         qml/pages/settings/ProcessPicker.qml
         qml/pages/settings/RuleSetPicker.qml
         qml/pages/settings/RuleSetField.qml
         qml/pages/settings/DnsSection.qml
         qml/pages/settings/DnsEditDialog.qml
+        qml/pages/settings/SubSection.qml
         qml/pages/settings/TestSection.qml
         qml/pages/settings/BackupSection.qml
         qml/pages/settings/LogSection.qml

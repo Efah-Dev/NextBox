@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"golang.org/x/net/publicsuffix"
 	"net"
 	"net/netip"
@@ -212,13 +213,14 @@ func (a *App) DeletePolicy(id int64) error {
 	if err := a.store.DeletePolicy(id); err != nil {
 		return err
 	}
-	s := a.store.Settings()
-	if s.DropPolicy(id) {
-		// (not SaveSettings: that one is the interface's and leaves the schemes
-		// that are not in use alone, where the group may be named too)
-		return a.saveSettings(s)
-	}
-	return nil
+	// (not SaveSettings: that one is the interface's and leaves the schemes
+	// that are not in use alone, where the group may be named too)
+	return a.changeSettings(func(s *store.Settings) error {
+		if !s.DropPolicy(id) {
+			return errNoChange
+		}
+		return nil
+	})
 }
 
 // PolicyForGroup returns the policy group that is the whole of a group
@@ -239,7 +241,9 @@ func (a *App) DuplicatePolicies() []store.PolicyDups {
 // what used a copy (rules, the last step, the connection) uses the one that
 // stays.
 func (a *App) MergeDuplicatePolicies() (int, error) {
+	a.settingsMu.Lock() // (it points rules at the groups that stay: a change of the settings)
 	n, rerouted, err := a.store.MergeDuplicatePolicies()
+	a.settingsMu.Unlock()
 	if n > 0 {
 		a.emitState()
 	}
@@ -340,6 +344,11 @@ type RouteMatch struct {
 	// Resolved is the address the domain name was resolved to before the
 	// steps that match IP addresses (as the core does), "" when it was not.
 	Resolved string `json:"resolved,omitempty"`
+	// Unsure are the steps (their places in Settings.Rules) the test went
+	// past that also match by something it cannot judge: a port, TCP or UDP,
+	// the source address, the program. A real connection may be caught by one
+	// of them first; Note says so.
+	Unsure []int `json:"unsure,omitempty"`
 }
 
 var hostOnly = regexp.MustCompile(`^[a-z0-9.\-_:\[\]]+$`)
@@ -392,6 +401,17 @@ func (a *App) TestRoute(input string) (RouteMatch, error) {
 	}
 	entries := config.Entries(s)
 	china := slices.Contains(config.RuleSets(entries), config.ChinaSites)
+	// the steps gone past that a real connection might have matched (unjudged)
+	var unsure []config.Entry
+	done := func() (RouteMatch, error) {
+		for _, line := range unsureNotes(s, unsure) {
+			res.Note = strings.TrimSpace(res.Note + "\n" + line)
+		}
+		for _, e := range unsure {
+			res.Unsure = append(res.Unsure, e.Index)
+		}
+		return res, nil
+	}
 	for _, e := range entries {
 		if !resolved && e.HasIP() {
 			resolved = true
@@ -430,11 +450,58 @@ func (a *App) TestRoute(input string) (RouteMatch, error) {
 		}
 		if a.entryMatches(e, host, isDomain, addrs) {
 			res.Source, res.Index, res.Scene, res.Target = e.Source, e.Index, e.Scene, e.Target
-			return res, nil
+			return done()
+		}
+		if len(unjudged(e)) > 0 {
+			unsure = append(unsure, e)
 		}
 	}
 	res.Source, res.Target, res.Index = "final", "final", -1
-	return res, nil
+	return done()
+}
+
+// unjudged names the kinds of conditions of a step that the rule tester
+// cannot check: it has a name or an address, not a connection with a port,
+// a protocol, a source and a program behind it.
+func unjudged(e config.Entry) []string {
+	var kinds []string
+	for _, k := range []struct {
+		values []string
+		name   string
+	}{
+		{e.Ports(), i18n.T("端口")}, {e.Networks(), i18n.T("网络协议")}, {e.SourceIPs(), i18n.T("来源 IP")},
+		{e.Processes(), i18n.T("程序")}, {e.Packages(), i18n.T("安卓应用")},
+	} {
+		if len(k.values) > 0 {
+			kinds = append(kinds, k.name)
+		}
+	}
+	return kinds
+}
+
+// unsureNotes are the lines of RouteMatch.Note for the steps the test went
+// past though a real connection might match them (unjudged). A step is
+// numbered as the route page numbers it with every step shown (the first is
+// the LAN step) and named as the user named it.
+func unsureNotes(s store.Settings, passed []config.Entry) []string {
+	const most = 3
+	var out []string
+	for i, e := range passed {
+		if i == most {
+			out = append(out, fmt.Sprintf(i18n.T("另有 %d 步也是这样"), len(passed)-most))
+			break
+		}
+		name := ""
+		if e.Index >= 0 && e.Index < len(s.Rules) {
+			r := s.Rules[e.Index]
+			if name = r.Name; name == "" {
+				name = strings.Join(r.Values[:min(2, len(r.Values))], ", ")
+			}
+		}
+		out = append(out, fmt.Sprintf(i18n.T("第 %d 步「%s」里有按%s的条件，这里判断不了。实际可能在那一步就命中了"),
+			e.Index+2, name, strings.Join(unjudged(e), " / ")))
+	}
+	return out
 }
 
 // resolveDirect looks a name up the way the core's direct DNS would: with

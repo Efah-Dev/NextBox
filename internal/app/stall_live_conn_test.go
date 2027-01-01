@@ -135,10 +135,7 @@ func keyPair(t *testing.T, dir string) (cert, key string) {
 // so that it is the monitor that must act: with NextBox's own 15 seconds
 // the core is through again by itself at about the time the checks run.)
 func TestStallLiveDeadConnection(t *testing.T) {
-	bin, _ := filepath.Abs(filepath.Join("..", "..", "build", "bin", "core", "NextBoxCore.exe"))
-	if _, err := os.Stat(bin); err != nil {
-		t.Skip("the core is not built: " + bin)
-	}
+	bin := liveCore(t)
 	if testing.Short() {
 		t.Skip("takes about a minute")
 	}
@@ -216,25 +213,7 @@ func TestStallLiveDeadConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	old, oldURLs := stallTuning, stall.DirectURLs
-	// (the traffic of this test goes in through the probe's port: see stallOwnPort)
-	stallOwnPort = false
-	defer func() { stallOwnPort = true }()
-	stallTuning = stall.Defaults()
-	stallTuning.Grace, stallTuning.SampleEvery, stallTuning.PendingAge = 2*time.Second, 2*time.Second, 3*time.Second
-	stallTuning.ProbeEvery, stallTuning.Tail, stallTuning.TailEvery = 2*time.Second, 4*time.Second, 2*time.Second
-	stall.DirectURLs = []string{target.URL}
-	defer func() { stallTuning, stall.DirectURLs = old, oldURLs }()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	a := &App{ctx: ctx, baseDir: base, store: st, logs: newLogBuffer(500)}
-	a.startStallMonitor(st.Settings())
-	a.logs.sink = a.stall.Log
-	if err := a.Connect(); err != nil {
-		t.Fatal(err)
-	}
-	defer a.Disconnect()
+	a, ctx := startLive(t, base, st, target.URL)
 	a.mu.Lock()
 	probe := a.probe
 	a.mu.Unlock()

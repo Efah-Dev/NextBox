@@ -46,9 +46,9 @@ var SceneDefs = []SceneDef{
 	{ID: "cn", Sets: []string{"geosite-cn", "geoip-cn"}},
 }
 
-// sets are the rule-sets of the scene, or of the picked services only (all
+// SetsFor are the rule-sets of the scene, or of the picked services only (all
 // of them picked, or none known, is the whole category).
-func (d SceneDef) sets(only []string) []string {
+func (d SceneDef) SetsFor(only []string) []string {
 	var out []string
 	for _, sv := range d.Services {
 		if slices.Contains(only, sv.ID) {
@@ -334,7 +334,7 @@ func Entries(s store.Settings) []Entry {
 			target = store.TargetDirect
 		}
 		return Entry{Source: "scene", Index: index, Scene: id, Target: target,
-			matcher: matcher{sets: d.sets(sc.Only), cidr: append([]string(nil), d.CIDR...), suffix: append([]string(nil), d.Suffix...)}}, true
+			matcher: matcher{sets: d.SetsFor(sc.Only), cidr: append([]string(nil), d.CIDR...), suffix: append([]string(nil), d.Suffix...)}}, true
 	}
 	var out []Entry
 	adsPlaced := false
@@ -524,6 +524,13 @@ func (e Entry) Processes() []string   { return e.process }
 func (e Entry) Packages() []string    { return e.pkg }
 func (e Entry) RuleSetTags() []string { return e.sets }
 
+// What an entry matches of a connection besides where it goes: the rule
+// tester is given a name or an address, not a connection, and cannot tell
+// whether these match.
+func (e Entry) Ports() []string     { return e.port }
+func (e Entry) Networks() []string  { return e.network }
+func (e Entry) SourceIPs() []string { return e.srcip }
+
 // Outbound tags of the routing steps. Every step that sends traffic
 // somewhere does so through a selector of its own that only holds the real
 // target, so that a connection's chain names the step it matched (the clash
@@ -549,6 +556,11 @@ func ParseStepTag(tag string) (source string, index int, scene string, ok bool) 
 	source, arg, _ := strings.Cut(rest, ":")
 	switch source {
 	case "scene":
+		// (a node named like a scene's step has its ID after the name, see
+		// nameTag: it is a node)
+		if _, known := sceneDef(arg); !known {
+			return "", 0, "", false
+		}
 		return source, -1, arg, true
 	case "rule":
 		i, err := strconv.Atoi(arg)

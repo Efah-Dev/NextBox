@@ -20,6 +20,32 @@ type LinkState struct {
 	Error string `json:"error,omitempty"` // why it could not be read, in a few words
 	// Usage is the traffic and expiry this link's server told, if it did.
 	Usage *SubscriptionInfo `json:"usage,omitempty"`
+	// Partial: the link was read, but not all of it (see PartialRead).
+	Partial *PartialRead `json:"partial,omitempty"`
+}
+
+// PartialRead says that an update read only part of a subscription: its
+// configuration names further sources of nodes (the proxy-providers of a
+// Clash configuration), and some of those could not be downloaded, or sent
+// something that is no list of nodes (an error page, a message). What the
+// update brought is then not the whole list, and the nodes there were are
+// not removed for being missing from it (3.1.1; before, the nodes of a
+// provider that did not answer once were deleted).
+type PartialRead struct {
+	Sources int `json:"sources"` // how many such sources there are
+	Failed  int `json:"failed"`  // how many of them were not read: not downloaded, or the answer was no list of nodes
+}
+
+// Add counts the sources of another link in.
+func (p *PartialRead) Add(o *PartialRead) *PartialRead {
+	if o == nil {
+		return p
+	}
+	if p == nil {
+		c := *o
+		return &c
+	}
+	return &PartialRead{Sources: p.Sources + o.Sources, Failed: p.Failed + o.Failed}
 }
 
 // Links are the addresses of a subscription, the first one first; nil for a
@@ -84,6 +110,11 @@ type Profile struct {
 	ExitCountry string `json:"exitCountry,omitempty"`
 	ExitError   string `json:"exitError,omitempty"`
 	ExitAt      int64  `json:"exitAt,omitempty"`
+	// ExitFamily is which kind of address that lookup asked for, as
+	// Settings.ExitFamily was then ("", "4" or "6"). The apps show the exit
+	// only while the setting is still the same: an IPv4 address found before
+	// is not the answer to "IPv6 only".
+	ExitFamily string `json:"exitFamily,omitempty"`
 	// Favorite is the star the user gave the node (3.0.6). A favourite stays
 	// when an update of its subscription no longer lists it.
 	Favorite bool `json:"favorite,omitempty"`
@@ -140,8 +171,17 @@ type Profile struct {
 func (p *Profile) CopyResults(from Profile) {
 	p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = from.Latency, from.LatencyError, from.LatencyKind, from.TestedAt
 	p.Speed, p.SpeedError, p.SpeedReason, p.SpeedAt = from.Speed, from.SpeedError, from.SpeedReason, from.SpeedAt
-	p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt = from.ExitIP, from.ExitCountry, from.ExitError, from.ExitAt
+	p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt, p.ExitFamily = from.ExitIP, from.ExitCountry, from.ExitError, from.ExitAt, from.ExitFamily
 	p.Unlock, p.UnlockAt = from.Unlock, from.UnlockAt
+}
+
+// DropResults forgets everything that was found out about the node: latency,
+// download speed, exit, unlock check and country. For a node that now
+// connects another way (an edit of its server): all of it was found for
+// another server.
+func (p *Profile) DropResults() {
+	p.CopyResults(Profile{})
+	p.Country, p.CountryIP, p.CountrySource, p.CountryAt = "", "", "", 0
 }
 
 // UnlockResult is what one service said about a node (package unlock).
@@ -169,20 +209,52 @@ const (
 
 func (p *Profile) IsChain() bool { return p.Type == TypeChain }
 
+// Host is the address of the node's server: its "server", else the address
+// of its first peer (a WireGuard or WARP node has peers and no server), else
+// the first of its "servers" (an OpenVPN node made from a profile with
+// several). "" when it has none (a chain). Up to 3.1.1 a WireGuard node had
+// no server for sorting, for its country by server, and for telling two
+// nodes on one server apart.
+func (p *Profile) Host() string {
+	if host, _ := p.Outbound["server"].(string); host != "" {
+		return host
+	}
+	if host, _ := firstOf(p.Outbound["peers"])["address"].(string); host != "" {
+		return host
+	}
+	host, _ := firstOf(p.Outbound["servers"])["server"].(string)
+	return host
+}
+
+// firstOf is the first object of a list in an outbound, as it was read from
+// JSON or made by an importer; nil when there is none.
+func firstOf(list any) map[string]any {
+	switch l := list.(type) {
+	case []any:
+		if len(l) > 0 {
+			m, _ := l[0].(map[string]any)
+			return m
+		}
+	case []map[string]any:
+		if len(l) > 0 {
+			return l[0]
+		}
+	}
+	return nil
+}
+
 // Server returns "host:port".
 func (p *Profile) Server() string {
-	host, _ := p.Outbound["server"].(string)
-	switch port := p.Outbound["server_port"].(type) {
-	case float64:
-		return net.JoinHostPort(host, strconv.Itoa(int(port)))
-	case int:
+	host := p.Host()
+	if port := p.Port(); port != 0 {
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
 	return host
 }
 
 // Port is the port of the node's server (of its first peer, for a
-// WireGuard node); 0 when it has none.
+// WireGuard node; of the first server, for a node with a list of them); 0
+// when it has none.
 func (p *Profile) Port() int {
 	num := func(v any) int {
 		switch n := v.(type) {
@@ -203,7 +275,7 @@ func (p *Profile) Port() int {
 			return num(peer["port"])
 		}
 	}
-	return 0
+	return num(firstOf(p.Outbound["servers"])["server_port"])
 }
 
 type Group struct {
@@ -259,6 +331,11 @@ type Group struct {
 	// UpdateError is why the last update of the subscription failed, as the
 	// apps show it with the subscription (3.0.6); "" once one gets through.
 	UpdateError string `json:"updateError,omitempty"`
+	// Partial is set while the last update that got through read only part
+	// of the subscription (PartialRead, summed over its links): the apps say
+	// so on its row, and the nodes it had before are still there. nil once
+	// an update reads all of it.
+	Partial *PartialRead `json:"partial,omitempty"`
 	// DNS is the subscription's own DNS (订阅专属 DNS); nil = the global one.
 	DNS *GroupDNS `json:"dns,omitempty"`
 	// SuggestedDNS is the DNS the subscription names (Clash nameserver,
@@ -564,8 +641,11 @@ type Settings struct {
 	ServiceTipShown bool `json:"serviceTipShown,omitempty"`
 	// The stall monitor (3.0, package stall): it is on unless StallMonitorOff
 	// is set; StallQuiet keeps its records without a card on the home page.
+	// StallNoRecover (3.1.1): it only records; connections that went dead are
+	// not reset (自动恢复 is on unless this is set).
 	StallMonitorOff bool `json:"stallMonitorOff,omitempty"`
 	StallQuiet      bool `json:"stallQuiet,omitempty"`
+	StallNoRecover  bool `json:"stallNoRecover,omitempty"`
 
 	LogLevel       string `json:"logLevel"`
 	LogToFile      bool   `json:"logToFile"`    // also write the log to config/logs

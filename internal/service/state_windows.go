@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -76,18 +77,40 @@ func pipeSDDL(sids []string) string {
 	return b.String()
 }
 
-// FileHash is the SHA-256 of a file, "" when it cannot be read.
-func FileHash(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
+// FilesHash is one SHA-256 over the files of Files that are in dir, each
+// with its name and size: the service and the core with the libraries the
+// core loads. A folder that lacks one of them, or has another one, gives
+// another digest. "" when the core itself cannot be read.
+func FilesHash(dir string) string {
 	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return ""
+	for _, name := range Files {
+		f, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			if name == CoreName {
+				return ""
+			}
+			continue
+		}
+		fi, err := f.Stat()
+		if err == nil {
+			// (with the size: what ends one file cannot pass for the start of the next)
+			fmt.Fprintf(h, "%s\x00%d\x00", name, fi.Size())
+			_, err = io.Copy(h, f)
+		}
+		f.Close()
+		if err != nil {
+			return ""
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// SameFiles reports whether a service that told digest (Status.CoreHash) has
+// the files of dir. One that told none is not known to have them and counts
+// as having others; so does a service from before this digest, which told the
+// core's alone, until it is updated once.
+func SameFiles(digest, dir string) bool {
+	return digest != "" && digest == FilesHash(dir)
 }
 
 // tokenSID is the user a token belongs to.

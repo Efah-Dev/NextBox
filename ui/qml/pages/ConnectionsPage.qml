@@ -345,7 +345,7 @@ Item {
         var list = JSON.parse(JSON.stringify(Session.settings.rules || []))
         list.splice(insertAt(list), 0, { kind: "set", name: m.value, values: [], items: [{ kind: m.kind, values: [m.value] }], target: "proxy" })
         Session.patch({ rules: list })
-        Session.notice(I18n.tf("已新建规则集「{0}」，去向是当前节点，可在设置 → 分流规则里修改", m.value), "success")
+        Session.notice(I18n.tf("已新建规则集「{0}」，去向是当前节点，可在「分流」页修改", m.value), "success")
     }
 
     NextboxMenu {
@@ -364,7 +364,7 @@ Item {
                 .concat([{ separator: true }, { title: true, label: I18n.t("加入规则集") }])
                 .concat(sets.length ? sets.map(x => ({ label: x.r.name || I18n.t("未命名规则集"), hint: "→ " + root.targetName(x.r.target), icon: "layers", run: () => root.addToSet(x.i, connMenu.match) })) : [{ label: I18n.t("还没有规则集"), disabled: true, icon: "layers", run: () => {} }])
                 .concat([{ label: I18n.t("新建规则集…"), icon: "plus", run: () => root.newSet(connMenu.match) }, { separator: true }]) : [])
-            .concat(named ? [{ label: I18n.t("在「试一试」里查看路径"), icon: "route", run: () => { Session.tryHost = connMenu.host; Session.settingsSection = "route"; Session.goPage("settings") } }] : [])
+            .concat(named ? [{ label: I18n.t("在「试一试」里查看路径"), icon: "route", run: () => { Session.tryHost = connMenu.host; Session.goPage("route") } }] : [])
             .concat([
                 { label: named ? I18n.t("复制域名") : I18n.t("复制 IP"), icon: "copy", run: () => { AppInfo.setClipboardText(connMenu.host); Session.notice(I18n.tf("已复制 {0}", connMenu.host), "success") } },
                 { label: I18n.t("断开这条连接"), icon: "close", danger: true, run: () => Api.closeConnection(connMenu.conn.id).catch(Session.fail) }

@@ -15,9 +15,16 @@ NextboxDialog {
     readonly property var probes: record ? record.probes || [] : []
     function stamp(unix, form) { return Qt.formatDateTime(new Date(unix * 1000), form) }
     width: 640
-    title: record ? I18n.t("断流 %1").arg(record.dur) : ""
-    // what the node or the network did is not for us: such a record only closes (its report can still be copied)
-    readonly property bool reportable: Session.stallReportable(verdict)
+    // (a stall that is still going on has no length yet)
+    title: !record ? "" : record.end ? I18n.t("断流 %1").arg(record.dur) : I18n.t("还在断流")
+    // what the node or the network did is not for us, nor is a record that says so itself
+    // (noReport): such a record only closes (its report can still be copied)
+    readonly property bool reportable: Session.stallToReport(record)
+    // A note of this time that tells of something gone wrong. The others (连接 that were
+    // reset, as the monitor does by itself) are what happened, not a failure. The note is a
+    // text of the core, in the language it had then: known in Chinese and in the language shown.
+    function badNote(text) { var zh = "重置没有成功"; return String(text).indexOf(zh) === 0 || String(text).indexOf(I18n.t(zh)) === 0 }
+    readonly property bool notesBad: !!record && (record.notes || []).some(n => badNote(n.text))
     cancelText: reportable ? I18n.t("关闭") : ""
     confirmText: reportable ? I18n.t("去反馈") : I18n.t("知道了")
     onConfirmed: { if (record && reportable) Session.feedbackStall(record.id, Session.stallKeepHosts); close() }
@@ -39,7 +46,7 @@ NextboxDialog {
         spacing: 8
         NextboxBadge {
             anchors.verticalCenter: parent.verticalCenter
-            text: root.record ? root.record.label || "" : ""
+            text: root.record ? root.record.label || I18n.t("正在判断") : ""
             tone: Session.stallNodes(root.verdict) ? "mid" : root.ours ? "bad" : root.verdict === "dns" || root.verdict === "tun" ? "accent" : "plain"
         }
         NextboxText {
@@ -115,7 +122,7 @@ NextboxDialog {
                     ok: c.ok, label: c.kind === "node" && root.info.nodeName ? c.label + " · " + root.info.nodeName : c.label,
                     result: c.err ? c.result + "（" + c.err + "）" : c.result
                 })).concat(root.record.pending > 0 ? [{ ok: false, label: I18n.t("卡住的连接"), result: I18n.t("%1 条一直没有收到数据").arg(root.record.pending) }] : [], [{
-                    ok: !(root.record.notes && root.record.notes.length), label: I18n.t("这段时间里的变动"),
+                    ok: !root.notesBad, label: I18n.t("这段时间里的变动"),
                     result: root.record.notes && root.record.notes.length ? root.record.notes.map(n => root.stamp(n.at, "HH:mm:ss") + " " + n.text).join("；") : I18n.t("没有换节点、换网络或休眠")
                 }], root.record.endedBy ? [{ ok: true, label: I18n.t("结束于"), result: root.record.endedBy }] : [])
                 Item {
