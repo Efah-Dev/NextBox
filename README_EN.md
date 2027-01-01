@@ -45,8 +45,8 @@ Rules, backups and sharing work with [NextBox for Android](https://github.com/Ef
 NextBox 3.0 is a rewrite, and the `main` branch of this repository starts with it:
 
 - **The interface** is Qt 6 with its own runtime files; WebView2 is no longer needed.
-- **The core** is [NextBox-core](https://github.com/Efah-Dev/NextBox-core): sing-box plus VLESS encryption, the XHTTP transport, mieru, Juicity, TrustTunnel and WARP over MASQUE (how far each is verified is in NextBox-core's README).
-- **3.0 must be installed as a new program**, never by extracting it over a 2.x folder. The nodes and settings of 2.x can be brought along, see [Download and install](#download-and-install).
+- **The core** is [NextBox-core](https://github.com/Efah-Dev/NextBox-core): sing-box plus VLESS encryption, the XHTTP transport, mieru, Juicity, TrustTunnel, WARP over MASQUE and AmneziaWG (how far each is verified is in NextBox-core's README).
+- **3.x must be installed as a new program**, never by extracting it over a 2.x folder. The nodes and settings of 2.x can be brought along, see [Download and install](#download-and-install).
 
 The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github.com/Efah-Dev/NextBox/tree/2.x). Its last version is [v2.7.3](https://github.com/Efah-Dev/NextBox/releases/tag/v2.7.3); it is no longer updated.
 
@@ -54,31 +54,33 @@ The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github
 
 **Routing**
 
-- **Routing path**: ad blocking, common scenes, rules and rule sets form one path in order; drag to rearrange
+- **Routing path**: ad blocking, common scenes, rules and rule sets form one path in order; drag to rearrange; on the Routing page in the top bar
+- **Routing schemes**: the path can be kept as several schemes and switched at any time; the rules a Clash subscription brings go into a scheme of their own
 - **Try it**: type an address or an IP and the path shows the step it stops at, and why
 - **Common scenes**: AI services, streaming, game downloads and bypassing mainland China at a switch; AI services and streaming can be limited to chosen services
 - **Rule sets**: domains, IPs, programs, site categories, IP regions and rule sets from the web gathered under one target
 - **Any target**: every step can go direct, to the proxy, be blocked, or go to a policy group or a single node
 - **Bypass mainland China**: built-in rules, nothing to download; a new install resolves names through the proxy (no DNS poisoning, and no name leaks to a DNS in mainland China); "smart resolve", which connects Chinese sites to the nearest CDN, can be chosen instead
-- **Ad blocking**: built-in rules, or third-party lists such as anti-AD and AdRules, updated daily
+- **Ad blocking**: built-in rules that come with the program and work on a first start without network; or third-party lists such as anti-AD and AdRules, updated daily
 
 **Policy groups**
 
 - Group nodes by region, by keywords in their names or by hand; send different sites to different groups, or connect with a group directly
 - Four ways to choose: lowest latency, fastest download, in order (going back when an earlier node recovers), by hand
 - An automatic group can be held at one node; groups can be dragged into an order of your own
-- Tests at an interval or at set times of the day, and again right after the network changes
+- Tests at an interval or at set times of the day, and again right after the network changes; WireGuard and WARP members are tested like the others
 
 **Subscriptions and nodes**
 
 - Base64, Clash and sing-box subscriptions; a Clash subscription's groups, rules and DNS can be converted along and follow its updates
-- A subscription can have several links, and a link can carry the date (`{yyyy}{mm}{dd}`); an update can keep old nodes that still work
+- A subscription can have several links, and a link can carry the date (`{yyyy}{mm}{dd}`); an update can keep old nodes that still work; when a source could not be downloaded, its earlier nodes are kept
 - Favourite nodes: kept over updates, shown alone when wanted, first in the tray menu
-- Shadowsocks, VMess, VLESS (Reality, encryption), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell, WireGuard, OpenVPN (import a .ovpn file), mieru, Juicity, TrustTunnel and more, the XHTTP transport, and chain proxies; a Cloudflare WARP node at one click
-- Latency tests, download tests, unlock checks (Netflix, Disney+, YouTube Premium, ChatGPT, Gemini, TikTok)
-- Flags before the nodes; search by several terms and by region; list and grid views, sorted by dragging or by latency, speed or region
+- Shadowsocks, VMess, VLESS (Reality, encryption), Trojan, Hysteria, Hysteria2, TUIC, AnyTLS, NaiveProxy, Snell, WireGuard and AmneziaWG (import a .conf file), OpenVPN (import a .ovpn file), mieru, Juicity, TrustTunnel and more, the XHTTP transport, and chain proxies; a Cloudflare WARP node at one click
+- Latency tests, download tests, unlock checks (Netflix, Disney+, YouTube Premium, ChatGPT, Gemini, TikTok), exit IP lookup
+- Flags before the nodes; search by several terms, by region and by port (`:443`); list and grid views, sorted by dragging or by latency, speed or region; Ctrl + click and Shift + click pick several nodes
 - A subscription's own DNS, a DNS for node addresses and DNS overrides, for providers whose nodes need their own DNS
 - A node can be bound to a network adapter, for computers with more than one line
+- Front and landing proxies: the nodes of a group connect through a front node first and go out through a landing node
 
 **Connection**
 
@@ -86,7 +88,7 @@ The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github
 - Switching nodes within a group keeps existing connections
 - The home page shows the exit IP, its region and network (ASN), unlock results and where traffic goes
 - The connections page shows the rule and the exit node of every connection; a right click adds it to the rules
-- Stall monitor: when the connection stalls it records what happened and tells node, core and configuration apart
+- Stall monitor: when the connection is up but nothing gets through, it records what happened and tells node, local network, DNS and core apart; when only the old connections to the node went dead, they are reset automatically
 - A tray menu for nodes, groups and the routing mode; global hotkeys
 
 **Backup and sync**
@@ -99,7 +101,7 @@ The code of 2.x (the WebView2 interface) is on the [`2.x` branch](https://github
 
 **More**
 
-- In-app updates: download, verify, replace
+- In-app updates: download, verify, replace; when the window of the new version does not come up, the old version is put back automatically
 - Light and dark themes, custom and two-colour accents, a background picture, translucent glass; the interface size can be changed
 - Error codes with advice when connecting fails; a diagnostics report can be exported
 - 简体中文, 繁體中文, English
@@ -114,7 +116,7 @@ Download `NextBox-v<version>-windows-x64.zip` from [Releases](https://github.com
 2. Run `NextBox.exe`. The program is not code-signed: when SmartScreen stops it, choose "More info → Run anyway".
 3. Later updates: check in Settings → About; the download replaces the files by itself.
 
-**Coming from 2.x**: do not extract 3.0 into the 2.x folder. Export a backup in 2.x (Settings → Data & backup) and import it in 3.0 (Settings → Backup & security): nodes, policy groups, rules and settings come along. Copying the whole `config` folder from the 2.x folder into the 3.0 folder works as well. If the 2.x service is installed, 3.0 asks to update it when it starts.
+**Coming from 2.x**: do not extract 3.x into the 2.x folder. Export a backup in 2.x (Settings → Data & backup) and import it in 3.x (Settings → Backup & security): nodes, policy groups, rules and settings come along. Copying the whole `config` folder from the 2.x folder into the 3.x folder works as well. If the 2.x service is installed, 3.x asks to update it when it starts.
 
 ## Getting started
 
@@ -132,7 +134,7 @@ Download `NextBox-v<version>-windows-x64.zip` from [Releases](https://github.com
 
 `core/NextBoxCore.exe` in the package is built from the source of [NextBox-core](https://github.com/Efah-Dev/NextBox-core), a modified sing-box:
 the configuration format is sing-box's, with only the protocols and options NextBox needs added. It is not affiliated with the sing-box project.
-`libcronet.dll` is the network library NaiveProxy needs.
+`libcronet.dll` is the network library NaiveProxy needs, and `wintun.dll` the driver library TUN mode needs.
 
 ## Building from source
 

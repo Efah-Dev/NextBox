@@ -45,8 +45,8 @@ NextBox 是 [sing-box](https://github.com/SagerNet/sing-box) 的 Windows 图形�
 NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 
 - **界面**换成 Qt 6，自带运行库，不再需要 WebView2。
-- **内核**换成 [NextBox-core](https://github.com/Efah-Dev/NextBox-core)：在 sing-box 的基础上增加了 VLESS 加密、XHTTP 传输、mieru、Juicity、TrustTunnel、WARP over MASQUE（各项的验证情况见 NextBox-core 的说明）。
-- **3.0 必须作为新程序安装**，不能把文件解压覆盖到 2.x 的文件夹里。2.x 的节点和设置可以带过来，见[下载安装](#下载安装)。
+- **内核**换成 [NextBox-core](https://github.com/Efah-Dev/NextBox-core)：在 sing-box 的基础上增加了 VLESS 加密、XHTTP 传输、mieru、Juicity、TrustTunnel、WARP over MASQUE、AmneziaWG（各项的验证情况见 NextBox-core 的说明）。
+- **3.x 必须作为新程序安装**，不能把文件解压覆盖到 2.x 的文件夹里。2.x 的节点和设置可以带过来，见[下载安装](#下载安装)。
 
 2.x（WebView2 界面）的代码在 [`2.x` 分支](https://github.com/Efah-Dev/NextBox/tree/2.x)，最后一个版本是 [v2.7.3](https://github.com/Efah-Dev/NextBox/releases/tag/v2.7.3)，不再更新。
 
@@ -54,31 +54,33 @@ NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 
 **分流**
 
-- **路由路径**：屏蔽广告、常用场景、规则和规则集按顺序排成一条路径，拖动即可调整
+- **路由路径**：屏蔽广告、常用场景、规则和规则集按顺序排成一条路径，拖动即可调整；在顶栏的「分流」页
+- **分流方案**：路由路径可以存成几套方案，随时切换；Clash 订阅带来的规则放在它自己的方案里
 - **试一试**：输入网址或 IP，路径上标出它停在哪一步、为什么
 - **常用场景**：AI 服务、流媒体、游戏下载、绕过中国大陆一键开启；AI 服务和流媒体可以只选其中几个服务
 - **规则集**：把域名、IP、程序、网站分类、IP 归属地和网上的规则集归到一起，统一指定去向
 - **灵活的去向**：每一步都可以选直连、代理、屏蔽、分组代理或单个节点
 - **绕过中国大陆**：内置国内规则，无需下载；新安装默认「接管 DNS 解析」，域名经代理解析，不怕 DNS 污染，也不会泄露给国内的 DNS；想让国内网站连到最近的 CDN，可以改用「智能解析」
-- **屏蔽广告**：内置规则，也可以换用 anti-AD、AdRules 等第三方列表，每天自动更新
+- **屏蔽广告**：内置规则随程序自带，第一次启动没有网络也能用；也可以换用 anti-AD、AdRules 等第三方列表，每天自动更新
 
 **分组代理**
 
 - 按地区、名称关键词或手动挑选把节点组成分组，让不同网站走不同分组，也可以直接用一个分组连接
 - 四种选择方式：延迟最低、下载最快、按顺序（前面的节点恢复后自动换回）、手动选择
 - 自动选择的分组也能固定一个节点；分组可以拖动排序
-- 按间隔或每天定时测试，换网络后马上重测
+- 按间隔或每天定时测试，换网络后马上重测；WireGuard 和 WARP 成员同样参加测试
 
 **订阅与节点**
 
 - 支持 Base64、Clash、sing-box 格式的订阅；Clash 订阅的分组、规则和 DNS 可以一起转换，随订阅更新
-- 一个订阅可以填多条链接，链接里可以带日期（`{yyyy}{mm}{dd}`）；更新时可以保留仍可用的旧节点
+- 一个订阅可以填多条链接，链接里可以带日期（`{yyyy}{mm}{dd}`）；更新时可以保留仍可用的旧节点；有来源没下载到时，它原来的节点先留着
 - 节点可以收藏：更新订阅不丢，可以只看收藏，托盘菜单里排在最前
-- 支持 Shadowsocks、VMess、VLESS（Reality、加密）、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、WireGuard、OpenVPN（导入 .ovpn 文件）、mieru、Juicity、TrustTunnel 等协议，XHTTP 传输，以及链式代理；一键生成 Cloudflare WARP 节点
-- 延迟测试、下载测速、解锁检测（Netflix、Disney+、YouTube Premium、ChatGPT、Gemini、TikTok）
-- 节点前显示国旗；搜索支持多个关键字和地区；列表和网格两种视图，拖动或按延迟、速度、地区排序
+- 支持 Shadowsocks、VMess、VLESS（Reality、加密）、Trojan、Hysteria、Hysteria2、TUIC、AnyTLS、NaiveProxy、Snell、WireGuard 和 AmneziaWG（导入 .conf 文件）、OpenVPN（导入 .ovpn 文件）、mieru、Juicity、TrustTunnel 等协议，XHTTP 传输，以及链式代理；一键生成 Cloudflare WARP 节点
+- 延迟测试、下载测速、解锁检测（Netflix、Disney+、YouTube Premium、ChatGPT、Gemini、TikTok）、查出口 IP
+- 节点前显示国旗；搜索支持多个关键字、地区和端口（`:443`）；列表和网格两种视图，拖动或按延迟、速度、地区排序；按住 Ctrl 或 Shift 点击可以多选
 - 订阅专属 DNS、节点域名 DNS 和 DNS 复写，应对要求用自己 DNS 解析节点的机场
 - 节点可以指定出站网卡，适合电脑接了多条宽带
+- 前置代理和落地代理：一个分组的节点先经前置节点连接，再经落地节点出去
 
 **连接**
 
@@ -86,7 +88,7 @@ NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 - 同一分组内切换节点不断开已有连接
 - 启动页显示落地 IP、地区、所属网络（ASN）、解锁情况和分流去向
 - 连接页列出每个连接命中的规则和出口节点，右键就能把它加入规则
-- 断流监控：连接中断时记录经过，区分是节点、内核还是配置的问题
+- 断流监控：连接着却不通时记录经过，区分是节点、本地网络、DNS 还是内核的问题；只是到节点的旧连接断了时自动重置
 - 托盘菜单快速切换节点、分组和路由模式；全局快捷键
 
 **备份与同步**
@@ -99,7 +101,7 @@ NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 
 **其他**
 
-- 应用内更新：下载、校验、替换文件
+- 应用内更新：下载、校验、替换文件；新版本的窗口没有出现时自动换回原来的版本
 - 浅色 / 深色主题、自定义主题色、双色主题、背景图片、透明玻璃材质；界面大小可调
 - 连接失败时给出错误码和处理建议；可以导出诊断报告
 - 简体中文、繁體中文、English
@@ -114,7 +116,7 @@ NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 2. 运行 `NextBox.exe`。程序没有代码签名，SmartScreen 拦下时点「更多信息 → 仍要运行」。
 3. 以后升级：在「设置 → 关于」里检查更新，下载后自动替换。
 
-**从 2.x 过来**：不要把 3.0 解压到 2.x 的文件夹里。在 2.x 的「设置 → 数据与备份」导出备份，再到 3.0 的「设置 → 备份与安全」导入，节点、分组代理、规则和设置就都过来了；也可以把 2.x 文件夹里的 `config` 文件夹整个复制到 3.0 的文件夹里。装过 2.x 服务模式的，3.0 启动后会提示更新服务，点一下即可。
+**从 2.x 过来**：不要把 3.x 解压到 2.x 的文件夹里。在 2.x 的「设置 → 数据与备份」导出备份，再到 3.x 的「设置 → 备份与安全」导入，节点、分组代理、规则和设置就都过来了；也可以把 2.x 文件夹里的 `config` 文件夹整个复制到 3.x 的文件夹里。装过 2.x 服务模式的，3.x 启动后会提示更新服务，点一下即可。
 
 ## 上手
 
@@ -131,7 +133,7 @@ NextBox 3.0 是一次重写，本仓库的 `main` 分支从 3.0 开始：
 ## 内核
 
 发布包里的 `core/NextBoxCore.exe` 由 [NextBox-core](https://github.com/Efah-Dev/NextBox-core) 的源码编译。NextBox-core 是 sing-box 的修改版，
-配置格式与 sing-box 相同，只增加 NextBox 需要的协议和选项；它和 sing-box 项目没有隶属关系。`libcronet.dll` 是 NaiveProxy 需要的网络库。
+配置格式与 sing-box 相同，只增加 NextBox 需要的协议和选项；它和 sing-box 项目没有隶属关系。`libcronet.dll` 是 NaiveProxy 需要的网络库，`wintun.dll` 是 TUN 模式需要的驱动库。
 
 ## 从源码编译
 
