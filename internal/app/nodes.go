@@ -565,7 +565,8 @@ func (a *App) importText(text string, groupID int64, fileName string) (string, e
 		a.skipNote(skipped)
 		return "", err
 	}
-	if fileName != "" && len(nodes) == 1 && nodes[0].Type() == "openvpn-client" {
+	// (a profile is one node, with no name of its own but its file's)
+	if fileName != "" && len(nodes) == 1 && (nodes[0].Type() == "openvpn-client" || link.LooksLikeWGConf(text)) {
 		nodes[0].Name = fileName
 	}
 	list := make([]store.Profile, 0, len(nodes))
@@ -591,6 +592,10 @@ func (a *App) SaveProfile(p store.Profile) (store.Profile, error) {
 	}
 	p.Chain = nil // chain proxies are saved by SaveChain
 	delete(p.Outbound, "tag")
+	// (AmneziaWG settings the core refuses would keep the whole core from starting)
+	if err := link.CheckWireGuard(p.Outbound); err != nil {
+		return p, err
+	}
 	p.Type = typ
 	p.Name = strings.TrimSpace(p.Name)
 	if p.Name == "" {
@@ -876,6 +881,10 @@ func (a *App) TestLatency(ids []int64, mode string, sortBy string) error {
 				}
 				if r.Exit != nil {
 					a.store.SetCountry(r.ID, r.Exit.Country, r.Exit.IP, store.CountryExit, now)
+					// (what the 出口 IP column shows, unless one kind of address is asked for there)
+					if a.store.Settings().ExitFamily == "" {
+						a.store.SetExit(r.ID, r.Exit.IP, r.Exit.Country, "", now)
+					}
 				}
 				a.emit("latency", r)
 			},
@@ -1024,6 +1033,71 @@ func (a *App) TestSpeed(ids []int64) error {
 		a.clearCache()
 		if err := a.store.Flush(); err != nil {
 			log.Println("save speed results:", err)
+		}
+	}()
+	return nil
+}
+
+// LookupExits asks through the given nodes where their traffic leaves (see
+// core.LookupExits; Settings.ExitFamily says which kind of address). Events:
+// "exitlookup-begin" (TestBegin), "exitlookup-start" (an ID), "exitlookup" (core.ExitResult),
+// "exitlookup-done". The results are saved on the nodes (store.Profile.ExitIP)
+// until looked up again or cleared with the latency. StopTest stops it.
+func (a *App) LookupExits(ids []int64) error {
+	nodes, err := a.testable(store.WithoutInfo(a.store.ProfilesByIDs(ids)))
+	if err != nil {
+		return err
+	}
+	if len(nodes) == 0 {
+		return errors.New(i18n.T("没有要测试的节点"))
+	}
+	a.mu.Lock()
+	if a.testCancel != nil {
+		a.mu.Unlock()
+		return errors.New(i18n.T("正在测试，请稍候"))
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.testCancel = cancel
+	a.mu.Unlock()
+	a.emit("exitlookup-begin", a.testBegin(nodes, ""))
+	a.emitState()
+	s := a.store.Settings()
+	go func() {
+		defer func() {
+			cancel()
+			a.mu.Lock()
+			a.testCancel = nil
+			a.mu.Unlock()
+			a.emit("exitlookup-done")
+			a.emitState()
+		}()
+		setExit := func(r core.ExitResult) {
+			r.At = time.Now().Unix()
+			a.store.SetExit(r.ID, r.IP, r.Country, r.Error, r.At)
+			// the country of the list follows, where it comes from the exit
+			// and the lookup was not limited to one kind of address
+			if r.Error == "" && s.ExitFamily == "" && s.CountrySource == store.CountryExit {
+				a.store.SetCountry(r.ID, r.Country, r.IP, store.CountryExit, r.At)
+			}
+			a.emit("exitlookup", r)
+		}
+		usable := nodes[:0:0]
+		for _, n := range nodes {
+			if err := a.chainError(n); err != nil {
+				setExit(core.ExitResult{ID: n.ID, Error: err.Error()})
+				continue
+			}
+			usable = append(usable, n)
+		}
+		core.LookupExits(ctx, a.corePath(), a.cacheDir(), s, usable, s.ExitFamily, core.ExitProgress{
+			Start:    func(id int64) { a.emit("exitlookup-start", id) },
+			Result:   setExit,
+			Member:   a.store.Profile,
+			GroupDNS: a.store.GroupDNS(),
+		})
+		a.clearCache()
+		if err := a.store.Flush(); err != nil {
+			log.Println("save exit results:", err)
 		}
 	}()
 	return nil

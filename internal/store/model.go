@@ -76,6 +76,14 @@ type Profile struct {
 	// SpeedReason is why it failed, in a word (speedtest.Reason*, "http:403").
 	SpeedReason string `json:"speedReason,omitempty"`
 	SpeedAt     int64  `json:"speedAt,omitempty"`
+	// The address the node's traffic leaves from, as 查出口 IP (or a URL test
+	// that looked it up for the country) last found it, with its country
+	// code; ExitError is why the last lookup found none. Kept like the
+	// latency.
+	ExitIP      string `json:"exitIp,omitempty"`
+	ExitCountry string `json:"exitCountry,omitempty"`
+	ExitError   string `json:"exitError,omitempty"`
+	ExitAt      int64  `json:"exitAt,omitempty"`
 	// Favorite is the star the user gave the node (3.0.6). A favourite stays
 	// when an update of its subscription no longer lists it.
 	Favorite bool `json:"favorite,omitempty"`
@@ -132,6 +140,7 @@ type Profile struct {
 func (p *Profile) CopyResults(from Profile) {
 	p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = from.Latency, from.LatencyError, from.LatencyKind, from.TestedAt
 	p.Speed, p.SpeedError, p.SpeedReason, p.SpeedAt = from.Speed, from.SpeedError, from.SpeedReason, from.SpeedAt
+	p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt = from.ExitIP, from.ExitCountry, from.ExitError, from.ExitAt
 	p.Unlock, p.UnlockAt = from.Unlock, from.UnlockAt
 }
 
@@ -170,6 +179,31 @@ func (p *Profile) Server() string {
 		return net.JoinHostPort(host, strconv.Itoa(port))
 	}
 	return host
+}
+
+// Port is the port of the node's server (of its first peer, for a
+// WireGuard node); 0 when it has none.
+func (p *Profile) Port() int {
+	num := func(v any) int {
+		switch n := v.(type) {
+		case float64:
+			return int(n)
+		case int:
+			return n
+		case int64:
+			return int(n)
+		}
+		return 0
+	}
+	if n := num(p.Outbound["server_port"]); n != 0 {
+		return n
+	}
+	if peers, ok := p.Outbound["peers"].([]any); ok && len(peers) > 0 {
+		if peer, ok := peers[0].(map[string]any); ok {
+			return num(peer["port"])
+		}
+	}
+	return 0
 }
 
 type Group struct {
@@ -340,7 +374,13 @@ type Settings struct {
 	ListenAddress string `json:"listenAddress"`
 	MixedPort     int    `json:"mixedPort"`
 	AllowLAN      bool   `json:"allowLan"`
-	SystemProxy   bool   `json:"systemProxy"`
+	// LocalPort (Android, 3.1.1): the mixed port is open to the apps of the
+	// phone (127.0.0.1) in VPN mode too. Without it, and without AllowLAN,
+	// the VPN mode opens no port at all: an open port without a password
+	// lets any app use the proxy, or find it. NextBox for Windows always
+	// opens its port and does not read this.
+	LocalPort   bool `json:"localPort,omitempty"`
+	SystemProxy bool `json:"systemProxy"`
 
 	TunEnabled     bool   `json:"tunEnabled"`
 	TunStack       string `json:"tunStack"` // not used since the core is sing-box 1.15 (one TUN stack); kept for old settings files
@@ -455,6 +495,10 @@ type Settings struct {
 	SpeedTestURL     string `json:"speedTestUrl,omitempty"`
 	SpeedTestSeconds int    `json:"speedTestSeconds,omitempty"`
 	SpeedTestMB      int    `json:"speedTestMb,omitempty"`
+	// ExitFamily is which address 查出口 IP asks for: "" whatever the node
+	// uses by itself, "4" or "6" that kind only (a node often has an IPv6
+	// exit beside the IPv4 one that shows).
+	ExitFamily string `json:"exitFamily,omitempty"`
 
 	// NextBox for Windows only (NextBox for Android leaves them alone):
 	// Hotkeys are the system-wide key combinations, by action ("Ctrl+Alt+P");

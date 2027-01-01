@@ -188,6 +188,43 @@ func locate(ctx context.Context, proxy *url.URL, timeout time.Duration) (Locatio
 	return loc, "", err
 }
 
+// The Cloudflare trace at addresses of one kind: asked by address, so that
+// the answer can only be the node's exit of that kind. Tests point them at a
+// local server.
+var (
+	TraceV4URLs = []string{"https://1.1.1.1/cdn-cgi/trace", "https://1.0.0.1/cdn-cgi/trace"}
+	TraceV6URLs = []string{"https://[2606:4700:4700::1111]/cdn-cgi/trace", "https://[2606:4700:4700::1001]/cdn-cgi/trace"}
+)
+
+// LocateFamily is Locate for one kind of address: family "4" or "6" asks
+// where requests to an IPv4 (IPv6) address come from, "" is Locate. A node
+// without a way out of that kind gives an error.
+func LocateFamily(ctx context.Context, proxy *url.URL, timeout time.Duration, family string) (Location, error) {
+	var urls []string
+	switch family {
+	case "4":
+		urls = TraceV4URLs
+	case "6":
+		urls = TraceV6URLs
+	default:
+		return Locate(ctx, proxy, timeout)
+	}
+	tr := &http.Transport{Proxy: http.ProxyURL(proxy), ForceAttemptHTTP2: true, TLSHandshakeTimeout: timeout}
+	defer tr.CloseIdleConnections()
+	client := &http.Client{Transport: tr, Timeout: timeout}
+	var first error
+	for _, u := range urls {
+		loc, err := TraceAt(ctx, client, u)
+		if err == nil || ctx.Err() != nil {
+			return loc, err
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return Location{}, first
+}
+
 // IPInfoURL answers with the IP and country a request comes from, outside
 // Cloudflare; tests point it at a local server.
 var IPInfoURL = "https://ipinfo.io/json"

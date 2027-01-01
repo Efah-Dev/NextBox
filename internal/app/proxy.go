@@ -61,7 +61,32 @@ func (a *App) Connect() error {
 	// what a connect NextBox made by itself said no longer holds: this one
 	// has an answer of its own
 	a.forgetAutoFail()
+	a.refreshService()
 	return a.connect()
+}
+
+// serviceAutoRefresh: a test switches it off (no test may raise an
+// administrator prompt).
+var serviceAutoRefresh = true
+
+// refreshService brings an installed service up to this version before a
+// connect the user asked for in TUN mode: one administrator prompt, in place
+// of a refusal that sends the user to the settings. (3.1.1: a service whose
+// core is another one than this program's is no longer used, since it would
+// run the old core — after NextBox was updated by replacing its files, or
+// when the prompt after an update was declined.) Declined or failed, the
+// connect says why, as before. Not while connected, and not for a connect
+// NextBox makes by itself.
+func (a *App) refreshService() {
+	if !serviceAutoRefresh || sys.IsElevated() || a.isRunning() || !a.store.Settings().TunEnabled {
+		return
+	}
+	if info := a.GetServiceInfo(); info.Installed && info.CanInstall && info.Problem == "outdated" {
+		a.log(i18n.T("正在更新 NextBox 服务"))
+		if _, err := a.InstallService(); err != nil {
+			a.log(i18n.T("更新服务失败: ") + err.Error())
+		}
+	}
 }
 
 // connect is Connect for the callers that say themselves how it went

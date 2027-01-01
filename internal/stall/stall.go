@@ -28,6 +28,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -44,18 +45,38 @@ const (
 	CheckOther  = "other"  // another node, the same way
 	CheckDNS    = "dns"    // a name is resolved the way apps do it (TUN / VPN)
 	CheckPort   = "port"   // through the local proxy port, when the traffic goes through the TUN
+	CheckAgain  = "again"  // the node once more by a connection of its own, after the resets did not help
 )
 
 // The verdicts.
 const (
 	VerdictNet     = "net"     // the device's own network
 	VerdictNode    = "node"    // the node does not answer
+	VerdictSlow    = "slow"    // the node answers a connection of its own, too slowly for a probe
+	VerdictConn    = "conn"    // the connections to the node went dead; a new one works
+	VerdictBlip    = "blip"    // over by the time it was looked at
 	VerdictCore    = "core"    // the core does not answer its control interface
-	VerdictStuck   = "stuck"   // the node is fine, the running core cannot get through to it
+	VerdictStuck   = "stuck"   // new connections to the node work, the running core cannot get through even after its connections were dropped twice
 	VerdictDNS     = "dns"     // names are not resolved
 	VerdictTun     = "tun"     // the local port works, the TUN does not
 	VerdictUnknown = "unknown" // nothing stood out
 )
+
+// SlowMs: a node whose first request over a connection of its own takes this
+// long (the check waits up to six seconds; Env.Check answers CheckNode with
+// that first request's time, the connecting and the handshakes included,
+// which is what a probe has to get done in its three seconds) is slow, and
+// that is why the probes fail: not the core being stuck.
+const SlowMs = 2000
+
+// Ours reports whether a verdict says the program may be at fault.
+func Ours(v string) bool { return v == VerdictCore || v == VerdictStuck }
+
+// Reportable reports whether a record of this verdict is worth sending to
+// us: the node's and the network's own troubles are not.
+func Reportable(v string) bool {
+	return v == VerdictCore || v == VerdictStuck || v == VerdictTun || v == VerdictUnknown
+}
 
 // ErrSkip is what Env.Check answers for a check that cannot be made here.
 var ErrSkip = errors.New("skip")
@@ -75,7 +96,11 @@ type Conn struct {
 	Up    int64
 	Down  int64
 	Start time.Time // zero when unknown
-	Proxy bool      // goes through a proxy (not direct, not blocked, not DNS)
+	Proxy bool      // goes through the node in use, the one the probe asks (not direct, not blocked, not another node of the rules)
+	// Probe: the monitor's own request (the probe's port, or to the test
+	// address). It says nothing about the user's traffic: a probe that got
+	// its first bytes and then timed out is not a connection that works.
+	Probe bool
 	TCP   bool
 }
 
@@ -199,7 +224,7 @@ type Record struct {
 	Notes    []Note   `json:"notes"`
 	Logs     []string `json:"logs"`
 	Snapshot bool     `json:"snapshot"`        // the core's tasks at that time are kept beside the record
-	Reset    bool     `json:"reset,omitempty"` // the core was told to drop its connections (VerdictStuck)
+	Reset    bool     `json:"reset,omitempty"` // the core was told to drop its connections (VerdictConn)
 	EndedBy  string   `json:"endedBy,omitempty"`
 }
 
@@ -276,12 +301,15 @@ type Monitor struct {
 	quietFor   time.Duration // how long the next answered probe keeps it quiet
 	silent     int
 	fails      int
-	// what was done about a stuck core (under mu): 0 nothing, 1 the
-	// connections through the node were dropped, 2 all of them; and the
-	// probes that failed since the first
+	// what was done about connections that went dead (under mu): 0 nothing,
+	// 1 the connections through the node were dropped, 2 all of them, 3 the
+	// node was asked once more; and the probes that failed since the last step
 	resetStage      int
 	failsAfterReset int
+	resetFor        *Record   // the stall they were dropped for: another one starts from nothing
+	resetAt         time.Time // when the last drop was done: a probe begun right then says nothing yet
 	firstFail       time.Time
+	freshFrom       time.Time // a connection opened after this that got an answer: the way works
 	lastProbe       time.Time
 	declared        bool
 	tailUntil       time.Time
@@ -492,6 +520,7 @@ func (m *Monitor) reset() {
 	m.declared = false
 	m.samples = nil
 	m.grace, m.quiet = time.Time{}, time.Time{}
+	m.forgetResets()
 	m.mu.Lock()
 	m.cur = nil
 	m.mu.Unlock()
@@ -593,6 +622,8 @@ func (m *Monitor) begin(now, since time.Time, pending int, why string) {
 	m.phase = phaseProbe
 	m.fails, m.firstFail, m.lastProbe, m.declared = 0, time.Time{}, time.Time{}, false
 	m.suspectAt = since
+	m.freshFrom = now
+	m.forgetResets()
 	rec := &Record{Pending: pending, Probes: append([]Probe(nil), m.samples...)}
 	m.mu.Lock()
 	m.cur = rec
@@ -627,17 +658,20 @@ func (m *Monitor) probe(now time.Time) {
 		m.addProbe(now, ProbeOK)
 		if !m.declared {
 			m.say(i18n.T("探测正常：不是断流"))
-			m.phase = phaseWatch
-			m.suspects, m.silent = 0, 0
-			// some site does not answer and something keeps trying: asked less and less often
-			if m.quietFor < m.tune.Quiet {
-				m.quietFor = m.tune.Quiet
-			}
-			m.quiet = now.Add(m.quietFor)
-			m.quietFor = min(2*m.quietFor, max(m.tune.QuietMax, m.tune.Quiet))
-			m.mu.Lock()
-			m.cur = nil
-			m.mu.Unlock()
+			m.calm(now)
+			return
+		}
+		m.recovered(now)
+		return
+	}
+	// The probe asks one address. When connections opened since then got
+	// their answers through the node, the way works and it is that address
+	// which does not answer: no stall, or the end of one.
+	if m.answered(now) {
+		m.addProbe(now, ProbeOK)
+		if !m.declared {
+			m.say(i18n.T("探测没有回应，但新开的连接收到了数据：不是断流"))
+			m.calm(now)
 			return
 		}
 		m.recovered(now)
@@ -649,12 +683,26 @@ func (m *Monitor) probe(now time.Time) {
 		m.firstFail = now
 	}
 	// the connections through the node were dropped and it is still stuck:
-	// once, everything is dropped
+	// once, everything is dropped; and when that did not help either, the
+	// node is asked once more, to tell a node that comes and goes from a core
+	// that cannot get through
 	m.mu.Lock()
-	again := false
-	if m.resetStage == 1 {
-		if m.failsAfterReset++; m.failsAfterReset >= 2 {
-			m.resetStage, again = 2, true
+	again, confirm := false, false
+	var rec *Record
+	// (only for the stall the connections were dropped for, and only probes
+	// that began a moment after the drop was done: one begun before it, or
+	// while a tunnel was still coming up again, says nothing about the drop)
+	if m.declared && m.resetFor != nil && m.resetFor == m.cur && !m.resetAt.IsZero() && now.Sub(m.resetAt) >= m.tune.ProbeEvery {
+		switch m.resetStage {
+		case 1:
+			if m.failsAfterReset++; m.failsAfterReset >= 2 {
+				m.resetStage, m.failsAfterReset, again = 2, 0, true
+				m.resetAt = time.Time{}
+			}
+		case 2:
+			if m.failsAfterReset++; m.failsAfterReset >= 2 {
+				m.resetStage, confirm, rec = 3, true, m.cur
+			}
 		}
 	}
 	m.mu.Unlock()
@@ -665,7 +713,17 @@ func (m *Monitor) probe(now time.Time) {
 			if err := m.env.Reset(ctx, true); err == nil {
 				m.say(i18n.T("仍然不通，已重置全部连接"))
 			}
+			m.mu.Lock()
+			if m.resetStage == 2 {
+				m.resetAt = m.Clock()
+			}
+			m.mu.Unlock()
 		}()
+	}
+	if confirm && rec != nil {
+		m.say(i18n.T("重置后仍然不通，再测一次当前节点"))
+		m.checksDone = make(chan struct{})
+		go m.confirm(rec, m.checksDone)
 	}
 	m.say(fmt.Sprintf(i18n.T("探测 #%d 失败：%s"), m.fails, m.env.Redact(short(err.Error()))))
 	if !m.declared && m.fails >= m.tune.Fails {
@@ -673,12 +731,56 @@ func (m *Monitor) probe(now time.Time) {
 	}
 }
 
+// calm goes back to watching after a suspicion that was none. Some site does
+// not answer and something keeps trying: it is looked into less and less often.
+func (m *Monitor) calm(now time.Time) {
+	m.forgetResets()
+	m.phase = phaseWatch
+	m.suspects, m.silent = 0, 0
+	if m.quietFor < m.tune.Quiet {
+		m.quietFor = m.tune.Quiet
+	}
+	m.quiet = now.Add(m.quietFor)
+	m.quietFor = min(2*m.quietFor, max(m.tune.QuietMax, m.tune.Quiet))
+	m.mu.Lock()
+	m.cur = nil
+	m.mu.Unlock()
+}
+
+// forgetResets: what was done about one stall's dead connections does not
+// carry over to the next suspicion.
+func (m *Monitor) forgetResets() {
+	m.mu.Lock()
+	m.resetStage, m.failsAfterReset, m.resetFor, m.resetAt = 0, 0, nil, time.Time{}
+	m.mu.Unlock()
+}
+
+// answered reports whether a connection through the node that was opened
+// after the probing began (after the stall was declared) has received
+// something. The monitor's own requests do not count.
+func (m *Monitor) answered(now time.Time) bool {
+	if m.freshFrom.IsZero() {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	conns, err := m.env.Conns(ctx)
+	cancel()
+	if err != nil {
+		return false
+	}
+	for _, c := range conns {
+		if c.Proxy && !c.Probe && c.Down > 0 && c.Start.After(m.freshFrom) {
+			return true
+		}
+	}
+	return false
+}
+
 // declare makes the suspicion a stall: the app is told, the checks start.
 func (m *Monitor) declare(now time.Time) {
 	m.declared = true
-	m.mu.Lock()
-	m.resetStage, m.failsAfterReset = 0, 0
-	m.mu.Unlock()
+	m.freshFrom = now
+	m.forgetResets()
 	m.quietFor = m.tune.Quiet
 	start := m.firstFail
 	if !m.suspectAt.IsZero() && m.suspectAt.Before(start) {
@@ -736,7 +838,7 @@ func (m *Monitor) runChecks(rec *Record, done chan struct{}) {
 	for _, c := range res {
 		otherFine = otherFine || (c.Kind == CheckOther && c.OK)
 	}
-	if v == VerdictCore || v == VerdictStuck || v == VerdictUnknown || (v == VerdictNode && !otherFine) {
+	if v == VerdictCore || v == VerdictConn || v == VerdictUnknown || (v == VerdictNode && !otherFine) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		text, err := m.env.Snapshot(ctx)
 		cancel()
@@ -747,28 +849,102 @@ func (m *Monitor) runChecks(rec *Record, done chan struct{}) {
 	// The core holds connections that go nowhere while a new one to the node
 	// works (one shared connection gone dead carries every request with
 	// it): it is told to drop them all, so that what is asked next opens new
-	// ones. After the snapshot, which shows them as they were stuck.
-	reset := false
-	if v == VerdictStuck {
+	// ones. After the snapshot, which shows them as they were stuck. Whether
+	// the program is at fault shows afterwards: when that does not help
+	// (probe, confirm).
+	// (not for a stall that ended while the checks ran: the way works again,
+	// and dropping its connections now would be the only harm done)
+	m.mu.Lock()
+	over := rec.End != 0 || m.cur != rec
+	m.mu.Unlock()
+	reset, how := false, connOver
+	if v == VerdictConn && !over {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		err := m.env.Reset(ctx, false)
 		cancel()
 		if reset = err == nil; reset {
+			how = connReset
 			m.say(i18n.T("已重置内核的连接"))
 		} else {
+			how = connLeft
 			m.say(i18n.T("重置内核的连接失败：") + m.env.Redact(short(err.Error())))
 		}
 	}
 	m.mu.Lock()
 	if reset {
-		m.resetStage, m.failsAfterReset = 1, 0 // (probe: everything is dropped when this was not enough)
+		// (probe: everything is dropped when this was not enough)
+		m.resetStage, m.failsAfterReset, m.resetFor, m.resetAt = 1, 0, rec, m.Clock()
 	}
 	rec.Checks = kept
-	rec.Verdict, rec.Label, rec.Text = v, VerdictName(v), Explain(v, res, snap)
-	if reset {
-		rec.Text = ExplainReset(snap)
-	}
 	rec.Snapshot, rec.Reset = snap, reset
+	rec.Verdict, rec.Label, rec.Text = v, VerdictName(v), explain(v, res, snap, how)
+	showing := m.cur == rec || m.card == rec
+	ended := rec.End != 0
+	m.mu.Unlock()
+	if ended {
+		m.store.Save(rec, &m.mu)
+	}
+	if showing {
+		m.env.Changed(m.State())
+	}
+}
+
+// confirm: the connections were dropped twice and the probes still fail.
+// The node is asked once more by a connection of its own (and the network
+// without the proxy): only when that still works is it the running core that
+// cannot get through.
+func (m *Monitor) confirm(rec *Record, done chan struct{}) {
+	defer close(done)
+	res := make([]Check, 2)
+	var wg sync.WaitGroup
+	for i, kind := range []string{CheckDirect, CheckNode} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), m.tune.CheckTimeout)
+			defer cancel()
+			ms, err := m.env.Check(ctx, kind)
+			res[i] = m.result(kind, ms, err)
+		}()
+	}
+	wg.Wait()
+	direct, node := res[0], res[1]
+	v := VerdictStuck
+	switch {
+	case !direct.Skip && !direct.OK:
+		v = VerdictNet
+	case node.Skip:
+		return // nothing new is known: the record stays as it is
+	case !node.OK:
+		v = VerdictNode
+	case node.Ms >= SlowMs:
+		v = VerdictSlow
+	default:
+		// The node answers a new connection now. The probes that failed were
+		// made before that: the way is asked once more, after the node, and
+		// only when it still fails is it the core. (A node that comes back
+		// between a probe and this check is a node that came back.)
+		ctx, cancel := context.WithTimeout(context.Background(), m.tune.CheckTimeout)
+		_, err := m.env.Check(ctx, CheckPath)
+		cancel()
+		if err == nil || errors.Is(err, ErrSkip) {
+			return
+		}
+	}
+	again := node
+	again.Kind, again.Label = CheckAgain, CheckName(CheckAgain)
+	m.say(i18n.T("对照：") + again.Label + " · " + again.Result)
+	m.mu.Lock()
+	// (a stall that ended by itself meanwhile was the connections after all;
+	// one the user ended by connecting again is still worth the answer)
+	if rec.Verdict != VerdictConn || (rec.End != 0 && rec.EndedBy == "") {
+		m.mu.Unlock()
+		return
+	}
+	all := append(append([]Check(nil), rec.Checks...), again)
+	rec.Checks = all
+	rec.Verdict, rec.Label = v, VerdictName(v)
+	rec.Text = explain(v, append(all, node), rec.Snapshot, connLeft)
 	showing := m.cur == rec || m.card == rec
 	ended := rec.End != 0
 	m.mu.Unlock()
@@ -809,10 +985,17 @@ func (m *Monitor) recovered(now time.Time) {
 	rec.End = now.Unix()
 	rec.Seconds = int(rec.End - rec.Start)
 	rec.Dur = Duration(rec.Seconds)
+	// A core that cannot get through stays that way until it is started
+	// again. One that is through again by itself had connections that took
+	// long to come back: the node's line after all.
+	if rec.Verdict == VerdictStuck {
+		rec.Verdict, rec.Label, rec.Text = VerdictConn, VerdictName(VerdictConn), explain(VerdictConn, rec.Checks, rec.Snapshot, connOver)
+	}
 	if m.notify && (m.lastCard.IsZero() || now.Sub(m.lastCard) >= m.tune.CardEvery) {
 		m.card, m.lastCard = rec, now
 	}
 	m.mu.Unlock()
+	m.forgetResets()
 	m.say(fmt.Sprintf(i18n.T("已恢复，断流 %s"), rec.Dur))
 	m.phase = phaseTail
 	m.tailUntil = now.Add(m.tune.Tail)
@@ -893,6 +1076,7 @@ func (m *Monitor) finish(now time.Time) {
 	m.declared = false
 	m.suspects, m.silent, m.fails = 0, 0, 0
 	m.firstFail, m.suspectAt = time.Time{}, time.Time{}
+	m.forgetResets()
 	m.env.Changed(m.State())
 }
 
@@ -900,12 +1084,13 @@ func (m *Monitor) finish(now time.Time) {
 func (m *Monitor) fill(rec *Record, now time.Time) {
 	m.mu.Lock()
 	from := time.Unix(rec.Start, 0).Add(-m.tune.Before)
-	var lines []string
+	var span []logLine
 	for _, l := range m.logs {
 		if !l.at.Before(from) && !l.at.After(now) {
-			lines = append(lines, l.line)
+			span = append(span, l)
 		}
 	}
+	lines := cutLogs(span, time.Unix(rec.Start, 0), logBudget)
 	var notes []Note
 	for _, n := range m.notes {
 		if n.At >= from.Unix() && n.At <= now.Unix() {
@@ -913,9 +1098,6 @@ func (m *Monitor) fill(rec *Record, now time.Time) {
 		}
 	}
 	m.mu.Unlock()
-	if len(lines) > 400 {
-		lines = append(append([]string{}, lines[:100]...), lines[len(lines)-300:]...)
-	}
 	text := m.env.Redact(strings.Join(lines, "\n"))
 	m.mu.Lock()
 	rec.Logs = nil
@@ -943,7 +1125,7 @@ func (t *tracker) feed(conns []Conn, now time.Time, age time.Duration) (pending 
 	next := make(map[string]connSeen, len(conns))
 	started := t.seen != nil
 	for _, c := range conns {
-		if !c.Proxy {
+		if !c.Proxy || c.Probe {
 			continue
 		}
 		prev, known := t.seen[c.ID]
@@ -985,25 +1167,23 @@ func Verdict(checks []Check) string {
 		return VerdictNet
 	case bad(CheckNode):
 		return VerdictNode
+	case good(CheckPath):
+		return VerdictBlip // it works again: whatever it was is over
 	case !bad(CheckPath):
-		return VerdictUnknown // it works again, or was never looked at
+		return VerdictUnknown // never looked at
+	case good(CheckNode) && by[CheckNode].Ms >= SlowMs:
+		return VerdictSlow
 	case good(CheckNode) && bad(CheckDNS):
 		return VerdictDNS
 	case good(CheckNode) && good(CheckPort):
 		return VerdictTun
 	case good(CheckNode):
-		return VerdictStuck
+		// The running core does not get through while a new connection
+		// does: its connections to the node went dead. They are dropped;
+		// only when that does not help is it the core (confirm).
+		return VerdictConn
 	}
 	return VerdictUnknown
-}
-
-// ExplainReset is Explain for a stuck core whose connections were dropped.
-func ExplainReset(snapshot bool) string {
-	text := i18n.T("新开一条到这个节点的连接是通的，运行中的内核却走不通：内核里的连接卡住了。已自动重置连接。")
-	if snapshot {
-		text += i18n.T("已经存下内核当时的运行快照。")
-	}
-	return text
 }
 
 // VerdictName is the verdict in a few words.
@@ -1015,6 +1195,12 @@ func VerdictName(v string) string {
 		return i18n.T("节点无响应")
 	case VerdictCore:
 		return i18n.T("内核无响应")
+	case VerdictSlow:
+		return i18n.T("节点响应慢")
+	case VerdictConn:
+		return i18n.T("节点连接中断")
+	case VerdictBlip:
+		return i18n.T("短暂波动")
 	case VerdictStuck:
 		return i18n.T("内核连接卡住")
 	case VerdictDNS:
@@ -1044,12 +1230,26 @@ func CheckName(kind string) string {
 		return i18n.T("域名解析")
 	case CheckPort:
 		return i18n.T("本地代理端口")
+	case CheckAgain:
+		return i18n.T("重置后再测当前节点")
 	}
 	return kind
 }
 
 // Explain says in a sentence or two what the verdict rests on and what to do.
 func Explain(v string, checks []Check, snapshot bool) string {
+	return explain(v, checks, snapshot, connReset)
+}
+
+// What became of connections that went dead (VerdictConn).
+const (
+	connReset = iota // the core was told to drop them
+	connLeft         // it could not be told: connecting again does it
+	connOver         // the way was through again before anything was done
+)
+
+// explain is Explain; how: one of the conn* values (VerdictConn).
+func explain(v string, checks []Check, snapshot bool, how int) string {
 	by := map[string]Check{}
 	for _, c := range checks {
 		if !c.Skip {
@@ -1072,8 +1272,20 @@ func Explain(v string, checks []Check, snapshot bool) string {
 		return i18n.T("直连正常，当前节点连不上。可以换个节点试试。")
 	case VerdictCore:
 		return i18n.T("内核没有回应控制接口。这多半是程序的问题，请反馈给我们。") + kept
+	case VerdictSlow:
+		return fmt.Sprintf(i18n.T("当前节点能连上，但回应用了 %.1f 秒：是节点或线路太慢。可以换个节点。"), float64(by[CheckNode].Ms)/1000)
+	case VerdictConn:
+		switch how {
+		case connLeft:
+			return i18n.T("到这个节点的旧连接断了，新开一条是通的。重新连接可以恢复。")
+		case connOver:
+			return i18n.T("到这个节点的旧连接断了，新开一条是通的，之后自己恢复了。偶尔出现不用管，经常出现可以换个节点。")
+		}
+		return i18n.T("到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。")
+	case VerdictBlip:
+		return i18n.T("探测时不通，检查时已经恢复：多半是节点或网络的短暂波动。")
 	case VerdictStuck:
-		return i18n.T("新开一条到这个节点的连接是通的，运行中的内核却走不通：多半是内核里的连接卡住了。重新连接可以恢复，请把这条记录反馈给我们。") + kept
+		return i18n.T("重置连接以后仍然不通，新开到这个节点的连接却一直是通的：多半是程序的问题，请把这条记录反馈给我们。") + kept
 	case VerdictDNS:
 		return i18n.T("节点是通的，域名解析却没有回应：多半是 DNS 设置的问题。")
 	case VerdictTun:
@@ -1081,7 +1293,87 @@ func Explain(v string, checks []Check, snapshot bool) string {
 	case "":
 		return i18n.T("正在检查原因…")
 	}
-	return i18n.T("对照的时候各项都正常，没能判断出原因。") + kept
+	return i18n.T("没能判断出原因。") + kept
+}
+
+// logBudget is how many log lines a record keeps.
+const logBudget = 400
+
+// cutLogs picks the lines of a record: all of them when they fit. Otherwise
+// the lines that are written for every single connection go first; and when
+// that is still too much, what is kept is the time before the stall, its
+// beginning and its end, with a line that says how much is left out between
+// them. (The first and the last lines alone, as before, cut the beginning of
+// a long stall away: the part worth reading.)
+func cutLogs(lines []logLine, start time.Time, budget int) []string {
+	text := func(ls []logLine) []string {
+		out := make([]string, len(ls))
+		for i, l := range ls {
+			out[i] = l.line
+		}
+		return out
+	}
+	if len(lines) <= budget {
+		return text(lines)
+	}
+	kept := lines[:0:0]
+	for _, l := range lines {
+		if !logNoise(l.line) {
+			kept = append(kept, l)
+		}
+	}
+	left := fmt.Sprintf(i18n.T("（每条连接各自的调试日志不在其中：%d 行）"), len(lines)-len(kept))
+	if len(kept) <= budget {
+		return append([]string{left}, text(kept)...)
+	}
+	// before the stall, its first half minute, its end
+	first := len(kept)
+	for i, l := range kept {
+		if !l.at.Before(start) {
+			first = i
+			break
+		}
+	}
+	before, begin := budget/8, budget*3/8
+	a0 := max(0, first-before)
+	a1 := min(len(kept), first+begin)
+	for i := first; i < a1; i++ {
+		if kept[i].at.Sub(start) > 30*time.Second {
+			a1 = i
+			break
+		}
+	}
+	b0 := max(a1, len(kept)-(budget-(a1-a0)))
+	// (what is not used after the stall's beginning goes to the time before it)
+	a0 = max(0, a0-(budget-(a1-a0)-(len(kept)-b0)))
+	out := []string{left}
+	if a0 > 0 {
+		out = append(out, fmt.Sprintf(i18n.T("… 省略 %d 行 …"), a0))
+	}
+	out = append(out, text(kept[a0:a1])...)
+	if b0 > a1 {
+		out = append(out, fmt.Sprintf(i18n.T("… 省略 %d 行 …"), b0-a1))
+	}
+	return append(out, text(kept[b0:])...)
+}
+
+var logPerRecord = regexp.MustCompile(`dns: (exchanged|cached) [A-Z]+ `)
+
+// logNoise reports whether a line of the core's log is one of those written
+// for every connection or every answer: the routing steps, the closing of
+// connections, each record of a DNS answer.
+func logNoise(line string) bool {
+	switch {
+	case strings.Contains(line, "TRACE"):
+		return true
+	case strings.Contains(line, "DEBUG") && (strings.Contains(line, "router: ") || strings.Contains(line, "connection: ")):
+		return true
+	case strings.Contains(line, "ERROR"), strings.Contains(line, "WARN"), strings.Contains(line, "FATAL"):
+		return false // (whatever it is about: what went wrong is what the record is for)
+	case strings.Contains(line, "inbound connection from "), strings.Contains(line, "inbound packet connection from "):
+		return true
+	}
+	return logPerRecord.MatchString(line)
 }
 
 // Duration words a length of time.

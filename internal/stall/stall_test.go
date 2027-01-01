@@ -16,6 +16,8 @@ type fakeEnv struct {
 	connErr error
 	fail    map[string]bool // checks that fail
 	skip    map[string]bool
+	ms      map[string]int    // how long a check takes (40 ms when not said)
+	onCheck func(kind string) // before a check is answered (the mutex is held)
 	network string
 	states  []State
 	said    []string
@@ -38,11 +40,17 @@ func (e *fakeEnv) Check(_ context.Context, kind string) (int, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.asked = append(e.asked, kind)
+	if e.onCheck != nil {
+		e.onCheck(kind)
+	}
 	if e.skip[kind] {
 		return 0, ErrSkip
 	}
 	if e.fail[kind] {
 		return 0, errors.New("dial tcp 203.0.113.7:443: i/o timeout")
+	}
+	if ms := e.ms[kind]; ms > 0 {
+		return ms, nil
 	}
 	return 40, nil
 }
@@ -89,6 +97,8 @@ type rig struct {
 	m   *Monitor
 	env *fakeEnv
 	now time.Time
+	// the checks run beside the test and ask for the time
+	clock sync.Mutex
 }
 
 func newRig(t *testing.T) *rig {
@@ -96,7 +106,7 @@ func newRig(t *testing.T) *rig {
 	env := &fakeEnv{fail: map[string]bool{}, skip: map[string]bool{CheckDNS: true, CheckPort: true}, network: "eth=10.0.0.2"}
 	r := &rig{t: t, env: env, now: time.Date(2026, 12, 20, 21, 13, 0, 0, time.Local)}
 	r.m = New(env, t.TempDir(), Defaults())
-	r.m.Clock = func() time.Time { return r.now }
+	r.m.Clock = func() time.Time { r.clock.Lock(); defer r.clock.Unlock(); return r.now }
 	r.m.Connected(true)
 	return r
 }
@@ -104,7 +114,9 @@ func newRig(t *testing.T) *rig {
 // run lets seconds pass, one tick each.
 func (r *rig) run(seconds int) {
 	for i := 0; i < seconds; i++ {
+		r.clock.Lock()
 		r.now = r.now.Add(time.Second)
+		r.clock.Unlock()
 		r.m.Tick(r.now)
 	}
 }
@@ -217,14 +229,12 @@ func TestNodeStall(t *testing.T) {
 	}
 }
 
-// A node that cannot be reached at all: the core gives every connection up
-// after five seconds, so none of them ever grows old, and others take their
-// place.
 // The node answers a connection of its own, the running core gets nowhere:
-// its connections are stuck (one shared connection gone dead, the record of
-// 2026-12-26). The core is told to drop them, once, and the next probe
-// through it works again.
-func TestStuckCoreIsReset(t *testing.T) {
+// its connections to the node went dead (one shared connection carries every
+// request with it, the record of 2026-12-26). The core is told to drop them,
+// once, and the next probe through it works again. That is the node's line,
+// not the program: the record says so and asks for no report.
+func TestDeadConnectionsAreReset(t *testing.T) {
 	r := newRig(t)
 	r.flowing(30)
 	r.waiting(3)
@@ -247,18 +257,21 @@ func TestStuckCoreIsReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Verdict != VerdictStuck || !rec.Reset || !rec.Snapshot || rec.Text != ExplainReset(true) {
+	if rec.Verdict != VerdictConn || !rec.Reset || !rec.Snapshot || rec.Text != Explain(VerdictConn, nil, true) {
 		t.Errorf("record: verdict %q, reset %v, snapshot %v, text %q", rec.Verdict, rec.Reset, rec.Snapshot, rec.Text)
 	}
-	if _, body := Report(rec, false); !strings.Contains(body, "已自动重置连接") {
-		t.Errorf("the report does not say that the connections were dropped:\n%s", body)
+	if Ours(rec.Verdict) || Reportable(rec.Verdict) {
+		t.Errorf("connections that went dead are held against the program")
+	}
+	if _, body := Report(rec, false); !strings.Contains(body, "已自动重新连接") || strings.Contains(body, "反馈给我们") {
+		t.Errorf("the report of connections that went dead:\n%s", body)
 	}
 }
 
 // Dropping the connections through the node was not enough (a session the
 // node's client keeps to itself): after two more probes everything is
-// dropped, once.
-func TestStuckCoreSecondReset(t *testing.T) {
+// dropped, once. Still the node's line.
+func TestDeadConnectionsSecondReset(t *testing.T) {
 	r := newRig(t)
 	r.flowing(30)
 	r.waiting(3)
@@ -279,14 +292,278 @@ func TestStuckCoreSecondReset(t *testing.T) {
 	if first != 1 || second != 1 {
 		t.Fatalf("resets: %d of the node's connections, %d of all; said: %v", first, second, r.env.said)
 	}
-	if s := r.m.State(); s.Now != nil || s.Last == nil {
+	s := r.m.State()
+	if s.Now != nil || s.Last == nil {
 		t.Fatalf("no recovery after the second reset: %+v", s)
+	}
+	if s.Last.Verdict != VerdictConn {
+		t.Errorf("verdict %q after a recovery by the second reset", s.Last.Verdict)
+	}
+}
+
+// settle lets time pass until the verdict is want (the resets and the last
+// check run beside the ticks).
+func (r *rig) settle(want string) *Brief {
+	r.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if now := r.m.State().Now; now != nil && now.Verdict == want {
+			return now
+		}
+		r.run(3)
+		time.Sleep(20 * time.Millisecond)
+	}
+	r.t.Fatalf("the verdict did not become %q: %+v; said: %v", want, r.m.State().Now, r.env.said)
+	return nil
+}
+
+// Only when both resets did not help and the node still answers a
+// connection of its own is it the running core that cannot get through:
+// then, and only then, the record asks to be sent to us.
+func TestCoreStuckAfterResets(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath] = true })
+	// (until it is declared, and no further: the resets and the last check follow by themselves)
+	for i := 0; i < 40 && r.m.State().Now == nil; i++ {
+		r.run(1)
+	}
+	r.checks()
+	if now := r.m.State().Now; now == nil || now.Verdict != VerdictConn {
+		t.Fatalf("before the resets were tried: %+v", now)
+	}
+	now := r.settle(VerdictStuck)
+	r.env.mu.Lock()
+	first, second := r.env.resets, r.env.resetAlls
+	r.env.mu.Unlock()
+	if first != 1 || second != 1 {
+		t.Fatalf("resets before the core was blamed: %d and %d", first, second)
+	}
+	if !Ours(now.Verdict) || !Reportable(now.Verdict) || !strings.Contains(now.Text, "反馈给我们") {
+		t.Errorf("a stuck core: %+v", now)
+	}
+	// the user connects again: that is how a stuck core ends
+	r.m.Connected(false)
+	r.run(2)
+	r.m.Connected(true)
+	r.env.set(func() { r.env.fail[CheckPath] = false })
+	r.flowing(40)
+	rec, err := r.m.Store().Load(now.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := false
+	for _, c := range rec.Checks {
+		again = again || (c.Kind == CheckAgain && c.OK)
+	}
+	if rec.Verdict != VerdictStuck || !again || !rec.Snapshot {
+		t.Errorf("record: verdict %q, checks %+v, snapshot %v", rec.Verdict, rec.Checks, rec.Snapshot)
+	}
+}
+
+// A core that is through again by itself was not stuck: its connections took
+// long to come back. The record says the connection, and asks for nothing.
+func TestStuckThatEndsByItself(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath] = true })
+	for i := 0; i < 40 && r.m.State().Now == nil; i++ {
+		r.run(1)
+	}
+	r.checks()
+	now := r.settle(VerdictStuck)
+	r.env.set(func() { r.env.fail[CheckPath] = false })
+	r.run(4)
+	r.flowing(40)
+	rec, err := r.m.Store().Load(now.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Verdict != VerdictConn || rec.EndedBy != "" || strings.Contains(rec.Text, "反馈给我们") {
+		t.Errorf("record: verdict %q, ended by %q, text %q", rec.Verdict, rec.EndedBy, rec.Text)
+	}
+}
+
+// The node comes back between the last probe that failed and the check after
+// the resets. Asked after the node, the way works too: nothing is held
+// against the core, and the next probe ends the stall.
+func TestNodeBackBeforeTheLastCheck(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() {
+		r.env.fail[CheckPath] = true
+		// (the second time the node is asked is the check after the resets)
+		asked := 0
+		r.env.onCheck = func(kind string) {
+			if kind == CheckNode {
+				if asked++; asked == 2 {
+					r.env.fail[CheckPath] = false
+				}
+			}
+		}
+	})
+	for i := 0; i < 40 && r.m.State().Now == nil; i++ {
+		r.run(1)
+	}
+	r.checks()
+	deadline := time.Now().Add(5 * time.Second)
+	for r.m.State().Now != nil && time.Now().Before(deadline) {
+		if v := r.m.State().Now.Verdict; v == VerdictStuck {
+			t.Fatalf("a node that came back was held against the core; said: %v", r.env.said)
+		}
+		r.run(3)
+		time.Sleep(20 * time.Millisecond)
+	}
+	s := r.m.State()
+	if s.Now != nil || s.Last == nil || s.Last.Verdict != VerdictConn {
+		t.Fatalf("after the node came back: %+v; said: %v", s, r.env.said)
+	}
+}
+
+// What was done about one stall does not carry over to the next suspicion:
+// after connections were dropped once and that cured it, a later probe that
+// fails twice and then answers drops nothing and asks the node nothing.
+func TestResetsDoNotCarryOver(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() {
+		r.env.fail[CheckPath] = true
+		r.env.onReset = func() { r.env.fail[CheckPath] = false }
+	})
+	r.run(40)
+	r.checks()
+	r.run(6)
+	if s := r.m.State(); s.Now != nil || s.Last == nil {
+		t.Fatalf("the first stall did not end: %+v", s)
+	}
+	r.flowing(90)
+	// a second suspicion: two probes fail, the third answers
+	r.waiting(3)
+	fails := 0
+	r.env.set(func() {
+		r.env.onReset = nil
+		r.env.fail[CheckPath] = true
+		r.env.onCheck = func(kind string) {
+			if kind == CheckPath {
+				if fails++; fails > 2 {
+					r.env.fail[CheckPath] = false
+				}
+			}
+		}
+	})
+	r.run(30)
+	time.Sleep(50 * time.Millisecond)
+	r.env.mu.Lock()
+	first, all, asked := r.env.resets, r.env.resetAlls, strings.Join(r.env.asked, " ")
+	r.env.mu.Unlock()
+	if first != 1 || all != 0 {
+		t.Errorf("a suspicion that was none dropped connections: %d and %d times; said: %v", first, all, r.env.said)
+	}
+	if n := strings.Count(asked, CheckNode); n != 1 {
+		t.Errorf("the node was asked %d times", n)
+	}
+	if len(r.m.Store().List()) != 1 {
+		t.Errorf("%d records", len(r.m.Store().List()))
+	}
+}
+
+// The monitor's own request is not the user's traffic: a probe that got its
+// first bytes and then timed out does not end a stall.
+func TestOwnRequestsDoNotCount(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath], r.env.fail[CheckNode] = true, true })
+	r.run(9)
+	r.env.set(func() {
+		r.env.conns = append(r.env.conns, Conn{ID: "probe", Up: 300, Down: 1200, Start: r.now, Proxy: true, Probe: true, TCP: true})
+	})
+	r.run(40)
+	r.checks()
+	if now := r.m.State().Now; now == nil || now.Verdict != VerdictNode {
+		t.Fatalf("the probe's own connection ended the stall: %+v; said: %v", r.m.State(), r.env.said)
+	}
+}
+
+// The node answered once and is gone again when it is asked after the
+// resets: a node that comes and goes, not the core.
+func TestNodeComesAndGoes(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() {
+		r.env.fail[CheckPath] = true
+		r.env.onResetAll = func() { r.env.fail[CheckNode] = true }
+	})
+	r.run(40)
+	r.checks()
+	now := r.settle(VerdictNode)
+	if Ours(now.Verdict) || Reportable(now.Verdict) {
+		t.Errorf("a node that comes and goes is held against the program: %+v", now)
+	}
+}
+
+// A node that takes three seconds by a connection of its own does not answer
+// a probe in time either: it is slow, and nothing is dropped for that.
+func TestSlowNodeIsNotTheCore(t *testing.T) {
+	r := newRig(t)
+	r.env.ms = map[string]int{CheckNode: 3100}
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath] = true })
+	r.run(40)
+	r.checks()
+	now := r.m.State().Now
+	if now == nil || now.Verdict != VerdictSlow || r.env.resets != 0 {
+		t.Fatalf("state %+v, resets %d", now, r.env.resets)
+	}
+	if !strings.Contains(now.Text, "3.1") || Reportable(now.Verdict) {
+		t.Errorf("a slow node: %+v", now)
+	}
+}
+
+// The probes ask one address. When that address does not answer while new
+// connections through the node get their answers, nothing is wrong with the
+// way: no stall, before one is declared; and the end of one after.
+func TestProbeAddressSilent(t *testing.T) {
+	r := newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath] = true })
+	r.run(9) // probing has begun
+	r.env.set(func() {
+		r.env.conns = append(r.env.conns, Conn{ID: "new", Up: 300, Down: 1200, Start: r.now, Proxy: true, TCP: true})
+	})
+	r.run(40)
+	if s := r.m.State(); s.Now != nil || s.Last != nil || len(r.m.Store().List()) != 0 {
+		t.Fatalf("a stall though new connections answered: %+v; said: %v", s, r.env.said)
+	}
+
+	r = newRig(t)
+	r.flowing(30)
+	r.waiting(3)
+	r.env.set(func() { r.env.fail[CheckPath], r.env.fail[CheckNode] = true, true })
+	r.run(40)
+	r.checks()
+	if r.m.State().Now == nil {
+		t.Fatalf("no stall; said: %v", r.env.said)
+	}
+	r.env.set(func() {
+		r.env.conns = append(r.env.conns, Conn{ID: "new", Up: 300, Down: 1200, Start: r.now, Proxy: true, TCP: true})
+	})
+	r.run(5)
+	if s := r.m.State(); s.Now != nil || s.Last == nil {
+		t.Fatalf("the stall goes on though new connections answer: %+v", s)
 	}
 }
 
 // A node that does not answer is no reason to drop anything; and a reset
-// that fails leaves the record with the old advice.
-func TestResetOnlyWhenStuck(t *testing.T) {
+// that fails leaves the record with the advice to connect again.
+func TestResetOnlyForDeadConnections(t *testing.T) {
 	r := newRig(t)
 	r.flowing(30)
 	r.waiting(3)
@@ -304,14 +581,83 @@ func TestResetOnlyWhenStuck(t *testing.T) {
 	r.run(40)
 	r.checks()
 	now := r.m.State().Now
-	if now == nil || now.Verdict != VerdictStuck || r.env.resets != 1 {
+	if now == nil || now.Verdict != VerdictConn || r.env.resets != 1 {
 		t.Fatalf("state %+v, resets %d", now, r.env.resets)
 	}
-	if now.Text != Explain(VerdictStuck, nil, true) {
+	if now.Text != explain(VerdictConn, nil, true, connLeft) || !strings.Contains(now.Text, "重新连接可以恢复") {
 		t.Errorf("text after a failed reset: %q", now.Text)
 	}
 }
 
+// A record keeps the log around the stall: its beginning and its end, not
+// the first and the last lines of a long one.
+func TestCutLogs(t *testing.T) {
+	t0 := time.Date(2026, 12, 29, 7, 33, 0, 0, time.Local)
+	var lines []logLine
+	add := func(at time.Time, text string) {
+		lines = append(lines, logLine{at, at.Format("15:04:05") + " " + text})
+	}
+	for i := 0; i < 90; i++ { // a minute and a half before, a line a second and the noise of each connection
+		at := t0.Add(time.Duration(i) * time.Second)
+		add(at, "INFO outbound/tuic[x]: outbound connection to a.example.com:443")
+		add(at, "DEBUG router: match[3] => sniff")
+		add(at, "TRACE connection: connection upload closed")
+		add(at, "INFO dns: exchanged A a.example.com. 300 IN A 203.0.113.7")
+	}
+	start := t0.Add(90 * time.Second)
+	add(start, "WARN the stall begins here")
+	for i := 1; i < 600; i++ { // ten minutes of it
+		add(start.Add(time.Duration(i)*time.Second), "ERROR outbound/tuic[x]: context deadline exceeded")
+	}
+	add(start.Add(600*time.Second), "INFO [NextBox] recovered")
+	if got := cutLogs(lines[:300], start, 400); len(got) != 300 {
+		t.Errorf("a log that fits was cut to %d lines", len(got))
+	}
+	got := cutLogs(lines, start, 400)
+	text := strings.Join(got, "\n")
+	if len(got) > 404 || len(got) < 300 {
+		t.Errorf("%d lines kept", len(got))
+	}
+	for _, want := range []string{"the stall begins here", "recovered", "省略", "outbound connection to a.example.com"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the cut log lacks %q", want)
+		}
+	}
+	for _, not := range []string{"router: match", "TRACE", "IN A 203.0.113.7"} {
+		if strings.Contains(text, not) {
+			t.Errorf("the cut log keeps %q", not)
+		}
+	}
+	// a stall near the end of what is kept: the room that is left goes to the time before it
+	late := cutLogs(lines[:360+40], t0.Add(89*time.Second), 100)
+	if len(late) < 95 || len(late) > 104 {
+		t.Errorf("%d lines kept of a log that is mostly before the stall, with room for 100", len(late))
+	}
+	// what went wrong is never one of the lines left out
+	for _, line := range []string{
+		"ERROR inbound/mixed[mixed-in]: process connection from 127.0.0.1:50211: EOF",
+		"WARN dns: DNS server dns-remote did not answer",
+		"INFO outbound/tuic[x]: outbound connection to a.example.com:443",
+	} {
+		if logNoise(line) {
+			t.Errorf("left out: %s", line)
+		}
+	}
+	for _, line := range []string{"INFO inbound/tun[tun-in]: inbound connection from 172.19.0.1:44950", "DEBUG router: match[3] => sniff", "TRACE connection: connection upload closed"} {
+		if !logNoise(line) {
+			t.Errorf("kept: %s", line)
+		}
+	}
+	// without the per-connection lines it fits: nothing else goes
+	few := cutLogs(lines[:420], start, 400)
+	if len(few) != 1+90+60 || strings.Contains(strings.Join(few, "\n"), "省略") {
+		t.Errorf("%d lines of 420 kept", len(few))
+	}
+}
+
+// A node that cannot be reached at all: the core gives every connection up
+// after five seconds, so none of them ever grows old, and others take their
+// place.
 func TestNodeGoneConnectionsChurn(t *testing.T) {
 	r := newRig(t)
 	r.flowing(30)
@@ -489,10 +835,12 @@ func TestVerdict(t *testing.T) {
 		{"core silent", []Check{c(CheckCore, false), c(CheckDirect, false), c(CheckPath, false)}, VerdictCore},
 		{"no network", []Check{c(CheckCore, true), c(CheckDirect, false), c(CheckNode, false), c(CheckPath, false)}, VerdictNet},
 		{"node", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, false), c(CheckOther, true), c(CheckPath, false)}, VerdictNode},
-		{"over already", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), c(CheckPath, true)}, VerdictUnknown},
+		{"over already", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), c(CheckPath, true)}, VerdictBlip},
+		{"slow node", []Check{c(CheckCore, true), c(CheckDirect, true), {Kind: CheckNode, OK: true, Ms: 2600}, c(CheckPath, false)}, VerdictSlow},
+		{"path not asked", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), {Kind: CheckPath, Skip: true}}, VerdictUnknown},
 		{"dns", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), c(CheckDNS, false), c(CheckPath, false)}, VerdictDNS},
 		{"tun", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), c(CheckDNS, true), c(CheckPort, true), c(CheckPath, false)}, VerdictTun},
-		{"stuck", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), c(CheckPort, false), c(CheckPath, false)}, VerdictStuck},
+		{"connections gone dead", []Check{c(CheckCore, true), c(CheckDirect, true), c(CheckNode, true), c(CheckPort, false), c(CheckPath, false)}, VerdictConn},
 		{"node not checked", []Check{c(CheckCore, true), c(CheckDirect, true), {Kind: CheckNode, Skip: true}, c(CheckPath, false)}, VerdictUnknown},
 	} {
 		if got := Verdict(tc.checks); got != tc.want {

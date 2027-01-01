@@ -44,7 +44,16 @@ const (
 	ReasonRefused = "http"    // the file's server answered, not with the file: "http:403"
 	ReasonConnect = "connect" // no connection through the node
 	ReasonNoData  = "nodata"  // an answer and then nothing
+	ReasonStalled = "stalled" // a few bytes and then nothing: the file's address is throttled for this node
 )
+
+// A download that brought less than stallBytes and then nothing for
+// stallGap did not measure the node: something on the way lets the beginning
+// of this file through and no more (nodes and their providers throttle the
+// well-known test files). Counted as a speed it read "500 B/s".
+var stallGap = 5 * time.Second
+
+const stallBytes = 256 << 10
 
 // Result is the result for one node.
 type Result struct {
@@ -76,13 +85,22 @@ func Limits(s store.Settings) (time.Duration, int64, string) {
 	return time.Duration(secs) * time.Second, bytes, u
 }
 
-// Fallback is the file tried when the default one gives nothing; "" when
-// the settings name a file of their own (that one is then the test).
+// Files are the test files offered to choose from, the first being the
+// default (its address is made from the amount, see Limits).
+var Files = []string{"", fallback}
+
+// Fallback is the file tried when the chosen one gives nothing: the other
+// one of Files; "" when the settings name a file of their own (that one is
+// then the test).
 func Fallback(s store.Settings) string {
-	if s.SpeedTestURL != "" {
-		return ""
+	switch s.SpeedTestURL {
+	case "":
+		return fallback
+	case fallback:
+		_, bytes, _ := Limits(store.Settings{SpeedTestSeconds: s.SpeedTestSeconds, SpeedTestMB: s.SpeedTestMB})
+		return urlBase + strconv.FormatInt(bytes, 10)
 	}
-	return fallback
+	return ""
 }
 
 // Run is Download and, when that got no data and other is not "", Download
@@ -97,12 +115,17 @@ func Run(ctx context.Context, proxy *url.URL, file, other string, limit time.Dur
 		return again
 	}
 	r.Error += i18n.T("；换备用地址再试：") + again.Error
+	if r.Reason == ReasonStalled && again.Reason != ReasonStalled {
+		r.Reason = again.Reason // the other file failed for a reason of its own: that one says more
+	}
 	return r
 }
 
 // failed is a result that says why.
 func failed(err error, status int) Result {
 	switch {
+	case status == -1:
+		return Result{Error: i18n.T("测速文件只传了一点就停了，多半是这个地址被节点限速"), Reason: ReasonStalled}
 	case status != 0:
 		return Result{Error: fmt.Sprintf(i18n.T("测速文件返回 HTTP %d"), status), Reason: ReasonRefused + ":" + strconv.Itoa(status)}
 	case err == nil:
@@ -148,7 +171,10 @@ func Download(ctx context.Context, proxy *url.URL, file string, limit time.Durat
 	}
 	buf := make([]byte, 64<<10)
 	var got int64
-	var start, last time.Time
+	var start, last, latest time.Time
+	// nothing for stallGap: the download is ended here, not at the limit
+	idle := time.AfterFunc(connect+stallGap, cancel)
+	defer idle.Stop()
 	// how much had arrived at each moment, to leave the start out afterwards
 	type mark struct {
 		at    time.Duration
@@ -162,6 +188,8 @@ func Download(ctx context.Context, proxy *url.URL, file string, limit time.Durat
 			if start.IsZero() {
 				start, last = now, now
 			}
+			latest = now
+			idle.Reset(stallGap)
 			got += int64(n)
 			if since := now.Sub(start); len(marks) == 0 || since-marks[len(marks)-1].at >= 50*time.Millisecond {
 				marks = append(marks, mark{since, got})
@@ -187,7 +215,18 @@ func Download(ctx context.Context, proxy *url.URL, file string, limit time.Durat
 	if got == 0 {
 		return failed(nil, 0)
 	}
+	stalled := time.Since(latest) >= stallGap-200*time.Millisecond
+	if stalled && got < min(stallBytes, maxBytes) {
+		r := failed(nil, -1)
+		r.Bytes = got
+		return r
+	}
+	// (a download that stopped after a good part of it is measured up to
+	// where it stopped: the wait after it is not the node's speed)
 	total := time.Since(start)
+	if stalled {
+		total = latest.Sub(start)
+	}
 	skip := min(time.Second, total/3)
 	var early mark
 	for _, m := range marks {

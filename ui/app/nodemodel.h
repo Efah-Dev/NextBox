@@ -19,7 +19,7 @@ class NodeModel : public QAbstractListModel {
 public:
     enum Role { IdRole = Qt::UserRole + 1, NameRole, TypeRole, ServerRole, LatencyRole, CountryRole, SelectedRole, CheckedRole, SpeedRole, BusyRole, NicRole,
                 TrafficRole, TransportRole, KindRole, NoteRole, SpecialRole, RouteRole, HostRole, RiskRole,
-                FavoriteRole, GoneRole, TagRole };
+                FavoriteRole, GoneRole, TagRole, PortRole, ExitRole, ExitCountryRole, ExitNoteRole };
 
     explicit NodeModel(QObject *parent = nullptr);
 
@@ -41,7 +41,9 @@ public:
     // The download speed of a node (bytes per second; 0 = none, -1 = failed), and of many at once.
     Q_INVOKABLE void setSpeed(double id, double speed);
     Q_INVOKABLE void setSpeeds(const QVariantList &results);
-    // A node is being tested (1 = latency, 2 = download speed, 3 / 4 = waiting for one of them, 0 = no longer); id 0 clears all.
+    // Where a node's traffic leaves, as a lookup found it (note: why it found nothing).
+    Q_INVOKABLE void setExit(double id, const QString &ip, const QString &country, const QString &note);
+    // A node is being tested (1 = latency, 2 = download speed, 3 / 4 = waiting for one of them, 5 = its exit is looked up, 0 = no longer); id 0 clears all.
     Q_INVOKABLE void setBusy(double id, int busy);
     Q_INVOKABLE void setSelectedId(double id);
     Q_INVOKABLE double idAt(int row) const;
@@ -67,6 +69,8 @@ private:
     struct Node {
         qint64 id = 0;
         QString name, type, server, country;
+        int port = 0;                         // of its server; 0 = none
+        QString exit, exitCountry, exitNote;  // the address its traffic leaves from, its country, or why none was found
         int latency = 0; // ms; 0 = not tested, -1 = failed
         qint64 speed = 0; // bytes per second; 0 = not tested, -1 = failed
         int busy = 0;     // 1 = its latency, 2 = its download speed is being measured

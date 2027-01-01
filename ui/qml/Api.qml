@@ -547,6 +547,9 @@ QtObject {
     // TestSpeed downloads through the given nodes one after another (see core.TestSpeed).
     // TestSpeed(ids: []int64)
     function testSpeed(ids) { return call("TestSpeed", [ids]) }
+    // LookupExits asks through the nodes where their traffic leaves (events "exitlookup-begin", "exitlookup", "exitlookup-done").
+    // LookupExits(ids: number[]) → void
+    function lookupExits(ids) { return call("LookupExits", [ids]) }
 
     // TestWebDAV checks a server (and makes the folder).
     // TestWebDAV(c: webdav.Config)

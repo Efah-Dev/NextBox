@@ -69,7 +69,35 @@ Column {
             width: parent.width
             NextboxSettingRow { label: I18n.t("单个节点时长"); hint: I18n.t("每个节点下载到这个时间就停止，按下载期间的平均速度计") + " · " + I18n.t("1–60 秒，默认 10 秒"); KeyField { suffix: I18n.t("秒"); key: "speedTestSeconds"; width: Theme.controlWidth; mono: true; number: true; zeroBlank: true; placeholder: "10"; min: 1; max: 60 } }
             NextboxSettingRow { label: I18n.t("单个节点流量上限"); hint: I18n.t("先到时长或流量上限的一方为准") + " · " + I18n.t("MB，默认 100"); KeyField { suffix: "MB"; key: "speedTestMb"; width: Theme.controlWidth; mono: true; number: true; zeroBlank: true; placeholder: "50"; min: 1; max: 1024 } }
-            NextboxSettingRow { label: I18n.t("测速文件"); hint: I18n.t("留空使用 Cloudflare 的测速文件，大小按流量上限生成"); last: true; KeyField { key: "speedTestUrl"; width: 300; mono: true; placeholder: "https://speed.cloudflare.com/__down" } }
+            NextboxSettingRow {
+                label: I18n.t("测速文件"); hint: I18n.t("节点对一个地址限速时，换另一个"); last: true
+                Row {
+                    spacing: 8
+                    // (3.1.1) two files to choose from, each the other's fallback; or an address of one's own
+                    NextboxSelect {
+                        id: speedFile
+                        readonly property string second: "https://cachefly.cachefly.net/100mb.test"
+                        readonly property string now: Session.settings.speedTestUrl || ""
+                        property bool typing: false
+                        width: value === "own" ? 110 : Theme.controlWidth
+                        value: typing || (now !== "" && now !== second) ? "own" : now
+                        options: [{ value: "", label: "Cloudflare" }, { value: second, label: "CacheFly" }, { value: "own", label: I18n.t("自己填") }]
+                        onChosen: v => { if (v === "own") { typing = true; return } typing = false; Session.patch({ speedTestUrl: v }) }
+                    }
+                    KeyField { visible: speedFile.value === "own"; key: "speedTestUrl"; width: 250; mono: true; placeholder: "https://…" }
+                }
+            }
+        }
+    }
+    NextboxCard {
+        title: I18n.t("出口 IP")
+        width: parent.width; height: implicitHeight
+        Column {
+            width: parent.width
+            NextboxSettingRow {
+                label: I18n.t("查哪一种地址"); hint: I18n.t("节点列表里「查出口 IP」问的地址"); last: true
+                KeySelect { key: "exitFamily"; width: Theme.controlWidth; options: [{ value: "", label: I18n.t("自动") }, { value: "4", label: I18n.t("只查 IPv4") }, { value: "6", label: I18n.t("只查 IPv6") }] }
+            }
         }
     }
     NextboxCard {

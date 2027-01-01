@@ -2,7 +2,7 @@
 # Puts the runnable NextBox together in ui/dist:
 #
 #   NextBox.exe          NextBox: the core process, which starts the interface
-#   core/                the proxy core (NextBoxCore.exe, built from NextBox-core), libcronet, the service program
+#   core/                the proxy core (NextBoxCore.exe, built from NextBox-core), libcronet, wintun, the service program
 #                        (built here, and checked to be this version's)
 #   runtime/             the interface (NextBoxUi.exe) with Qt's files
 #   licenses/, LICENSE, THIRD_PARTY_NOTICES.md
@@ -41,6 +41,19 @@ mkdir -p "$OUT/runtime" "$OUT/core"
 cp "$BIN/nextbox-core.exe" "$OUT/NextBox.exe"
 cp build/runtime/NextBoxUi.exe "$OUT/runtime/"
 cp "$BIN/core/NextBoxCore.exe" "$BIN/core/libcronet.dll" "$BIN/core/NextBoxService.exe" "$OUT/core/"
+# wintun.dll: a core on sing-box 1.15.0-beta.7 or later loads it from its own folder (TUN mode does
+# not start without it); scripts/build-core.ps1 puts it beside the core it builds
+if grep -aq "place wintun.dll next to" "$BIN/core/NextBoxCore.exe"; then
+  if [ ! -f "$BIN/core/wintun.dll" ]; then echo "core/wintun.dll is missing: run scripts/build-core.ps1"; exit 1; fi
+  if [ ! -f licenses/wintun-LICENSE.txt ]; then echo "licenses/wintun-LICENSE.txt is missing: run scripts/build-core.ps1"; exit 1; fi
+  # the core refuses a wintun.dll whose digest is not the one it was built with
+  DLLSUM=$(sha256sum "$BIN/core/wintun.dll" | cut -d' ' -f1)
+  if ! grep -aq "$DLLSUM" "$BIN/core/NextBoxCore.exe"; then echo "core/wintun.dll is not the one this core expects: run scripts/build-core.ps1"; exit 1; fi
+  cp "$BIN/core/wintun.dll" "$OUT/core/"
+elif ! "$BIN/core/NextBoxCore.exe" version | grep -q "sing-box 1\.1[0-4]\.\|sing-box 1\.15\.0-beta\.[1-6])"; then
+  # (a newer core that words it differently must not go out without the file unnoticed)
+  echo "cannot tell whether this core needs wintun.dll beside it: look at how sing-tun loads it, and at this check"; exit 1
+fi
 windeployqt --release --qmldir qml --no-translations --no-system-d3d-compiler --no-opengl-sw \
   --skip-plugin-types qmltooling,generic,networkinformation,tls "$OUT/runtime/NextBoxUi.exe" >/dev/null
 # only the Basic style of Qt Quick Controls is used

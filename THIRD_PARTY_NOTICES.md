@@ -7,23 +7,28 @@ It includes or redistributes the following third-party software.
 
 | Component | Version | License | Source |
 |---|---|---|---|
-| NextBox-core (proxy core, `core/NextBoxCore.exe`), a modified sing-box | 1.0.3, based on sing-box 1.15.0-beta.6 | GPL-3.0-or-later, with sing-box's additional naming clause (see below) | https://github.com/Efah-Dev/NextBox-core |
-| sing-box, which NextBox-core is a modified version of | 1.15.0-beta.6 | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.15.0-beta.6 |
+| NextBox-core (proxy core, `core/NextBoxCore.exe`), a modified sing-box | 1.0.6, based on sing-box 1.15.0-beta.7 | GPL-3.0-or-later, with sing-box's additional naming clause (see below) | https://github.com/Efah-Dev/NextBox-core |
+| sing-box, which NextBox-core is a modified version of | 1.15.0-beta.7 | GPL-3.0-or-later, with an additional naming clause (see below) | https://github.com/SagerNet/sing-box/tree/v1.15.0-beta.7 |
 | VLESS encryption in NextBox-core (`common/vlessenc`), taken from Xray-core | 26.11.9 | MPL-2.0 | https://github.com/XTLS/Xray-core |
 | mieru protocol in NextBox-core (the `mieru` outbound uses mieru's own code through its API for other programs) | 3.41.0 | GPL-3.0 | https://github.com/enfein/mieru |
 | Juicity and TrustTunnel outbounds in NextBox-core (`protocol/juicity`, `protocol/trusttunnel`): NextBox-core's own code for the protocols of Juicity and of TrustTunnel, which it follows as of the versions named | Juicity 0.5.0, TrustTunnel 1.3.1 | GPL-3.0-or-later (as NextBox-core) | https://github.com/juicity/juicity, https://github.com/TrustTunnel/TrustTunnel |
 | XHTTP transport in NextBox-core (`transport/v2rayxhttp`): NextBox-core's own code for the protocol of Xray-core, which it follows as of the version named | 26.11.9 | GPL-3.0-or-later (as NextBox-core) | https://github.com/XTLS/Xray-core |
 | WARP over MASQUE in NextBox-core (`protocol/masque/cloudflare.go`) and its registration (`internal/warp/masque.go`): own code for how Cloudflare WARP speaks MASQUE, as known from the open client usque, which it follows as of the version named | usque, December 2026 | GPL-3.0-or-later (as NextBox-core) | https://github.com/Diniboy1123/usque |
-| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261219120536-6931229edef8 (the version sing-box 1.15.0-beta.6 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
+| cronet-go library (`core/libcronet.dll`, used by the NaiveProxy outbound) | lib/windows_amd64 v0.0.0-20261219120536-6931229edef8 (the version sing-box 1.15.0-beta.7 pins) | GPL-3.0-or-later; built from the Chromium network stack (BSD-3-Clause) | https://github.com/SagerNet/cronet-go |
+| Wintun (`core/wintun.dll`, the library of the TUN driver, which the proxy core loads in TUN mode) | 0.14.1 (the file in the sing-tun version sing-box 1.15.0-beta.7 pins) | Prebuilt Binaries License of WireGuard LLC (`licenses/wintun-LICENSE.txt`) | https://www.wintun.net |
 
 `core/NextBoxCore.exe` is built by `scripts/build-core.ps1` from NextBox-core, a **modified version** of
-sing-box v1.15.0-beta.6 (what is changed is listed in NextBox-core's README), with fewer build tags than the official sing-box release (only the features NextBox uses). Its complete corresponding source code is available
+sing-box v1.15.0-beta.7 (what is changed is listed in NextBox-core's README), with fewer build tags than the official sing-box release (only the features NextBox uses). Its complete corresponding source code is available
 at the link above. Because it is modified, it does not carry sing-box's name. The sing-box license adds: *"no derivative work may use the name or imply
 association with this application without prior consent."* NextBox is an independent project and is
 **not affiliated with or endorsed by** SagerNet or the sing-box project.
 
 `core/libcronet.dll` is copied unchanged from the cronet-go module that the sing-box source pins,
 as the official sing-box Windows release does.
+
+`core/wintun.dll` is copied unchanged from the sing-tun module that the sing-box source pins, as the
+official sing-box Windows release does since 1.15.0-beta.7 (earlier versions carried the same file inside
+the program). It is used only through its documented API.
 
 The full license texts are included in the release package under `licenses/`.
 

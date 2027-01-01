@@ -1,6 +1,10 @@
 package config
 
-import "maps"
+import (
+	"maps"
+
+	"nextbox/internal/link"
+)
 
 // Since sing-box 1.13 WireGuard is an endpoint, not an outbound: it lives in
 // "endpoints", and rules, selectors and detours name it by its tag as they
@@ -18,7 +22,8 @@ func withEndpoints(cfg map[string]any) {
 	var keep, eps []any
 	for _, ob := range outbounds {
 		if m, ok := ob.(map[string]any); ok && endpointTypes[str(m["type"])] {
-			eps = append(eps, withoutAllowedIPs(m))
+			// (AmneziaWG settings the core would refuse never reach it, see link.AmneziaForCore)
+			eps = append(eps, withoutAllowedIPs(link.AmneziaForCore(m)))
 			continue
 		}
 		keep = append(keep, ob)

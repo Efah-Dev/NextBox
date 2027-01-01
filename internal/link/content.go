@@ -41,12 +41,22 @@ func ParseContent(text string) ([]*Node, []string, error) {
 		o.Node.Name = ovpnName(o.Node)
 		return []*Node{o.Node}, nil, nil
 	}
+	// a WireGuard or AmneziaWG configuration file is one node as well
+	if LooksLikeWGConf(text) {
+		n, err := ParseWGConf(text)
+		if err != nil {
+			return nil, nil, err
+		}
+		return []*Node{n}, nil, nil
+	}
 	if strings.HasPrefix(text, "{") {
 		if nodes, skipped, err := parseSingBoxJSON(text); err == nil && (len(nodes) > 0 || len(skipped) > 0) {
 			return nodes, skipped, nil
 		}
 		// one sing-box outbound pasted on its own
-		if n, ok := singOutbound(text); ok {
+		if n, ok, err := singOutbound(text); err != nil {
+			return nil, nil, err
+		} else if ok {
 			return []*Node{n}, nil, nil
 		}
 	}
@@ -140,6 +150,10 @@ func parseSingBoxJSON(text string) ([]*Node, []string, error) {
 		}
 		delete(ob, "tag")
 		delete(ob, "detour")
+		if err := CheckWireGuard(ob); err != nil {
+			skipped = append(skipped, name+"："+err.Error())
+			continue
+		}
 		nodes = append(nodes, &Node{Name: name, Outbound: ForCore(ob)})
 	}
 	if len(nodes) == 0 {
@@ -678,19 +692,23 @@ func clashPorts(p cmap, ob map[string]any) {
 }
 
 // singOutbound reads a single sing-box outbound ({"type": "vless", …}).
-func singOutbound(text string) (*Node, bool) {
+func singOutbound(text string) (*Node, bool, error) {
 	var ob map[string]any
 	if json.Unmarshal([]byte(text), &ob) != nil {
-		return nil, false
+		return nil, false, nil
 	}
 	typ, _ := ob["type"].(string)
 	if !supportedOutbounds[typ] {
-		return nil, false
+		return nil, false, nil
 	}
 	name, _ := ob["tag"].(string)
 	delete(ob, "tag")
 	delete(ob, "detour")
-	return &Node{Name: name, Outbound: ForCore(ob)}, true
+	// (it is a node, and one the core would refuse: said as it is)
+	if err := CheckWireGuard(ob); err != nil {
+		return nil, false, err
+	}
+	return &Node{Name: name, Outbound: ForCore(ob)}, true, nil
 }
 
 // ovpnName names a node made from an OpenVPN profile after its (first)

@@ -174,6 +174,10 @@ func (p *Process) waitReady(ctx context.Context, timeout time.Duration) error {
 				// a core without NaiveProxy, or its libcronet.dll is missing
 				return errors.New(i18n.T("当前内核不支持 NaiveProxy：请换回 NextBox 自带的内核，并确认 core 文件夹里有 libcronet.dll") + "\n" + tail)
 			}
+			if strings.Contains(tail, "wintun.dll") {
+				// (the core loads the TUN driver's library from its own folder since sing-box 1.15.0-beta.7)
+				return errors.New(i18n.T("TUN 模式需要的 wintun.dll 缺失或已损坏：请重新解压 NextBox 并保留 core 文件夹里的全部文件；使用服务模式时，再到「设置 → TUN 模式」重新安装服务") + "\n" + tail)
+			}
 			if p.exitErr != nil && tail == "" {
 				return fmt.Errorf(i18n.T("内核启动失败:\n%s"), p.exitErr.Error())
 			}

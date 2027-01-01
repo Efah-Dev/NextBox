@@ -50,3 +50,61 @@ func TestLimits(t *testing.T) {
 		t.Errorf("custom: %v %d %s", d, b, u)
 	}
 }
+
+// A file that sends its first bytes and then nothing is no measurement: the
+// other file is tried, and when that one does the same the result says so
+// (it used to read "500 B/s").
+func TestStalledDownload(t *testing.T) {
+	old := stallGap
+	stallGap = 400 * time.Millisecond
+	defer func() { stallGap = old }()
+	hang := make(chan struct{})
+	trickle := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(make([]byte, 4096))
+		w.(http.Flusher).Flush()
+		select {
+		case <-hang:
+		case <-r.Context().Done():
+		}
+	}))
+	defer trickle.Close()
+	defer close(hang)
+	good := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(make([]byte, 2<<20))
+	}))
+	defer good.Close()
+	t0 := time.Now()
+	r := Download(context.Background(), nil, trickle.URL, 10*time.Second, 50<<20, 2*time.Second, func(Result) {})
+	if r.Reason != ReasonStalled || r.Speed != 0 || r.Error == "" || r.Bytes != 4096 {
+		t.Fatalf("a download that stalls: %+v", r)
+	}
+	if took := time.Since(t0); took > 3*time.Second {
+		t.Errorf("it waited %s for a download that had stalled", took)
+	}
+	if r := Run(context.Background(), nil, trickle.URL, good.URL, 10*time.Second, 50<<20, func(Result) {}); r.Error != "" || r.Speed <= 0 || r.Bytes != 2<<20 {
+		t.Errorf("the other file was not used: %+v", r)
+	}
+	if r := Run(context.Background(), nil, trickle.URL, trickle.URL, 10*time.Second, 50<<20, func(Result) {}); r.Reason != ReasonStalled {
+		t.Errorf("both files stall: %+v", r)
+	}
+	// a small file that is simply over is a result, as before
+	small := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(make([]byte, 4096)) }))
+	defer small.Close()
+	if r := Download(context.Background(), nil, small.URL, 10*time.Second, 50<<20, 2*time.Second, func(Result) {}); r.Error != "" || r.Bytes != 4096 {
+		t.Errorf("a small file: %+v", r)
+	}
+}
+
+// Each of the two files offered has the other one as its fallback; a file of
+// the user's own has none.
+func TestFallback(t *testing.T) {
+	if got := Fallback(store.Settings{}); got != Files[1] {
+		t.Errorf("fallback of the default: %q", got)
+	}
+	if got := Fallback(store.Settings{SpeedTestURL: Files[1], SpeedTestMB: 10}); got != urlBase+"10485760" {
+		t.Errorf("fallback of the second file: %q", got)
+	}
+	if got := Fallback(store.Settings{SpeedTestURL: "https://example.com/file"}); got != "" {
+		t.Errorf("fallback of an own file: %q", got)
+	}
+}

@@ -23,9 +23,13 @@ function typed(query) {
 // (Session.dress sets it: detected, or read from the name).
 function hay(p) {
     var code = p.flag || ""
-    return [p.name, p.type, (p.outbound || {}).server || "", code, code ? Places.name(code, "zh-CN") : "", code ? Places.name(code, "en") : ""].join(" ").toLowerCase()
+    // (a WireGuard node has its server as its first peer; with AmneziaWG settings it is also found as that)
+    var ob = p.outbound || {}, peer = (ob.peers || [])[0] || {}
+    var port = ob.server_port || peer.port || ""
+    return [p.name, p.type, p.type === "wireguard" && ob.amnezia ? "amneziawg" : "", ob.server || peer.address || "", code, code ? Places.name(code, "zh-CN") : "", code ? Places.name(code, "en") : "", port ? ":" + port : "", ""].join(" ").toLowerCase()
 }
-function termMatches(term, h) { return term.every(function (w) { return h.indexOf(w) >= 0 }) }
+// (":443" is a port: the nodes on exactly that one, not on 4430 as well)
+function termMatches(term, h) { return term.every(function (w) { return /^:\d+$/.test(w) ? h.indexOf(w + " ") >= 0 : h.indexOf(w) >= 0 }) }
 // any of the terms; no terms at all find everything
 function matches(terms, h) { return terms.length === 0 || terms.some(function (t) { return termMatches(t, h) }) }
 // the nodes of a list that a query finds

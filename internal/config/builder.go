@@ -1014,7 +1014,31 @@ func withTag(outbound map[string]any, tag string) map[string]any {
 			ob["on_demand"] = true
 		}
 	}
-	return keepAlive(ob)
+	return keepAlive(quicIdle(ob))
+}
+
+// QUICIdle is after how long without a packet from the server a TUIC or
+// Hysteria node's connection counts as dead. Such a node carries everything
+// on one QUIC connection; when its path dies (a mobile network that moves
+// the port, UDP that is throttled) neither side is told, and the core's own
+// 30 seconds held every request until then (the stall record of
+// 2026-12-29). The nodes' own keep-alive (10 s) keeps a quiet connection
+// well inside it. Measured with a path cut silently: through again after
+// 15.7 s in place of 30.7 s, and a connection left quiet for 45 s stays.
+//
+// Not Hysteria2: its handshake imitates Chrome's, whose 30 seconds are part
+// of the imitation, and the core keeps to them whatever is asked
+// (quic-go's chromeMaxIdleTimeout). There the stall monitor's reset acts.
+const QUICIdle = "15s"
+
+func quicIdle(ob map[string]any) map[string]any {
+	switch ob["type"] {
+	case "tuic", "hysteria":
+		if _, ok := ob["idle_timeout"]; !ok {
+			ob["idle_timeout"] = QUICIdle
+		}
+	}
+	return ob
 }
 
 // TCP keep-alive of the outbounds, as Clash clients set it: the probes start
@@ -1193,7 +1217,9 @@ func parseDNS(addr, tag string) (map[string]any, error) {
 	if u.Hostname() == "" {
 		return nil, fmt.Errorf(i18n.T("无效 DNS 地址 %q"), addr)
 	}
-	types := map[string]string{"udp": "udp", "tcp": "tcp", "tls": "tls", "quic": "quic", "https": "https", "h3": "http3"}
+	// (the core calls DNS over HTTP/3 "h3"; up to 3.1.0 this said "http3",
+	// which the core refuses, and with it the whole configuration)
+	types := map[string]string{"udp": "udp", "tcp": "tcp", "tls": "tls", "quic": "quic", "https": "https", "h3": "h3"}
 	typ, ok := types[strings.ToLower(u.Scheme)]
 	if !ok {
 		return nil, fmt.Errorf(i18n.T("不支持的 DNS 协议 %q"), u.Scheme)
@@ -1206,7 +1232,7 @@ func parseDNS(addr, tag string) (map[string]any, error) {
 		}
 		server["server_port"] = port
 	}
-	if (typ == "https" || typ == "http3") && u.Path != "" && u.Path != "/dns-query" {
+	if (typ == "https" || typ == "h3") && u.Path != "" && u.Path != "/dns-query" {
 		server["path"] = u.Path
 	}
 	return server, nil

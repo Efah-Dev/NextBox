@@ -40,6 +40,10 @@ QVariant NodeModel::data(const QModelIndex &index, int role) const
     case FavoriteRole: return n.favorite;
     case GoneRole: return n.gone;
     case TagRole: return n.tag;
+    case PortRole: return n.port;
+    case ExitRole: return n.exit;
+    case ExitCountryRole: return n.exitCountry;
+    case ExitNoteRole: return n.exitNote;
     }
     return {};
 }
@@ -53,6 +57,7 @@ QHash<int, QByteArray> NodeModel::roleNames() const
         {TrafficRole, "traffic"}, {TransportRole, "transport"}, {KindRole, "kind"}, {NoteRole, "note"},
         {SpecialRole, "special"}, {RouteRole, "route"}, {HostRole, "host"}, {RiskRole, "risk"},
         {FavoriteRole, "favorite"}, {GoneRole, "gone"}, {TagRole, "tag"},
+        {PortRole, "port"}, {ExitRole, "exit"}, {ExitCountryRole, "exitCountry"}, {ExitNoteRole, "exitNote"},
     };
 }
 
@@ -140,12 +145,9 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
     for (const Node &n : std::as_const(m_nodes))
         if (n.checked)
             ticked.insert(n.id);
-    beginResetModel();
-    m_nodes.clear();
-    m_nodes.reserve(profiles.size());
-    m_selected = -1;
-    m_checkedCount = 0;
-    m_anchor = -1;
+    QList<Node> next;
+    next.reserve(profiles.size());
+    int selected = -1, checkedCount = 0;
     for (const QVariant &v : profiles) {
         const QVariantMap p = v.toMap();
         const QVariantMap ob = p.value("outbound").toMap();
@@ -153,6 +155,9 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
         node.id = p.value("id").toLongLong();
         node.name = p.value("shown").toString().isEmpty() ? p.value("name").toString() : p.value("shown").toString();
         node.type = types.value(p.value("type").toString(), p.value("type").toString());
+        // AmneziaWG is a WireGuard node with its own settings (3.1.1)
+        if (p.value("type").toString() == u"wireguard" && !ob.value("amnezia").toMap().isEmpty())
+            node.type = QStringLiteral("AmneziaWG");
         // "flag" is what the list shows (the session works it out); "country" what was detected
         node.country = p.contains("flag") ? p.value("flag").toString() : p.value("country").toString();
         node.latency = p.value("latency").toInt();
@@ -179,16 +184,62 @@ void NodeModel::setProfiles(const QVariantList &profiles, double selectedId)
             port = first.value("server_port").toString();
             node.host = host;
         }
+        // a WireGuard node (AmneziaWG too) has its servers as peers: the first one is shown
+        const QVariantList peers = ob.value("peers").toList();
+        if (host.isEmpty() && !peers.isEmpty()) {
+            const QVariantMap first = peers.first().toMap();
+            host = first.value("address").toString();
+            port = first.value("port").toString();
+            node.host = host;
+        }
         if (!host.isEmpty())
             node.server = (host.contains(u':') ? u'[' + host + u']' : host) + (port.isEmpty() ? QString() : u':' + port);
+        node.port = port.toInt();
+        // where its traffic leaves: what a lookup found, or what a URL test found for the country
+        node.exit = p.value("exitIp").toString();
+        node.exitCountry = p.value("exitCountry").toString();
+        node.exitNote = p.value("exitError").toString();
+        if (node.exit.isEmpty() && node.exitNote.isEmpty() && p.value("countrySource").toString() == u"exit") {
+            node.exit = p.value("countryIp").toString();
+            node.exitCountry = p.value("country").toString();
+        }
         if (node.id == qint64(selectedId))
-            m_selected = int(m_nodes.size());
+            selected = int(next.size());
         if (ticked.contains(node.id)) {
             node.checked = true;
-            ++m_checkedCount;
+            ++checkedCount;
         }
-        m_nodes.append(node);
+        next.append(node);
     }
+    // The same nodes in the same order (a test result, an edit, an update
+    // that changed nothing of the list): the rows are told what changed and
+    // the view stays where it is. A model made anew sends every view back to
+    // its top, which is where the list jumped to after each test (3.1.0).
+    bool same = next.size() == m_nodes.size();
+    for (int i = 0; same && i < next.size(); ++i)
+        same = next[i].id == m_nodes[i].id;
+    if (same) {
+        for (int i = 0; i < next.size(); ++i) {
+            // (what is measured right now, and the speeds, which setSpeeds brings, stay)
+            next[i].busy = m_nodes[i].busy;
+            next[i].speed = m_nodes[i].speed;
+        }
+        const bool selectedMoved = m_selected != selected;
+        m_nodes = next;
+        m_selected = selected;
+        m_checkedCount = checkedCount;
+        if (!m_nodes.isEmpty())
+            emit dataChanged(index(0), index(int(m_nodes.size()) - 1));
+        if (selectedMoved)
+            emit selectedChanged();
+        emit checkedChanged();
+        return;
+    }
+    beginResetModel();
+    m_nodes = next;
+    m_selected = selected;
+    m_checkedCount = checkedCount;
+    m_anchor = -1;
     endResetModel();
     emit countChanged();
     emit selectedChanged();
@@ -250,6 +301,17 @@ void NodeModel::setSpeeds(const QVariantList &results)
         m_nodes[i].speed = speed > 0 ? speed : -1;
         emit dataChanged(index(i), index(i), {SpeedRole});
     }
+}
+
+void NodeModel::setExit(double id, const QString &ip, const QString &country, const QString &note)
+{
+    const int i = rowOf(qint64(id));
+    if (i < 0)
+        return;
+    m_nodes[i].exit = ip;
+    m_nodes[i].exitCountry = country;
+    m_nodes[i].exitNote = note;
+    emit dataChanged(index(i), index(i), {ExitRole, ExitCountryRole, ExitNoteRole});
 }
 
 void NodeModel::setBusy(double id, int busy)

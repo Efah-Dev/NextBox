@@ -11,14 +11,16 @@ NextboxDialog {
     property var record: null
     readonly property var info: record ? record.info || {} : ({})
     readonly property string verdict: record ? record.verdict || "" : ""
-    readonly property bool ours: verdict === "core" || verdict === "stuck"
+    readonly property bool ours: Session.stallOurs(verdict)
     readonly property var probes: record ? record.probes || [] : []
     function stamp(unix, form) { return Qt.formatDateTime(new Date(unix * 1000), form) }
     width: 640
     title: record ? I18n.t("断流 %1").arg(record.dur) : ""
-    cancelText: I18n.t("关闭")
-    confirmText: I18n.t("去反馈")
-    onConfirmed: { if (record) Session.feedbackStall(record.id, Session.stallKeepHosts); close() }
+    // what the node or the network did is not for us: such a record only closes (its report can still be copied)
+    readonly property bool reportable: Session.stallReportable(verdict)
+    cancelText: reportable ? I18n.t("关闭") : ""
+    confirmText: reportable ? I18n.t("去反馈") : I18n.t("知道了")
+    onConfirmed: { if (record && reportable) Session.feedbackStall(record.id, Session.stallKeepHosts); close() }
 
     footLeft: [
         NextboxButton { text: I18n.t("复制报告"); icon: "copy"; onClicked: if (root.record) Session.copyStall(root.record.id, Session.stallKeepHosts) },
@@ -38,7 +40,7 @@ NextboxDialog {
         NextboxBadge {
             anchors.verticalCenter: parent.verticalCenter
             text: root.record ? root.record.label || "" : ""
-            tone: root.verdict === "node" ? "mid" : root.ours ? "bad" : root.verdict === "dns" || root.verdict === "tun" ? "accent" : "plain"
+            tone: Session.stallNodes(root.verdict) ? "mid" : root.ours ? "bad" : root.verdict === "dns" || root.verdict === "tun" ? "accent" : "plain"
         }
         NextboxText {
             anchors.verticalCenter: parent.verticalCenter

@@ -896,6 +896,16 @@ func (s *Store) SetSpeed(id int64, speed int64, errMsg, reason string, at int64)
 	}
 }
 
+// SetExit records where a node's traffic leaves (or why that could not be
+// found); call Flush to save.
+func (s *Store) SetExit(id int64, ip, country, errMsg string, at int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p := s.profileLocked(id); p != nil {
+		p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt = ip, country, errMsg, at
+	}
+}
+
 // SetUnlock records an unlock check; call Flush afterwards to persist it.
 func (s *Store) SetUnlock(id int64, results []UnlockResult, at int64) {
 	s.mu.Lock()
@@ -919,6 +929,11 @@ func (s *Store) ClearResults(ids []int64, latency, speed bool) (int, error) {
 		had := false
 		if latency && (p.Latency != 0 || p.TestedAt != 0) {
 			p.Latency, p.LatencyError, p.LatencyKind, p.TestedAt = 0, "", "", 0
+			had = true
+		}
+		// (the exit goes with the latency: both are what a test through the node found)
+		if latency && p.ExitAt != 0 {
+			p.ExitIP, p.ExitCountry, p.ExitError, p.ExitAt = "", "", "", 0
 			had = true
 		}
 		if speed && (p.Speed != 0 || p.SpeedError != "" || p.SpeedAt != 0) {

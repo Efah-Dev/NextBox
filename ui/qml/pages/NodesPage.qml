@@ -44,6 +44,23 @@ Item {
             { id: 7, name: "Los Angeles 01", type: "hysteria2", flag: "US", latency: 1508, latencyKind: "url", transport: "", outbound: { server: "node4.example.net", server_port: 8443 } },
             { id: 8, name: "剩余流量：120.5 GB", type: "vless", flag: "", latency: 0, special: 2, outbound: { server: "info.example.net", server_port: 443 } },
             { id: 9, name: "Frankfurt 01", type: "trojan", flag: "DE", latency: 0, transport: "WS · TLS", outbound: { server: "node7.example.net", server_port: 443 } }], 2) }
+        // (3.1.1) the columns that show when asked for, with what a lookup of the exits found; and a run of rows ticked
+        else if (what === "columns" || what === "columns-pick") {
+            probe("variety"); extraCols = extras.slice()
+            nodes.setExit(1, "203.0.113.8", "HK", ""); nodes.setExit(2, "2001:db8:12:85a3::8a2e:370:7334", "JP", ""); nodes.setExit(3, "", "", "timeout")
+            nodes.setExit(4, "198.51.100.77", "US", ""); nodes.setExit(6, "198.51.100.24", "KR", ""); nodes.setBusy(7, 5)
+            if (what === "columns-pick") { nodes.toggleChecked(0); nodes.checkRange(3) }
+        }
+        // (3.1.1) a list that is read again stays where it was: 300 rows, scrolled down, then the same rows with one new result
+        else if (what === "keepscroll") {
+            var many = []
+            for (var i = 1; i <= 300; i++) many.push({ id: i, name: "Node " + i, type: "vless", flag: "JP", latency: 40 + i, latencyKind: "url", transport: "", outbound: { server: "n" + i + ".example.net", server_port: 443 } })
+            nodes.setProfiles(many, 2); extraCols = ["idx"]
+            Qt.callLater(function () {
+                list.contentY = 100 * root.rowHeight
+                Qt.callLater(function () { many[104] = Object.assign({}, many[104], { latency: 999 }); nodes.setProfiles(many, 2) })
+            })
+        }
         else if (what === "grid") Session.patch({ nodeView: "grid" })
         else if (what === "list") Session.patch({ nodeView: "list" })
         else if (what === "menu") moreMenu.openAt(root, 820, 70)
@@ -164,7 +181,20 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         return terms.map((t, i) => ({ text: typed[i] || t.join(" "), count: hs.filter(h => Search.termMatches(t, h)).length }))
     }
     onOnlyTermChanged: if (!AppInfo.mock) reload()
-    function reload() { nodes.setProfiles(shownProfiles(), Session.selectedNode); nodes.setSpeeds(Object.values(Session.speeds)) }
+    // (a list made anew begins at its top: after a reload of the same group and the same search it is put
+    // back where it was. The same nodes in the same order are not made anew at all: see NodeModel.setProfiles.)
+    property double shownGroup: -1
+    property string shownQuery: ""
+    function reload() {
+        var same = shownGroup === Session.currentGroupId && shownQuery === query
+        var listY = list.contentY, cardsY = cards.contentY
+        nodes.setProfiles(shownProfiles(), Session.selectedNode); nodes.setSpeeds(Object.values(Session.speeds))
+        shownGroup = Session.currentGroupId; shownQuery = query
+        if (same) Qt.callLater(function () {
+            if (list.wanted) list.contentY = Math.max(0, Math.min(listY, list.contentHeight - list.height))
+            if (cards.wanted) cards.contentY = Math.max(0, Math.min(cardsY, cards.contentHeight - cards.height))
+        })
+    }
     onQueryChanged: keepQuery()
     // What was searched for in each group stays, also when NextBox is closed
     // (a file in the data folder, not the registry), until it is cleared.
@@ -180,6 +210,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 property string columns: ""
                 // the columns that are not shown, "speed,server" (see hiddenCols)
                 property string hidden: ""
+                // the columns that show only when asked for, "idx,port,exit" (see extraCols)
+                property string extra: ""
             }
         }
         onLoaded: { root.takeQuery(); root.takeColumns() }
@@ -212,6 +244,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         function onNodeResult(id, latency, kind, note) { nodes.setResult(id, latency, kind, note) }
         function onNodeSpeed(id, speed) { nodes.setSpeed(id, speed) }
         function onNodeBusy(id, busy) { nodes.setBusy(id, busy) }
+        function onNodeExit(id, ip, country, note) { nodes.setExit(id, ip, country, note) }
         function onSpeedsLoaded() { nodes.setSpeeds(Object.values(Session.speeds)) }
         function onNodeUnlock(id) { nodeMenu.rev++ }
     }
@@ -663,16 +696,31 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     property var colWidths: ({})
     function takeColumns() {
         var c = {}
-        try { var saved = kept.item && kept.item.columns ? JSON.parse(kept.item.columns) : {}; ["type", "trans", "server", "lat", "speed"].forEach(function (k) { var w = Number(saved[k]); if (w >= 40 && w <= 2000) c[k] = Math.round(w) }) } catch (e) {}
+        try { var saved = kept.item && kept.item.columns ? JSON.parse(kept.item.columns) : {}; ["type", "trans", "server", "port", "exit", "lat", "speed"].forEach(function (k) { var w = Number(saved[k]); if (w >= 40 && w <= 2000) c[k] = Math.round(w) }) } catch (e) {}
         colWidths = c
         hiddenCols = kept.item && kept.item.hidden ? kept.item.hidden.split(",").filter(k => root.hideable.indexOf(k) >= 0) : []
+        extraCols = kept.item && kept.item.extra ? kept.item.extra.split(",").filter(k => root.extras.indexOf(k) >= 0) : []
     }
     // 显示的列 (3.0.5, a right click on the headings): every column but the name can be put
     // away; its room goes to the name and the server
-    readonly property var hideable: ["type", "trans", "server", "lat", "speed"]
+    readonly property var hideable: ["idx", "type", "trans", "server", "port", "exit", "lat", "speed"]
     property var hiddenCols: []
-    function colLabel(col) { return col === "type" ? I18n.t("协议") : col === "trans" ? I18n.t("传输") : col === "server" ? I18n.t("服务器") : col === "lat" ? I18n.t("延迟") : I18n.t("速度") }
+    // (3.1.1) the row's number, the server's port and the exit address show only when asked for
+    readonly property var extras: ["idx", "port", "exit"]
+    property var extraCols: []
+    function colHidden(col) { return extras.indexOf(col) >= 0 ? extraCols.indexOf(col) < 0 : hiddenCols.indexOf(col) >= 0 }
+    function colLabel(col) {
+        return col === "name" ? I18n.t("名称") : col === "idx" ? I18n.t("序号") : col === "type" ? I18n.t("协议") : col === "trans" ? I18n.t("传输") : col === "server" ? I18n.t("服务器")
+            : col === "port" ? I18n.t("端口") : col === "exit" ? I18n.t("出口 IP") : col === "lat" ? I18n.t("延迟") : I18n.t("速度")
+    }
     function toggleColumn(col) {
+        if (extras.indexOf(col) >= 0) {
+            var e = extraCols.slice(), i = e.indexOf(col)
+            if (i >= 0) e.splice(i, 1); else e.push(col)
+            extraCols = e
+            if (kept.item) kept.item.extra = e.join(",")
+            return
+        }
         var h = hiddenCols.slice(), at = h.indexOf(col)
         if (at >= 0) h.splice(at, 1); else h.push(col)
         hiddenCols = h
@@ -713,11 +761,11 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     property bool picking: false
     readonly property bool picked: picking || nodes.checkedCount > 0
     function stopPicking() { picking = false; nodes.clearChecked() }
-    readonly property bool testing: Session.testing || Session.speedTesting
+    readonly property bool testing: Session.testing || Session.speedTesting || Session.exitTesting
     readonly property var speedLimits: ({ secs: Session.settings.speedTestSeconds || 10, mb: Session.settings.speedTestMb || 100 })
     // ---- sorting: by any column of the list (a click on its heading: one way, the other way,
     // then the group's own order again), or by the region, which has no column
-    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }, { key: "favorite", label: I18n.t("收藏在前") }]
+    readonly property var sortKeys: [{ key: "name", label: I18n.t("名称") }, { key: "type", label: I18n.t("协议") }, { key: "transport", label: I18n.t("传输") }, { key: "server", label: I18n.t("服务器") }, { key: "port", label: I18n.t("端口") }, { key: "latency", label: I18n.t("延迟") }, { key: "region", label: I18n.t("地区") }, { key: "speed", label: I18n.t("下载速度") }, { key: "favorite", label: I18n.t("收藏在前") }]
     // the way a column sorts first: the fastest first, everything else from low to high
     function firstDir(key) { return key === "speed" ? "desc" : "asc" }
     readonly property string sortBy: group && group.sortDir ? group.sortBy || "" : ""
@@ -739,6 +787,12 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     // ---- tests
     function testAll() { if (AppInfo.mock) nodes.retest(); else Session.testNodes(root.shownProfiles().filter(p => !p.info).map(p => p.id), root.terms.length === 0) }   // what a search shows is not the whole group
     function testSpeed(ids) { if (ids.length) Api.testSpeed(ids).catch(Session.fail) }
+    // (3.1.1) where the nodes' traffic leaves; the column that shows it comes with the first lookup
+    function lookupExits(ids) {
+        if (!ids.length) return
+        if (extraCols.indexOf("exit") < 0) toggleColumn("exit")
+        Api.lookupExits(ids).catch(Session.fail)
+    }
     function speedTestable(list) { return list.filter(p => !p.info && p.special !== 3).map(p => p.id) }
     function chosen() { return nodes.checkedIds() }
     function chosenProfiles() { var ids = chosen(); return Session.profiles.filter(p => ids.indexOf(p.id) >= 0) }
@@ -823,10 +877,12 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         id: testMenu
         readonly property string latencyHint: I18n.tf("当前设置 {0} 请求", (Session.settings.testMode || "url") === "tcp" ? "TCP" : "URL")
         readonly property string speedHint: I18n.tf("当前设置 {0} 秒 / {1} MB", root.speedLimits.secs, root.speedLimits.mb)
+        readonly property string exitHint: Session.settings.exitFamily === "6" ? I18n.t("只查 IPv6") : Session.settings.exitFamily === "4" ? I18n.t("只查 IPv4") : I18n.t("节点访问网站时用的地址")
         items: (root.picked ? [
             { label: I18n.t("测选中节点的延迟"), hint: latencyHint, icon: "zap", disabled: root.testing, run: () => Session.testNodes(root.chosen(), false) },
             { label: I18n.t("测选中节点的下载速度"), hint: speedHint, icon: "download", disabled: root.testing, run: () => root.testSpeed(root.speedTestable(root.chosenProfiles())) },
             { label: I18n.t("检测选中节点的解锁"), hint: I18n.t("Netflix、ChatGPT 等能不能用"), icon: "globe", disabled: root.testing, run: () => Api.checkUnlock(root.chosen()).catch(Session.fail) },
+            { label: I18n.t("查选中节点的出口 IP"), hint: exitHint, icon: "globe", disabled: root.testing, run: () => root.lookupExits(root.chosen()) },
             { separator: true },
             { label: I18n.t("清除选中节点的延迟结果"), icon: "eraser", disabled: root.testing, run: () => root.clearResults(root.chosen(), true, false) },
             { label: I18n.t("清除选中节点的测速结果"), icon: "eraser", disabled: root.testing, run: () => root.clearResults(root.chosen(), false, true) }
@@ -834,6 +890,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             { label: I18n.t("测延迟"), hint: latencyHint, icon: "zap", disabled: root.testing, run: () => root.testAll() },
             { label: I18n.t("测下载速度"), hint: speedHint, icon: "download", disabled: root.testing, run: () => root.testSpeed(root.speedTestable(root.shownProfiles())) },
             { label: I18n.t("检测解锁"), hint: I18n.t("Netflix、ChatGPT 等能不能用"), icon: "globe", disabled: root.testing, run: () => Api.checkUnlock(root.shownProfiles().filter(p => !p.info).map(p => p.id)).catch(Session.fail) },
+            { label: I18n.t("查出口 IP"), hint: exitHint, icon: "globe", disabled: root.testing, run: () => root.lookupExits(root.shownProfiles().filter(p => !p.info).map(p => p.id)) },
             { separator: true },
             { label: I18n.t("清除延迟结果"), hint: I18n.t("清除当前分组的延迟结果"), icon: "eraser", disabled: root.testing, run: () => root.clearResults(Session.profiles.map(p => p.id), true, false) },
             { label: I18n.t("清除测速结果"), hint: I18n.t("清除当前分组的测速结果"), icon: "eraser", disabled: root.testing, run: () => root.clearResults(Session.profiles.map(p => p.id), false, true) }
@@ -847,7 +904,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
     // on the headings of the list: the order, and the columns' widths as they were
     NextboxMenu {
         id: headMenu
-        items: [{ title: true, label: I18n.t("显示的列") }].concat(root.hideable.map(k => ({ label: root.colLabel(k), checked: root.hiddenCols.indexOf(k) < 0, keep: true, run: () => root.toggleColumn(k) })))
+        items: [{ title: true, label: I18n.t("显示的列") }].concat(root.hideable.map(k => ({ label: root.colLabel(k), checked: !root.colHidden(k), keep: true, run: () => root.toggleColumn(k) })))
             .concat([{ separator: true }, { title: true, label: I18n.t("排序") }]).concat(sortMenu.items)
             .concat([{ separator: true }, { label: I18n.t("重置列宽"), icon: "refresh", disabled: Object.keys(root.colWidths).length === 0, run: () => root.resetColumns() }])
     }
@@ -983,8 +1040,11 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         readonly property bool narrow: list.width < 700
         // a column that is not shown: put away by the user, or 传输 in a narrow window
         // (设置 → 隐藏服务器地址 takes the server column away whatever the columns chosen here)
-        function off(col) { return (col === "trans" && narrow) || root.hiddenCols.indexOf(col) >= 0 || (col === "server" && !!Session.settings.hideServer) }
+        function off(col) { return (col === "trans" && narrow) || root.colHidden(col) || (col === "server" && !!Session.settings.hideServer) }
         readonly property real nameX: 44
+        // (3.1.1) the rows' numbers stand before the names, in the name's column: as wide as the largest of them
+        readonly property real idxW: off("idx") ? 0 : Math.ceil(idxFigure.implicitWidth) + 10
+        readonly property real idxLead: idxW > 0 ? idxW - 2 : 0
         // ---- the columns. Each is as wide as the user made it (root.colWidths) or
         // as usual: 协议 108, 传输 96 (none in a narrow window), 延迟 what its two
         // slots need, 速度 92, and of what is left 54 % for the name and the rest
@@ -992,7 +1052,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         // that is left. In a window too narrow for that the server column gives
         // way first, then the others, each down to its least (`fitted`).
         readonly property real nameLeast: 110
-        readonly property var least: ({ type: 64, trans: 56, server: 84, lat: latNeed, speed: 72 })
+        readonly property var least: ({ type: 64, trans: 56, server: 84, port: 46, exit: 96, lat: latNeed, speed: 72 })
         // 延迟: the small tag of how it was measured and the figure have a slot each, so
         // the tags stand in one line under each other and the figures end at one edge
         readonly property real latSlot: Math.ceil(Math.max(latFigure.implicitWidth, latWordA.implicitWidth, latWordB.implicitWidth))
@@ -1000,11 +1060,12 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         readonly property real latNeed: latTag + 5 + latSlot + 12
         readonly property var fitted: {
             var c = root.colWidths
-            var w = { type: off("type") ? 0 : c.type || 108, trans: off("trans") ? 0 : c.trans || 96, lat: off("lat") ? 0 : c.lat || Math.max(88, latNeed), speed: off("speed") ? 0 : c.speed || 92 }
-            var flex = Math.max(200, list.width - nameX - w.type - w.trans - w.lat - w.speed)
+            var w = { type: off("type") ? 0 : c.type || 108, trans: off("trans") ? 0 : c.trans || 96, lat: off("lat") ? 0 : c.lat || Math.max(88, latNeed), speed: off("speed") ? 0 : c.speed || 92,
+                port: off("port") ? 0 : c.port || 62, exit: off("exit") ? 0 : c.exit || 150 }
+            var flex = Math.max(200, list.width - nameX - w.type - w.trans - w.port - w.exit - w.lat - w.speed)
             w.server = off("server") ? 0 : c.server ? c.server : flex - Math.round(flex * 0.54)
             var short = nameLeast - (flex - w.server)
-            var order = ["server", "trans", "type", "speed", "lat"]
+            var order = ["server", "exit", "trans", "type", "port", "speed", "lat"]
             for (var i = 0; i < order.length && short > 0; i++) {
                 var k = order[i], give = Math.min(short, Math.max(0, w[k] - (off(k) ? 0 : least[k])))
                 w[k] -= give; short -= give
@@ -1017,18 +1078,22 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         readonly property real serverW: fitted.server
         readonly property real latW: fitted.lat
         readonly property real speedW: fitted.speed
-        readonly property real nameW: Math.max(60, list.width - nameX - typeW - transW - serverW - latW - speedW)
+        readonly property real portW: fitted.port
+        readonly property real exitW: fitted.exit
+        readonly property real nameW: Math.max(60, list.width - nameX - typeW - transW - serverW - portW - exitW - latW - speedW)
         readonly property real typeX: nameX + nameW
         readonly property real transX: typeX + typeW
         readonly property real serverX: transX + transW
-        readonly property real latX: serverX + serverW
+        readonly property real portX: serverX + serverW
+        readonly property real exitX: portX + portW
+        readonly property real latX: exitX + exitW
         readonly property real speedX: latX + latW
         // Where each column's cell begins: its divider, in the middle of the room between
         // two columns' contents. What is centred in a column is centred between two of these.
-        readonly property var edge: ({ name: nameX - 7, type: typeX - 6, trans: transX - 6, server: serverX - 6, lat: latX - 6, speed: speedX - 6, end: speedX + speedW - 10 })
+        readonly property var edge: ({ name: nameX - 7, type: typeX - 6, trans: transX - 6, server: serverX - 6, port: portX - 6, exit: exitX - 6, lat: latX - 6, speed: speedX - 6, end: speedX + speedW - 10 })
         // the column that follows each one, of those that are shown
         readonly property var after: {
-            var order = ["name", "type", "trans", "server", "lat", "speed"], m = {}
+            var order = ["name", "type", "trans", "server", "port", "exit", "lat", "speed"], m = {}
             for (var i = 0; i < order.length; i++) {
                 var next = "end"
                 for (var j = i + 1; j < order.length; j++) if (!off(order[j])) { next = order[j]; break }
@@ -1042,6 +1107,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
         NextboxText { id: latFigure; visible: false; text: "9999 ms"; font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
         NextboxText { id: latWordA; visible: false; text: I18n.t("超时"); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
         NextboxText { id: latWordB; visible: false; text: I18n.t("解析失败"); font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall; font.weight: Font.Bold }
+        NextboxText { id: idxFigure; visible: false; text: String(Math.max(1, nodes.count)); font.family: Theme.mono; font.pixelSize: Theme.fsSmall }
         NextboxText { id: latTagText; visible: false; text: "URL"; font.pixelSize: 9; font.weight: Font.Bold; font.family: Theme.mono }
         // with little room the buttons keep their icons only
         readonly property bool tight: width < 750 || (root.picked && width < 900)
@@ -1062,6 +1128,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                     color: root.picked ? Theme.accent : Theme.text
                     font.pixelSize: 17; font.weight: Font.Bold
                 }
+                // (3.1.1) how a run of rows is ticked: it worked all along, and nothing said so
+                NextboxText { visible: root.picked; text: I18n.t("Shift 点击可连选"); color: Theme.text3; font.pixelSize: Theme.fsFaint }
                 NextboxText {
                     visible: !root.picked && !!root.group && !!root.group.updatedAt
                     text: root.group && root.group.updatedAt ? I18n.tf("更新于 {0}", Format.shortTime(root.group.updatedAt)) : ""
@@ -1249,6 +1317,16 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 note: I18n.tf("每个节点最多 {0} 秒 / {1} MB · 一次一个节点", root.speedLimits.secs, root.speedLimits.mb)
                 percent: Session.speedTotal ? Session.speedDone / Session.speedTotal : 0
             }
+            NextboxTaskStrip {
+                pad: 8
+                shown: Session.exitTesting
+                icon: "globe"
+                title: I18n.t("查出口 IP")
+                count: Session.exitDone + " / " + Session.exitTotal
+                now: Session.exitDone === 0 ? I18n.t("正在启动测试内核…") : ""
+                note: Session.settings.exitFamily === "6" ? I18n.t("只查 IPv6") : Session.settings.exitFamily === "4" ? I18n.t("只查 IPv4") : ""
+                percent: Session.exitTotal ? Session.exitDone / Session.exitTotal : 0
+            }
         }
 
         // ---- the headings of the list: a click orders by that column
@@ -1283,30 +1361,34 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: { if (parent.all) nodes.clearChecked(); else nodes.checkAll() } }
             }
+            // (3.1.1) the rows' numbers, when asked for
+            NextboxText { visible: main.idxW > 0; x: main.nameX; width: main.idxW - 10; horizontalAlignment: Text.AlignRight; anchors.verticalCenter: parent.verticalCenter; text: "#"; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold }
             Repeater {
                 id: headCells
                 // Each heading stands as its column's content does: the name and the server
                 // at the left, 协议 and 传输 in the middle, the figures at the right.
                 // (The columns by name, their places looked up: a model of the places
                 // themselves would make the headings anew with every step of a drag.)
-                model: ["name", "type", "trans", "server", "lat", "speed"]
+                model: ["name", "type", "trans", "server", "port", "exit", "lat", "speed"]
                 Item {
                     id: col
                     required property string modelData
-                    readonly property string key: modelData === "lat" ? "latency" : modelData === "trans" ? "transport" : modelData
-                    readonly property string side: modelData === "type" || modelData === "trans" ? "mid" : modelData === "lat" || modelData === "speed" ? "right" : "left"
+                    // (the exit address has no order of its own)
+                    readonly property string key: modelData === "exit" ? "" : modelData === "lat" ? "latency" : modelData === "trans" ? "transport" : modelData
+                    readonly property string side: modelData === "type" || modelData === "trans" ? "mid" : modelData === "lat" || modelData === "speed" || modelData === "port" ? "right" : "left"
+                    readonly property real lead: modelData === "name" ? main.idxLead : 0
                     readonly property bool sorted: key !== "" && root.sortBy === key
                     readonly property bool marked: key !== "" && (colHover.hovered || sorted)
                     readonly property real needs: Math.ceil(colLabel.implicitWidth) + (key !== "" ? 16 : 0) + 12
                     visible: !main.off(modelData)
-                    x: main.edge[modelData] + 6; width: Math.max(0, main.edge[main.after[modelData]] - main.edge[modelData] - 12); height: head.height
+                    x: main.edge[modelData] + 6 + lead; width: Math.max(0, main.edge[main.after[modelData]] - main.edge[modelData] - 12 - lead); height: head.height
                     NextboxText {
                         id: colLabel
                         // (the mark of the order comes beside the text, which stays where it is)
                         width: Math.min(Math.ceil(implicitWidth), Math.max(0, col.width - (col.key !== "" && col.side !== "mid" ? 16 : 0)))
                         x: col.side === "mid" ? (col.width - width) / 2 : col.side === "right" ? col.width - width : 0
                         anchors.verticalCenter: parent.verticalCenter
-                        text: col.modelData === "name" ? I18n.t("名称") : col.modelData === "type" ? I18n.t("协议") : col.modelData === "trans" ? I18n.t("传输") : col.modelData === "server" ? I18n.t("服务器") : col.modelData === "lat" ? I18n.t("延迟") : I18n.t("速度")
+                        text: root.colLabel(col.modelData)
                         color: col.sorted ? Theme.accent : Theme.text3; font.pixelSize: Theme.fsSmall; font.weight: Theme.semiBold
                     }
                     NextboxIcon {
@@ -1326,7 +1408,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: ev => headMenu.openAt(head, ev.position.x, ev.position.y) }
             // ---- the dividers: one at the left edge of every column but the name
             Repeater {
-                model: ["type", "trans", "server", "lat", "speed"]
+                model: ["type", "trans", "server", "port", "exit", "lat", "speed"]
                 Item {
                     id: grip
                     required property string modelData
@@ -1411,6 +1493,10 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                 required property bool favorite
                 required property bool gone
                 required property string tag
+                required property int port
+                required property string exit
+                required property string exitCountry
+                required property string exitNote
                 readonly property bool on: selected && Session.selectedPolicy === 0
                 width: list.width
                 height: root.rowHeight
@@ -1479,11 +1565,13 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         spacing: 8
                         // (its texts are cut to the room they have: nothing to clip unless the column is narrower than the flag)
                         clip: width < flag.width + 8
+                        // (3.1.1) the row's number in the order shown, when that column is asked for
+                        NextboxText { id: rowIdx; visible: main.idxW > 0; anchors.verticalCenter: parent.verticalCenter; width: main.idxW - 10; horizontalAlignment: Text.AlignRight; text: row.index + 1; color: Theme.text3; font.family: Theme.mono; font.pixelSize: Theme.fsSmall }
                         NextboxFlag { id: flag; anchors.verticalCenter: parent.verticalCenter; code: row.country; size: 16 }
                         NextboxText {
                             id: rowName
                             anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, parent.width - flag.width - 8 - (rowStar.visible ? rowStar.width + 8 : 0) - (rowTag.visible ? rowTag.width + 8 : 0) - (used.visible ? used.implicitWidth + 8 : 0) - (nameRisk.visible ? nameRisk.width + 8 : 0))
+                            width: Math.min(implicitWidth, parent.width - (rowIdx.visible ? rowIdx.width + 8 : 0) - flag.width - 8 - (rowStar.visible ? rowStar.width + 8 : 0) - (rowTag.visible ? rowTag.width + 8 : 0) - (used.visible ? used.implicitWidth + 8 : 0) - (nameRisk.visible ? nameRisk.width + 8 : 0))
                             text: row.name
                             color: row.on ? Theme.accent : Theme.text
                             Behavior on color { enabled: row.live; ColorAnimation { duration: Motion.fast } }
@@ -1497,7 +1585,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                         // (a node that is gone always says so, its name giving way; the link or the group only where the whole name still fits)
                         NextboxBadge {
                             id: rowTag
-                            readonly property real before: flag.width + 8 + (rowStar.visible ? rowStar.width + 8 : 0)
+                            readonly property real before: (rowIdx.visible ? rowIdx.width + 8 : 0) + flag.width + 8 + (rowStar.visible ? rowStar.width + 8 : 0)
                             // (which link: few rows have it and it is short, so the name gives way to it as to 已不在订阅中;
                             // the group, in 全部节点, is on every row and shows only where the whole name still fits)
                             visible: row.gone || (row.tag !== "" && (!Session.allNodes || before + rowName.implicitWidth + 8 + implicitWidth <= parent.width))
@@ -1580,6 +1668,33 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                             }
                         }
                     }
+                    // ---- (3.1.1) the server's port, and where the node's traffic leaves: both show when asked for
+                    NextboxText {
+                        id: rowPort
+                        visible: !main.off("port") && row.special !== 1 && row.special !== 3
+                        x: main.portX; width: main.portW - 12; anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignRight
+                        text: row.port > 0 ? row.port : "—"
+                        color: Theme.text2; font.family: Theme.mono; font.pixelSize: Theme.fsSmall
+                    }
+                    Row {
+                        visible: !main.off("exit")
+                        x: main.exitX; width: main.exitW - 12; height: parent.height
+                        spacing: 6
+                        clip: true
+                        NextboxFlag { id: exitFlag; visible: row.exit !== "" && row.exitCountry !== "" && row.busy !== 5; anchors.verticalCenter: parent.verticalCenter; code: row.exitCountry; size: 14 }
+                        NextboxText {
+                            id: rowExit
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(20, parent.width - (exitFlag.visible ? exitFlag.width + 6 : 0))
+                            elide: Text.ElideMiddle
+                            // (looked up and nothing found: with only IPv6 asked for that is the usual answer of a node without one)
+                            text: row.busy === 5 ? I18n.t("查询中") : row.exit !== "" ? row.exit : row.exitNote !== "" ? (Session.settings.exitFamily === "6" ? I18n.t("无 IPv6") : I18n.t("查不到")) : "—"
+                            color: row.exit !== "" && row.busy !== 5 ? Theme.text2 : Theme.text3
+                            font.family: Theme.monoFor(text); font.pixelSize: Theme.fsSmall
+                            HoverHandler { onHoveredChanged: listTip.rest(rowExit, hovered) }
+                        }
+                    }
                     // ---- latency and download speed
                     Result {
                         id: rowLatency
@@ -1607,6 +1722,8 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
                     if (col === "type") return Math.ceil(rowKind.implicitWidth) + 12
                     if (col === "trans") return chain ? 0 : (row.transport !== "" ? Math.ceil(rowChip.implicitWidth) : 0) + 12
                     if (col === "server") return chain ? 0 : (row.nic !== "" ? nicChip.width + 6 : 0) + Math.ceil(rowServer.implicitWidth) + (row.host !== "" ? 28 : 0) + 12
+                    if (col === "port") return Math.ceil(rowPort.implicitWidth) + 12
+                    if (col === "exit") return (exitFlag.visible ? exitFlag.width + 6 : 0) + Math.ceil(rowExit.implicitWidth) + 12
                     if (col === "lat") return rowLatency.latencyNeeds + 12
                     if (col === "speed") return rowSpeed.speedNeeds + 16
                     return 0
@@ -1883,6 +2000,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             { title: true, label: I18n.tf("选中的 {0} 个节点", nodes.checkedCount) },
             { label: I18n.t("测延迟"), icon: "zap", disabled: root.testing, run: () => Session.testNodes(root.chosen(), false) },
             { label: I18n.t("测下载速度"), icon: "download", disabled: root.testing, run: () => root.testSpeed(root.speedTestable(root.chosenProfiles())) },
+            { label: I18n.t("查出口 IP"), icon: "globe", disabled: root.testing, run: () => root.lookupExits(root.chosen()) },
             { label: I18n.t("收藏"), icon: "star", run: () => root.setFavorite(root.chosen(), true) },
             { label: I18n.t("取消收藏"), icon: "star", disabled: !root.chosenProfiles().some(p => p.favorite), run: () => root.setFavorite(root.chosen(), false) },
             { label: I18n.t("复制分享链接"), icon: "link", run: () => root.copyLinks(root.chosen()) },
@@ -1898,6 +2016,7 @@ else if (what === "unlock") { unlockDialog.sample = [{ name: "Netflix", text: I1
             { label: nodeMenu.fav ? I18n.t("取消收藏") : I18n.t("收藏"), icon: "star", disabled: nodeMenu.special === 2, run: () => root.setFavorite([nodeMenu.id], !nodeMenu.fav) },
             { label: I18n.t("测延迟"), icon: "zap", disabled: root.testing, run: () => root.testOne(nodeMenu.id, false) },
             { label: I18n.t("测下载速度"), icon: "download", disabled: root.testing, run: () => root.testSpeed([nodeMenu.id]) },
+            { label: I18n.t("查出口 IP"), icon: "globe", disabled: root.testing || nodeMenu.special === 2, run: () => root.lookupExits([nodeMenu.id]) },
             { label: nodeMenu.checked ? I18n.t("解锁结果…") : I18n.t("检测解锁"), icon: "globe", disabled: Session.unlockRunning && !nodeMenu.checked, run: () => { if (nodeMenu.checked) unlockDialog.show(nodeMenu.id); else unlockDialog.check(nodeMenu.id) } },
             { separator: true },
             { label: I18n.t("编辑"), icon: "edit", run: () => root.editNode(nodeMenu.id) },

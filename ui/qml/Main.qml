@@ -125,6 +125,9 @@ Window {
         else if (what === "stall-now") Session.stall = { now: { id: "20261220-211408", start: Session.now / 1000 - 18, end: 0, seconds: 18, dur: "", verdict: "", label: "", text: "" } }
         else if (what === "stall-last") Session.stall = { last: Mock.stalls[1] }
         else if (what === "stall-core") Session.stall = { last: Mock.stalls[0] }
+        // (3.1.1) connections to the node that went dead: the node's line, so nothing asks for a report
+        else if (what === "stall-conn") Session.stall = { last: { id: "20261229-073430", start: 1798500870, end: 1798500896, seconds: 26, dur: Mock.stalls[1].dur, verdict: "conn", label: "节点连接中断", text: "到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。" } }
+        else if (what === "stall-conn-open") { Session.stallRecord = Object.assign({}, Mock.stallRecord, { verdict: "conn", label: "节点连接中断", text: "到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。" }); Session.stallWanted() }
         else if (what === "stall") Session.openStall("20261220-211408")
         else if (what === "report") Session.report(I18n.t("“示例.txt”不是 NextBox 能导入的文件"))
         else if (what === "crash") { Session.crash = { kind: "core", what: I18n.t("代理内核意外退出") + "（exit status 2）", time: 1797800048, version: "NextBox 3.0.0 · NextBox-core 1.0.0（sing-box 1.15.0-beta.1）", doing: I18n.t("TUN 模式") + " · " + I18n.t("规则分流") + " · " + I18n.t("节点类型 ") + "hysteria2", detail: "panic: runtime error: invalid memory address or nil pointer dereference\ngoroutine 412 [running]:\nprotocol/hysteria2.(*Outbound).DialContext(...)\n\tprotocol/hysteria2/outbound.go:142 +0x1f4" }; Session.reportWanted() }

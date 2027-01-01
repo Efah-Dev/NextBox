@@ -33,6 +33,11 @@ type ServiceInfo struct {
 	// "error" (Detail).
 	Problem string `json:"problem,omitempty"`
 	Detail  string `json:"detail,omitempty"`
+	// CoreDiffers: the service has another core in its folder than the one
+	// in NextBox's own (an update that did not reach the service). The
+	// configuration is written for NextBox's own core, so such a service is
+	// not used until 更新服务 gave it that core.
+	CoreDiffers bool `json:"coreDiffers,omitempty"`
 	// CanInstall is false when NextBox's folder lacks the files to install
 	// from (core\NextBoxService.exe).
 	CanInstall bool `json:"canInstall"`
@@ -78,7 +83,8 @@ func (a *App) GetServiceInfo() ServiceInfo {
 	info.Usable = st.Protocol == service.Protocol
 	info.Older = st.Protocol < service.Protocol
 	a.serviceOK.Store(info.Usable)
-	if !info.Usable || st.Version != Version || (st.CoreHash != "" && st.CoreHash != service.FileHash(a.corePath())) {
+	info.CoreDiffers = st.CoreHash != "" && st.CoreHash != service.FileHash(a.corePath())
+	if !info.Usable || st.Version != Version || info.CoreDiffers {
 		info.Problem = "outdated"
 	}
 	return info
@@ -89,7 +95,7 @@ func (a *App) GetServiceInfo() ServiceInfo {
 func (a *App) serviceUsable() error {
 	info := a.GetServiceInfo()
 	switch {
-	case info.Usable:
+	case info.Usable && !info.CoreDiffers:
 		return nil
 	case !info.Installed:
 		return errors.New(i18n.T("TUN 模式需要管理员权限：请在「设置 → TUN 模式」安装 NextBox 服务（只需授权一次），或以管理员身份重启 NextBox"))

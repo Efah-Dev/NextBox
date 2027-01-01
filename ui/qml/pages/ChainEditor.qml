@@ -76,7 +76,7 @@ NextboxDialog {
     readonly property var rows: hops.map(function (id, i) {
         var p = root.byId(id)
         return { id: id, i: i, p: p, name: p ? p.shown || p.name : root.missingNames[id] || "#" + id, role: i === 0 ? I18n.t("入口") : i === root.hops.length - 1 ? I18n.t("落地") : I18n.t("中转"),
-                 type: p ? Session.typeNames[p.type] || p.type : "", group: root.groupOf(p), flag: p ? p.flag || "" : "", last: i === root.hops.length - 1 }
+                 type: Session.typeName(p), group: root.groupOf(p), flag: p ? p.flag || "" : "", last: i === root.hops.length - 1 }
     })
     readonly property var missing: rows.filter(r => !r.p).map(r => r.i + 1)
     // The rows of the hops are kept (Keyed.js): a hop moved up or down glides to
@@ -319,7 +319,7 @@ NextboxDialog {
                     NextboxText {
                         id: candNote
                         anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                        text: cand.used ? I18n.t("已在链路中") : (Session.typeNames[cand.modelData.type] || cand.modelData.type) + (cand.modelData.latency > 0 ? " · " + cand.modelData.latency + " ms" : "")
+                        text: cand.used ? I18n.t("已在链路中") : Session.typeName(cand.modelData) + (cand.modelData.latency > 0 ? " · " + cand.modelData.latency + " ms" : "")
                         color: Theme.text3; font.pixelSize: Theme.fsFaint
                     }
                 }

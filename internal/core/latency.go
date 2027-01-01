@@ -25,6 +25,9 @@ type LatencyResult struct {
 	Exit *geo.Location `json:"exit,omitempty"`
 	// Kind is how it was measured: "tcp" or "url".
 	Kind string `json:"kind,omitempty"`
+	// First is how long the first request of a URL test took (ms), the
+	// connecting and the handshakes included; Latency is the second one's.
+	First int `json:"first,omitempty"`
 }
 
 // URLOnly reports whether a node can only be measured with a URL test: a
@@ -126,8 +129,8 @@ func testBatch(ctx context.Context, bin, workDir string, s store.Settings, nodes
 			prog.Start(n.ID)
 			proxy := &url.URL{Scheme: "http", User: url.UserPassword(config.TestUser(n.ID), api.Secret), Host: proxyAddr}
 			timeout := time.Duration(s.TestTimeout) * time.Millisecond
-			ms, err := geo.MeasureRTT(ctx, proxy, s.TestURL, timeout)
-			r := LatencyResult{ID: n.ID, Latency: ms}
+			rtt, err := geo.Measure(ctx, proxy, s.TestURL, timeout)
+			r := LatencyResult{ID: n.ID, Latency: rtt.MS, First: int(rtt.First.Milliseconds())}
 			if err != nil {
 				r.Latency, r.Error = -1, err.Error()
 			} else if prog.Locate != nil && prog.Locate(n.ID) {

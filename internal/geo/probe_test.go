@@ -3,6 +3,7 @@ package geo
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -103,5 +104,36 @@ func TestFallbackTestURL(t *testing.T) {
 		if FallbackTestURL(u) != DefaultTestURL {
 			t.Errorf("%s falls back to gstatic", u)
 		}
+	}
+}
+
+// LocateFamily asks the trace at addresses of the kind wanted, the second
+// when the first does not answer; and says so when the node has no way out
+// of that kind.
+func TestLocateFamily(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v6":
+			io.WriteString(w, "ip=2001:db8::7\nloc=JP\n")
+		case "/v4":
+			io.WriteString(w, "ip=203.0.113.7\nloc=US\n")
+		default:
+			http.Error(w, "no", http.StatusBadGateway)
+		}
+	}))
+	defer srv.Close()
+	old4, old6 := TraceV4URLs, TraceV6URLs
+	defer func() { TraceV4URLs, TraceV6URLs = old4, old6 }()
+	TraceV4URLs = []string{srv.URL + "/down", srv.URL + "/v4"}
+	TraceV6URLs = []string{srv.URL + "/v6"}
+	if loc, err := LocateFamily(context.Background(), nil, 2*time.Second, "4"); err != nil || loc.IP != "203.0.113.7" || loc.Country != "US" {
+		t.Errorf("IPv4: %+v, %v", loc, err)
+	}
+	if loc, err := LocateFamily(context.Background(), nil, 2*time.Second, "6"); err != nil || loc.IP != "2001:db8::7" || loc.Country != "JP" {
+		t.Errorf("IPv6: %+v, %v", loc, err)
+	}
+	TraceV6URLs = []string{srv.URL + "/down", srv.URL + "/down"}
+	if _, err := LocateFamily(context.Background(), nil, 2*time.Second, "6"); err == nil {
+		t.Error("no IPv6 way out, and no error")
 	}
 }

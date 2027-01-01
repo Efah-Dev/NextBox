@@ -91,6 +91,24 @@ try {
     Copy-Item -Force (Join-Path $libDir 'libcronet.dll') (Join-Path $Out 'libcronet.dll')
     # module cache files are read-only
     Set-ItemProperty (Join-Path $Out 'libcronet.dll') -Name IsReadOnly -Value $false
+
+    # wintun.dll, the TUN driver's library: since sing-box 1.15.0-beta.7 the core no longer
+    # carries it inside and loads it from its own folder (and checks its digest), so it is
+    # copied next to the core from the sing-tun version in the core's go.mod, with its licence.
+    # A core older than that has no such file in the module: nothing is copied then.
+    $tunDir = (go list -m -f '{{.Dir}}' github.com/sagernet/sing-tun).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $tunDir) { throw 'sing-tun not found' }
+    $wintun = Join-Path $tunDir 'internal\wintun\amd64\wintun.dll'
+    if (Test-Path $wintun) {
+        Copy-Item -Force $wintun (Join-Path $Out 'wintun.dll')
+        Set-ItemProperty (Join-Path $Out 'wintun.dll') -Name IsReadOnly -Value $false
+        $licence = Join-Path $PSScriptRoot '..\ui\licenses\wintun-LICENSE.txt'
+        Copy-Item -Force (Join-Path $tunDir 'internal\wintun\LICENSE.txt') $licence
+        Set-ItemProperty $licence -Name IsReadOnly -Value $false
+    }
+    else {
+        Remove-Item -Force (Join-Path $Out 'wintun.dll') -ErrorAction SilentlyContinue
+    }
 }
 finally {
     if ($sysoPlaced) { Remove-Item -Force $syso -ErrorAction SilentlyContinue }
@@ -98,3 +116,4 @@ finally {
 }
 Write-Host "Done: $(Resolve-Path (Join-Path $Out 'NextBoxCore.exe'))"
 Write-Host "      $(Resolve-Path (Join-Path $Out 'libcronet.dll'))"
+if (Test-Path (Join-Path $Out 'wintun.dll')) { Write-Host "      $(Resolve-Path (Join-Path $Out 'wintun.dll'))" }

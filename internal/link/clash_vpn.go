@@ -6,8 +6,8 @@ package link
 // with the certificates in the YAML: it is written out as such a profile and
 // read by ParseOVPN, so both ways into the program check and convert the
 // same way. A WireGuard proxy becomes the core's WireGuard endpoint, as a
-// WARP node is one. AmneziaWG, WireGuard with its packets disguised, is not
-// in the core: such a node is refused by that name.
+// WARP node is one; with an amnezia-wg-option it is an AmneziaWG node (see
+// amnezia.go).
 
 import (
 	"encoding/base64"
@@ -86,33 +86,13 @@ func clashOpenVPN(p cmap) (*Node, error) {
 	return o.Node, nil
 }
 
-// amneziaOptions are the options of AmneziaWG that change the packets:
-// junk packets (jc, jmin, jmax), padding of the handshake messages (s1–s4),
-// its own message types (h1–h4), and the packets sent before a handshake
-// (i1–i5, j1–j3, itime).
-var amneziaOptions = []string{"jc", "jmin", "jmax", "s1", "s2", "s3", "s4", "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5", "j1", "j2", "j3", "itime"}
-
-// isAmnezia reports whether a Clash WireGuard proxy asks for AmneziaWG: an
-// amnezia-wg-option that changes anything. One that only repeats what plain
-// WireGuard does (nothing added, the message types 1 to 4) is plain WireGuard.
-func isAmnezia(p cmap) bool {
-	o := p.m("amnezia-wg-option")
-	plain := map[string]string{"h1": "1", "h2": "2", "h3": "3", "h4": "4"}
-	for _, k := range amneziaOptions {
-		v := strings.TrimSpace(o.s(k))
-		if v == "" || v == "0" || v == plain[k] {
-			continue
-		}
-		return true
-	}
-	return false
-}
-
 // clashWireGuard makes the node of a Clash proxy of type wireguard: one
 // server in the proxy itself, or several under peers.
 func clashWireGuard(p cmap) (*Node, error) {
-	if isAmnezia(p) {
-		return nil, errors.New(i18n.T("内核不支持 AmneziaWG"))
+	// AmneziaWG: WireGuard with its packets disguised, see amnezia.go
+	amnezia, err := amneziaOf(p.m("amnezia-wg-option"))
+	if err != nil {
+		return nil, err
 	}
 	key := p.s("private-key")
 	if key == "" {
@@ -190,6 +170,19 @@ func clashWireGuard(p cmap) (*Node, error) {
 	ob := map[string]any{"type": "wireguard", "address": addrs, "private_key": key, "peers": peers}
 	if mtu := p.i("mtu"); mtu > 0 {
 		ob["mtu"] = mtu
+	}
+	if amnezia != nil {
+		ob["amnezia"] = amnezia
+		// (the reserved bytes are written over the field AmneziaWG's own
+		// numbers replace; with junk alone, a WARP node's case, they stay)
+		if amneziaChangesMessages(amnezia) {
+			for _, one := range peers {
+				delete(one.(map[string]any), "reserved")
+			}
+		}
+	}
+	if err := checkWireGuard(ob); err != nil {
+		return nil, err
 	}
 	return &Node{Outbound: ob}, nil
 }

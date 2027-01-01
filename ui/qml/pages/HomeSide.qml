@@ -112,9 +112,14 @@ Rectangle {
         }
 
         Column {
+            id: quickSection
             width: parent.width
+            // (3.1.1) six rows since 系统代理 came: in a window too low for them above the
+            // connect button, 记录日志到文件 gives way (it stays in 设置 → 日志与诊断)
+            readonly property bool roomy: col.y + y + quickCard.y + 6 * 36 + 2 + 12 <= launch.y
             SectionTitle { text: I18n.t("快捷设置") }
             Rectangle {
+                id: quickCard
                 width: parent.width
                 height: quickRows.height + 2
                 radius: Theme.radius
@@ -127,20 +132,24 @@ Rectangle {
                 Repeater {
                     model: [
                         { key: "tun", label: I18n.t("TUN 模式"), icon: "tun" },
+                        // (3.1.1) the switch of 设置 → 端口与系统代理, here as well
+                        { key: "systemProxy", label: I18n.t("系统代理"), icon: "swap" },
                         { key: "allowLan", label: I18n.t("允许局域网连接", "quick"), icon: "nodes" },
                         { key: "blockAds", label: I18n.t("屏蔽广告"), icon: "shield" },
                         { key: "autoStart", label: I18n.t("开机自启"), icon: "power" },
                         { key: "logToFile", label: I18n.t("记录日志到文件"), icon: "logs" }
-                    ]
+                    ].filter(r => quickSection.roomy || r.key !== "logToFile")
                     Item {
                         id: row
                         required property var modelData
                         required property int index
+                        readonly property bool on: modelData.key === "systemProxy" ? Session.systemProxy : !!Session.quick[modelData.key]
+                        function set(v) { if (modelData.key === "systemProxy") Session.setSystemProxy(v); else Session.setQuick(modelData.key, v) }
                         width: parent.width
                         height: 36
                         HoverHandler { id: rowHover }
                         Rectangle { visible: row.index > 0; x: 12; width: parent.width - 24; height: 1; color: Theme.line }
-                        TapHandler { onTapped: Session.setQuick(row.modelData.key, !Session.quick[row.modelData.key]) }
+                        TapHandler { onTapped: row.set(!row.on) }
                         Rectangle { anchors.fill: parent; radius: Theme.radiusSm; color: rowHover.hovered ? Theme.hover : Theme.fade(Theme.hover, 0); Behavior on color { ColorAnimation { duration: Motion.fast } } }
                         NextboxIcon { id: rowIcon; x: 12; anchors.verticalCenter: parent.verticalCenter; name: row.modelData.icon; size: 16; color: Theme.text2 }
                         NextboxText {
@@ -160,9 +169,9 @@ Rectangle {
                         NextboxSwitch {
                             id: sw
                             anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
-                            checked: Session.quick[row.modelData.key]
+                            checked: row.on
                             Accessible.name: row.modelData.label
-                            onToggled: on => Session.setQuick(row.modelData.key, on)
+                            onToggled: on => row.set(on)
                         }
                     }
                 }

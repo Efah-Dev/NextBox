@@ -16,12 +16,18 @@ func unsafePointer(st *windows.SERVICE_STATUS_PROCESS) unsafe.Pointer { return u
 
 const sizeofStatus = unsafe.Sizeof(windows.SERVICE_STATUS_PROCESS{})
 
-// Files copies into the service's folder: the service, and the core it runs.
-// libcronet.dll (NaiveProxy) is optional.
+// Files copies into the service's folder: the service, and the core it runs
+// with the libraries the core loads from its own folder. Those are optional:
+// libcronet.dll (NaiveProxy), and wintun.dll (the TUN driver's library, which
+// a core on sing-box 1.15.0-beta.7 or later no longer carries inside; an
+// older core has none).
 // CoreName is the proxy core's file name (sys.CoreBinaryName on Windows).
 const CoreName = "NextBoxCore.exe"
 
-var Files = []string{ExeName, CoreName, "libcronet.dll"}
+var Files = []string{ExeName, CoreName, "libcronet.dll", "wintun.dll"}
+
+// optionalFiles may be missing where the files come from.
+var optionalFiles = map[string]bool{"libcronet.dll": true, "wintun.dll": true}
 
 // staleFiles are in the folder of a service that NextBox 2.x installed and
 // are not used any more: its core had another name.
@@ -34,7 +40,7 @@ func copyFiles(src, dst string) error {
 	for _, name := range Files {
 		from := filepath.Join(src, name)
 		if _, err := os.Stat(from); err != nil {
-			if name == "libcronet.dll" {
+			if optionalFiles[name] {
 				os.Remove(filepath.Join(dst, name))
 				continue
 			}

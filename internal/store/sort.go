@@ -19,6 +19,8 @@ const (
 	// SortBySpeed is the saved download speed; untested and failed nodes stay
 	// last in both directions, as with latency
 	SortBySpeed = "speed"
+	// SortByPort orders by the server's port (3.1.1).
+	SortByPort = "port"
 	// SortByFavorite puts the nodes with a star first (3.0.6).
 	SortByFavorite = "favorite"
 )
@@ -130,6 +132,8 @@ func (s *Store) sortLocked(g *Group, items []*Profile, by, dir string) {
 		cmp = func(a, b *Profile) int { return strings.Compare(strings.ToLower(a.Type), strings.ToLower(b.Type)) }
 	case SortByServer:
 		cmp = func(a, b *Profile) int { return NaturalCompare(a.Server(), b.Server()) }
+	case SortByPort:
+		cmp = func(a, b *Profile) int { return a.Port() - b.Port() }
 	case SortByTransport:
 		// reversed here: nodes that add nothing to their protocol stay last
 		back := desc

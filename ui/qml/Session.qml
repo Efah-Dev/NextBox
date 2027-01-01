@@ -229,10 +229,16 @@ QtObject {
         if (why.indexOf("http:") === 0) return I18n.t("被拒 ") + why.slice(5)
         if (why === "connect") return I18n.t("连不上")
         if (why === "nodata") return I18n.t("无数据")
+        if (why === "stalled") return I18n.t("被限速")
         return I18n.t("失败")
     }
     function speedError(id) { speedRev; var r = speeds[id]; return r && r.error ? r.error : "" }
     property bool speedTesting: false
+    // (3.1.1) 查出口 IP is running: how many nodes, how many answered
+    property bool exitTesting: false
+    property int exitTotal: 0
+    property int exitDone: 0
+    signal nodeExit(double id, string ip, string country, string note)
     signal nodeSpeed(double id, double speed)   // -1 = failed, 0 = no result
     signal nodeBusy(double id, int busy)        // 1 = latency, 2 = download speed, 0 = over; id 0 = all over
     signal speedsLoaded()
@@ -486,6 +492,11 @@ QtObject {
         patch(first ? { routeMode: mode, ruleTipShown: true } : { routeMode: mode })
         ruleTip = first
     }
+    // A stall's verdict (stall.Ours, stall.Reportable): the program may be at
+    // fault; the node or its line is; the record is worth sending to us.
+    function stallOurs(v) { return v === "core" || v === "stuck" }
+    function stallNodes(v) { return v === "node" || v === "slow" || v === "conn" }
+    function stallReportable(v) { return v === "core" || v === "stuck" || v === "tun" || v === "unknown" }
     function setSystemProxy(on) { if (mock) { Mock.systemProxy = on; syncMock() } else patch({ systemProxy: on }) }
     function setTrayFolded(on) { if (mock) { Mock.trayFolded = on; syncMock() } else patch({ trayNodesFolded: on }) }
 
@@ -671,10 +682,20 @@ QtObject {
         tuic: "TUIC", anytls: "AnyTLS", socks: "SOCKS", http: "HTTP", wireguard: "WireGuard", ssh: "SSH", shadowtls: "ShadowTLS",
         naive: "NaiveProxy", mieru: "Mieru", juicity: "Juicity", trusttunnel: "TrustTunnel", "masque-client": "MASQUE", "openvpn-client": "OpenVPN", chain: I18n.t("链式")
     })
+    // what a node's protocol is called (AmneziaWG is a WireGuard node with its own settings)
+    function typeName(p) {
+        if (!p) return ""
+        if (p.type === "wireguard" && p.outbound && p.outbound.amnezia && Object.keys(p.outbound.amnezia).length > 0) return "AmneziaWG"
+        return typeNames[p.type] || p.type
+    }
     function serverOf(ob) {
-        if (!ob || !ob.server) return ""
-        var host = String(ob.server).indexOf(":") >= 0 ? "[" + ob.server + "]" : ob.server
-        return ob.server_port ? host + ":" + ob.server_port : host
+        if (!ob) return ""
+        var server = ob.server, port = ob.server_port
+        // a WireGuard node (AmneziaWG too) has its servers as peers: the first one
+        if (!server && ob.peers && ob.peers.length > 0 && ob.peers[0]) { server = ob.peers[0].address; port = ob.peers[0].port }
+        if (!server) return ""
+        var host = String(server).indexOf(":") >= 0 ? "[" + server + "]" : server
+        return port ? host + ":" + port : host
     }
     // a name without the flag emoji some subscriptions put in front
     function bareName(name) { return String(name).replace(/^\s*(?:[\uD83C][\uDDE6-\uDDFF]){2}\s*/, "").trim() || name }
@@ -744,7 +765,7 @@ QtObject {
     }
     function applyNode(p) {
         hasNode = true
-        node = { id: p.id, name: bareName(p.name), type: typeNames[p.type] || p.type, latency: p.latency, server: serverOf(p.outbound), country: flagOf(p) }
+        node = { id: p.id, name: bareName(p.name), type: typeName(p), latency: p.latency, server: serverOf(p.outbound), country: flagOf(p) }
         services = unlockOf(p)
         checkedAgo = p.unlockAt ? ago(p.unlockAt) + I18n.t("检测", "after") : I18n.t("还没有检测过这个节点能解锁哪些服务")
         checkedShort = p.unlockAt ? checkedAgo : I18n.t("尚未检测")
@@ -860,6 +881,17 @@ QtObject {
         case "speed-tick": nodeSpeed(data.id, data.speed); break
         case "speed": speeds[data.id] = data; speedRev++; speedDone = Math.min(speedTotal, speedDone + 1); if (speedCurrent === data.id) speedCurrent = 0; nodeBusy(data.id, 0); nodeSpeed(data.id, data.speed > 0 ? data.speed : -1); break
         case "speed-done": speedTesting = false; speedCurrent = 0; nodeBusy(0, 0); break
+        case "exitlookup-begin":
+            exitTesting = true; exitTotal = (data.ids || []).length; exitDone = 0
+            ;(data.ids || []).forEach(function (id) { nodeBusy(id, 5) })
+            break
+        case "exitlookup":
+            exitDone = Math.min(exitTotal, exitDone + 1)
+            var looked = profiles.find(x => x.id === data.id)
+            if (looked) { looked.exitIp = data.ip || ""; looked.exitCountry = data.country || ""; looked.exitError = data.error || "" }
+            nodeBusy(data.id, 0); nodeExit(data.id, data.ip || "", data.country || "", data.error || "")
+            break
+        case "exitlookup-done": exitTesting = false; nodeBusy(0, 0); loadProfiles(); break
         case "results-cleared":
             (data.ids || []).forEach(function (id) {
                 if (data.speed) { delete speeds[id]; speedRev++; nodeSpeed(id, 0) }

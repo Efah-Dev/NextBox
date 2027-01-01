@@ -296,8 +296,9 @@ Item {
         readonly property var last: any ? lastLive : lastKept
         readonly property var it: now || last
         readonly property string verdict: it ? it.verdict || "" : ""
-        readonly property bool ours: verdict === "core" || verdict === "stuck"
-        readonly property color tone: now || verdict === "node" ? Theme.mid : ours ? Theme.bad : Theme.text2
+        readonly property bool ours: Session.stallOurs(verdict)
+        readonly property bool nodes: Session.stallNodes(verdict)
+        readonly property color tone: now || nodes ? Theme.mid : ours ? Theme.bad : Theme.text2
         readonly property int lasting: now ? Math.max(0, Math.round(Session.now / 1000 - now.start)) : 0
         function clock(unix) { return Qt.formatDateTime(new Date(unix * 1000), "HH:mm:ss") }
         function span(seconds) {
@@ -331,7 +332,7 @@ Item {
                     visible: stallBanner.verdict !== ""
                     anchors.verticalCenter: parent.verticalCenter
                     text: stallBanner.it ? stallBanner.it.label || "" : ""
-                    tone: stallBanner.verdict === "node" ? "mid" : stallBanner.ours ? "bad" : stallBanner.verdict === "dns" || stallBanner.verdict === "tun" ? "accent" : "plain"
+                    tone: stallBanner.nodes ? "mid" : stallBanner.ours ? "bad" : stallBanner.verdict === "dns" || stallBanner.verdict === "tun" ? "accent" : "plain"
                 }
                 NextboxText {
                     visible: !!stallBanner.last
@@ -352,7 +353,7 @@ Item {
             NextboxButton { visible: !!stallBanner.now; small: true; icon: "swap"; text: I18n.t("换一个节点"); onClicked: Session.goPage("nodes") }
             NextboxButton { visible: !!stallBanner.now; small: true; icon: "refresh"; enabled: !Session.busy; text: I18n.t("重新连接"); onClicked: Session.reconnect() }
             NextboxButton { visible: !!stallBanner.last; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallBanner.last.id) }
-            NextboxButton { visible: !!stallBanner.last; small: true; icon: "bug"; kind: stallBanner.ours ? "primary" : "normal"; text: I18n.t("去反馈"); onClicked: Session.feedbackStall(stallBanner.last.id, false) }
+            NextboxButton { visible: !!stallBanner.last && Session.stallReportable(stallBanner.verdict); small: true; icon: "bug"; kind: stallBanner.ours ? "primary" : "normal"; text: I18n.t("去反馈"); onClicked: Session.feedbackStall(stallBanner.last.id, false) }
             NextboxButton { visible: !!stallBanner.last; small: true; kind: "ghost"; icon: "close"; Accessible.name: I18n.t("关闭"); onClicked: Session.dismissStall() }
         }
     }

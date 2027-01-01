@@ -66,7 +66,7 @@ Column {
                         x: 262; anchors.verticalCenter: parent.verticalCenter
                         readonly property string v: stallRow.modelData.verdict
                         text: stallRow.modelData.label
-                        tone: v === "node" ? "mid" : v === "core" || v === "stuck" ? "bad" : v === "dns" || v === "tun" ? "accent" : "plain"
+                        tone: Session.stallNodes(v) ? "mid" : Session.stallOurs(v) ? "bad" : v === "dns" || v === "tun" ? "accent" : "plain"
                     }
                     NextboxButton { anchors { right: parent.right; verticalCenter: parent.verticalCenter } kind: "ghost"; small: true; text: I18n.t("查看"); onClicked: Session.openStall(stallRow.modelData.id) }
                 }

@@ -167,6 +167,9 @@ func TestStallLive(t *testing.T) {
 	}
 
 	old, oldURLs := stallTuning, stall.DirectURLs
+	// (the traffic of this test goes in through the probe's port: see stallOwnPort)
+	stallOwnPort = false
+	defer func() { stallOwnPort = true }()
 	stallTuning = stall.Defaults()
 	stallTuning.Grace, stallTuning.SampleEvery, stallTuning.PendingAge = 2*time.Second, 2*time.Second, 3*time.Second
 	stallTuning.ProbeEvery, stallTuning.Tail, stallTuning.TailEvery = 2*time.Second, 4*time.Second, 2*time.Second

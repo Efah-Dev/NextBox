@@ -375,6 +375,10 @@
   "en": "Reality public key",
   "zh-TW": "Reality 公鑰"
  },
+ "Shift 点击可连选": {
+  "en": "Shift-click ticks a range",
+  "zh-TW": "Shift 點選可連選"
+ },
  "Steam 等国内下载节点": {
   "en": "Download servers in China (Steam and others)",
   "zh-TW": "Steam 等國內下載節點"
@@ -1571,6 +1575,10 @@
   "en": "Exit",
   "zh-TW": "出口"
  },
+ "出口 IP": {
+  "en": "Exit IP",
+  "zh-TW": "出口 IP"
+ },
  "出站网卡": {
   "en": "Outbound adapter",
   "zh-TW": "出站網絡卡"
@@ -1718,6 +1726,10 @@
  "到期：{0}": {
   "en": "Expires: {0}",
   "zh-TW": "到期：{0}"
+ },
+ "到这个节点的旧连接断了，新开一条是通的，已自动重新连接。偶尔出现不用管，经常出现可以换个节点。": {
+  "en": "The old connections to this node went dead; a new one works, and NextBox connected again by itself. Now and then this is nothing to worry about; if it keeps happening, try another node.",
+  "zh-TW": "到這個節點的舊連線斷了，新開一條是通的，已自動重新連線。偶爾出現不用管，經常出現可以換個節點。"
  },
  "前置代理": {
   "en": "Front proxy",
@@ -1982,6 +1994,14 @@
  "只有版本、系统和开关状态，可以直接贴到群里或问题反馈里。": {
   "en": "Only versions, the system and switch states: safe to paste into a chat or an issue.",
   "zh-TW": "只有版本、系統和開關狀態，可以直接貼到群裡或問題反饋裡。"
+ },
+ "只查 IPv4": {
+  "en": "IPv4 only",
+  "zh-TW": "只查 IPv4"
+ },
+ "只查 IPv6": {
+  "en": "IPv6 only",
+  "zh-TW": "只查 IPv6"
  },
  "只用于这个订阅的节点": {
   "en": "Only for its nodes",
@@ -3043,6 +3063,10 @@
   "en": "Ad list",
   "zh-TW": "廣告規則來源"
  },
+ "序号": {
+  "en": "No.",
+  "zh-TW": "序號"
+ },
  "应用": {
   "en": "Apply",
   "zh-TW": "應用"
@@ -3879,6 +3903,10 @@
   "en": "None",
   "zh-TW": "無"
  },
+ "无 IPv6": {
+  "en": "No IPv6",
+  "zh-TW": "無 IPv6"
+ },
  "无数据": {
   "en": "No data",
   "zh-TW": "無資料"
@@ -4395,6 +4423,18 @@
   "en": "Soft",
   "zh-TW": "柔和"
  },
+ "查不到": {
+  "en": "Not found",
+  "zh-TW": "查不到"
+ },
+ "查出口 IP": {
+  "en": "Look up exit IP",
+  "zh-TW": "查出口 IP"
+ },
+ "查哪一种地址": {
+  "en": "Which kind of address",
+  "zh-TW": "查哪一種地址"
+ },
  "查找手机时出错": {
   "en": "Looking for phones failed",
   "zh-TW": "查詢手機時出錯"
@@ -4407,9 +4447,17 @@
   "en": "View and restore…",
   "zh-TW": "檢視和恢復…"
  },
+ "查询中": {
+  "en": "Looking up",
+  "zh-TW": "查詢中"
+ },
  "查询路径": {
   "en": "Query path",
   "zh-TW": "查詢路徑"
+ },
+ "查选中节点的出口 IP": {
+  "en": "Look up the chosen nodes' exit IP",
+  "zh-TW": "查選中節點的出口 IP"
  },
  "标准": {
   "en": "Standard",
@@ -5275,10 +5323,6 @@
   "en": "Empty = BBR",
   "zh-TW": "留空使用 BBR"
  },
- "留空使用 Cloudflare 的测速文件，大小按流量上限生成": {
-  "en": "Empty: Cloudflare's test file, sized to the limit above",
-  "zh-TW": "留空使用 Cloudflare 的測速檔案，大小按流量上限生成"
- },
  "留空则使用订阅自带的名称": {
   "en": "Leave empty to use the subscription's own name",
   "zh-TW": "留空則使用訂閱自帶的名稱"
@@ -5792,7 +5836,7 @@
   "zh-TW": "自定義直連 DNS"
  },
  "自己填": {
-  "en": "Custom",
+  "en": "Own",
   "zh-TW": "自己填"
  },
  "自建线路和朋友分享的节点（家里和公司两处）": {
@@ -5847,6 +5891,10 @@
   "en": "The node list is encrypted",
   "zh-TW": "節點列表已加密"
  },
+ "节点列表里「查出口 IP」问的地址": {
+  "en": "What \"Look up exit IP\" in the node list asks for",
+  "zh-TW": "節點列表裡「查出口 IP」問的地址"
+ },
  "节点前的地区旗帜是怎么来的": {
   "en": "Where the flags before the nodes come from",
   "zh-TW": "節點前的地區旗幟是怎麼來的"
@@ -5878,6 +5926,10 @@
  "节点安全提示": {
   "en": "Node security hints",
   "zh-TW": "節點安全提示"
+ },
+ "节点对一个地址限速时，换另一个": {
+  "en": "When a node throttles one address, take the other",
+  "zh-TW": "節點對一個地址限速時，換另一個"
  },
  "节点已不存在": {
   "en": "the node no longer exists",
@@ -5911,9 +5963,17 @@
   "en": "node type ",
   "zh-TW": "節點型別 "
  },
+ "节点访问网站时用的地址": {
+  "en": "The address the node reaches sites from",
+  "zh-TW": "節點訪問網站時用的地址"
+ },
  "节点连不上": {
   "en": "Node unreachable",
   "zh-TW": "節點連不上"
+ },
+ "节点连接中断": {
+  "en": "Node connection lost",
+  "zh-TW": "節點連線中斷"
  },
  "节点顺序：拖动或用箭头调整，第一个是入口，最后一个是落地": {
   "en": "Order: drag or use the arrows. The first node is the entry, the last one the exit",
@@ -5954,6 +6014,10 @@
  "被拒 ": {
   "en": "Refused ",
   "zh-TW": "被拒 "
+ },
+ "被限速": {
+  "en": "Throttled",
+  "zh-TW": "被限速"
  },
  "要删除选中的 {0} 个节点吗？": {
   "en": "Delete the {0} selected nodes?",

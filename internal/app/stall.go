@@ -32,6 +32,12 @@ func (a *App) stallDir() string { return filepath.Join(a.dataDir(), "stalls") }
 // how patient the monitor is; a test makes it quicker
 var stallTuning = stall.Defaults()
 
+// stallOwnPort: what comes in through the probe's port is the monitor's own
+// and not counted as traffic. A test on one machine switches it off: its
+// traffic can only reach its node that way (a loopback address goes direct
+// through the proxy port).
+var stallOwnPort = true
+
 func (a *App) startStallMonitor(s store.Settings) {
 	a.stall = stall.New(stallEnv{a}, a.stallDir(), stallTuning)
 	a.stall.Configure(!s.StallMonitorOff, !s.StallQuiet)
@@ -65,12 +71,24 @@ func (e stallEnv) Conns(ctx context.Context) ([]stall.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the monitor's own requests: through the probe's port, or (with the TUN
+	// on, where the probe goes the way of all traffic) to the test address
+	testHost := ""
+	if s := e.a.store.Settings(); s.TunEnabled {
+		if u, err := url.Parse(s.TestURL); err == nil {
+			testHost = u.Hostname()
+		}
+	}
 	out := make([]stall.Conn, 0, len(cs.Connections))
 	for _, c := range cs.Connections {
 		start, _ := time.Parse(time.RFC3339Nano, c.Start)
 		out = append(out, stall.Conn{
 			ID: c.ID, Up: c.Upload, Down: c.Download, Start: start,
-			Proxy: len(c.Chains) > 0 && !slices.Contains(c.Chains, config.TagDirect),
+			// through the node in use, which is what the probe asks; a
+			// connection the rules send through another node says nothing
+			// about this one
+			Proxy: slices.Contains(c.Chains, config.TagProxy),
+			Probe: (stallOwnPort && strings.HasSuffix(c.Metadata.Type, "/"+config.TagProbe)) || (testHost != "" && c.Metadata.Host == testHost),
 			TCP:   c.Metadata.Network == "tcp",
 		})
 	}
@@ -173,7 +191,8 @@ func (a *App) freshTest(ctx context.Context, kind string, node store.Profile, te
 	if res.Latency <= 0 {
 		return 0, errors.New(res.Error)
 	}
-	return res.Latency, nil
+	// (the first request's time: what a probe has to get done, see stall.SlowMs)
+	return max(res.Latency, res.First), nil
 }
 
 // stallNode is the node the connection uses; or, for other, another node of

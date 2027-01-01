@@ -203,7 +203,9 @@ func (a *App) autoConnect() {
 		a.connectByItself()
 		return
 	}
-	err := a.Connect()
+	// (not Connect: nothing asks for administrator rights when nobody is there to answer)
+	a.forgetAutoFail()
+	err := a.connect()
 	for _, wait := range []time.Duration{5 * time.Second, 15 * time.Second} {
 		if err == nil || a.isRunning() {
 			break
@@ -214,7 +216,7 @@ func (a *App) autoConnect() {
 			err = nil
 			break
 		}
-		err = a.Connect()
+		err = a.connect()
 	}
 	if err != nil {
 		a.autoStartFailed("failed", err.Error())
@@ -433,7 +435,9 @@ var uiOnlySettings = []string{
 	"SystemProxy",
 	// tests, subscriptions, updates, backups, logs
 	"TestURL", "TestURLScheme", "TestTimeout", "TestConcurrency", "TestMode", "SortAfterTest",
-	"SpeedTestURL", "SpeedTestSeconds", "SpeedTestMB",
+	"SpeedTestURL", "SpeedTestSeconds", "SpeedTestMB", "ExitFamily",
+	// read by NextBox for Android only
+	"LocalPort",
 	"SubUserAgent", "SubUpdateByProxy", "SubFetch", "SubAutoUpdate", "SubUpdateHours", "KeepDuplicates",
 	"AutoCheckUpdate", "UpdateMode", "UpdateIgnored", "NoLocalBackup", "DupPoliciesAsked",
 	"LogToFile", "LogFileMaxMB", "LogKeepDays", "LogViewLimit",
